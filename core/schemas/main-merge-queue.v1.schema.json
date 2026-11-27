@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "factory/main-merge-queue@1",
+  "title": "Main merge queue",
+  "type": "object",
+  "required": ["at", "items"],
+  "properties": {
+    "at": { "type": "string", "format": "date-time" },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "branch", "state", "reason", "next"],
+        "properties": {
+          "name": { "type": "string" },
+          "branch": { "type": "string" },
+          "state": { "enum": ["ready", "waiting", "merged"] },
+          "reason": { "type": "string" },
+          "next": { "type": "string" }
+        }
+      }
+    }
+  }
+}

@@ -4,13 +4,15 @@ A small, read-only web app over the JSON a project's own scripts write (`core/sc
 
 Screens:
 
-- **Board**: every cut in its lane, at its step; red cards marked; branches on no card.
+- **Board** shows the main merge queue, live lane activity, every cut at its current step, and branches without a card.
 - **Pulse**: the alarms, the cuts in progress and what each waits on, the walks on main, the environments and what runs.
 - **Progress**: musts passed, held, deferred, failed, built with no result and not built, by module, with percent and a burn-up against the scope.
 - **Trends**: per cut, tokens per must passed, days from seal to merge, reading rounds, reseals, rulings withdrawn and reds escaped to main. Lower is better on every row; a cut not measured shows "–".
 - **Decisions**: open decisions waiting on the owner, from `decisions.json`, plus any "waits on" line of the board or the pulse that names the owner.
 
 The page reads the files again every 60 seconds, and whenever it comes back into view. It reads well on a phone.
+
+A project can publish `main-merge-queue.json` in a status directory. It contains an `at` timestamp and an ordered `items` array. Each item has `name`, `branch`, `state` (`ready`, `waiting` or `merged`), `reason` and `next`. Use an empty branch string when no branch is known. The board shows the producer’s order and reports an empty or invalid snapshot in the queue panel. Projects without the file keep their usual board.
 
 ## Projects
 

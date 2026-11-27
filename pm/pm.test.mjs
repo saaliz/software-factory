@@ -65,6 +65,8 @@ test('a missing file says where it looked; an unreadable one says why; the first
   assert.equal(none.files.progress.state, 'missing');
   assert.deepEqual(none.files.progress.looked, ['nowhere/progress.json']);
   assert.equal(none.data.progress, null);
+  assert.equal(none.files['main-merge-queue'].state, 'missing');
+  assert.equal(none.data['main-merge-queue'], null);
   const bad = readDoc(project({ dataDirs: ['other', 'tmp/ci'] }), 'lanes');
   assert.equal(bad.state, 'unreadable');
   assert.equal(bad.file, 'other/lanes.json');
@@ -109,6 +111,14 @@ test('the server serves the board and the data, only reads, and keeps to its fol
     assert.deepEqual(await (await fetch(`${base}/api/projects`)).json(), [{ id: 'demo', name: 'Demo' }]);
     const one = await (await fetch(`${base}/api/projects/demo`)).json();
     assert.equal(one.files.lanes.state, 'ok');
+    assert.equal(one.files['main-merge-queue'].file, 'tmp/ci/main-merge-queue.json');
+    assert.equal(one.files['main-merge-queue'].state, 'ok');
+    const queue = one.data['main-merge-queue'];
+    assert.equal(queue.at, '2026-11-24T10:45:00Z');
+    assert.deepEqual(queue.items.map(({ state }) => state), ['ready', 'waiting', 'merged']);
+    assert.deepEqual(queue.items[1], {
+      name: 'Invoice export', branch: '', state: 'waiting', reason: 'The tax rule needs a decision.', next: 'Record the tax rule.',
+    });
     const page = await fetch(`${base}/`);
     assert.equal(page.status, 200);
     assert.match(await page.text(), /<title>Factory board<\/title>/);

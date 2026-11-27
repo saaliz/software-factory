@@ -83,6 +83,31 @@ main { padding: 12px 16px 32px; max-width: 1400px; }
 .chip { display: inline-block; font-size: 12px; padding: 1px 7px; border-radius: 10px; background: var(--chip); color: var(--ink-2); margin: 0 4px 4px 0; }
 
 /* Board */
+.merge-queue { border-inline-start: 3px solid var(--accent); padding: 14px 16px; }
+.merge-queue-head { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 10px 20px; margin-bottom: 10px; }
+.merge-queue h2 { margin: 0; font-size: 20px; line-height: 1.2; }
+.merge-queue time { display: block; margin-top: 4px; color: var(--ink-2); font-size: 12px; }
+.merge-queue-totals { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.merge-state { display: inline-flex; align-items: center; gap: 5px; border-radius: 5px; padding: 2px 7px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.merge-state.ready { color: var(--ink); background: var(--good-bg); box-shadow: inset 2px 0 var(--good); }
+.merge-state.waiting { color: var(--ink); background: var(--chip); box-shadow: inset 2px 0 var(--warning); }
+.merge-state.merged { color: var(--ink-2); background: var(--chip); }
+.merge-queue-table { table-layout: fixed; }
+.merge-queue-table thead th:nth-child(1) { width: 28%; }
+.merge-queue-table thead th:nth-child(2) { width: 90px; }
+.merge-queue-table th, .merge-queue-table td { padding: 7px 8px; overflow-wrap: anywhere; }
+.merge-queue-table tbody th { color: var(--ink); font-size: 13px; }
+.merge-queue-table tbody tr:last-child > * { border-bottom: 0; }
+.merge-queue-table code { display: block; margin-top: 2px; color: var(--ink-2); font-size: 11px; font-weight: 400; }
+.merge-queue-empty { margin: 8px 0 0; color: var(--ink-2); }
+@media (max-width: 720px) {
+  .merge-queue-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .merge-queue-table, .merge-queue-table tbody { display: block; }
+  .merge-queue-table tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; border-top: 1px solid var(--grid); padding: 10px 0; }
+  .merge-queue-table th, .merge-queue-table td { border: 0; padding: 0; }
+  .merge-queue-table td[data-label] { grid-column: 1 / -1; }
+  .merge-queue-table td[data-label]::before { content: attr(data-label); display: block; color: var(--ink-2); font-size: 11px; font-weight: 600; }
+}
 .lane { margin-bottom: 18px; }
 .lane-grid { display: grid; grid-template-columns: repeat(var(--cols), minmax(150px, 1fr)); gap: 8px; overflow-x: auto; }
 .col-head { font-size: 12px; font-weight: 600; color: var(--ink-2); padding: 0 2px 4px; border-bottom: 1px solid var(--line); }

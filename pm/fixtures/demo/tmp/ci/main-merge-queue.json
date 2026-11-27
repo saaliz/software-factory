@@ -1,0 +1,8 @@
+{
+  "at": "2026-11-24T10:45:00Z",
+  "items": [
+    { "name": "Customer search", "branch": "cut/customer-search", "state": "ready", "reason": "Candidate checks and review passed.", "next": "Run the merge gate." },
+    { "name": "Invoice export", "branch": "", "state": "waiting", "reason": "The tax rule needs a decision.", "next": "Record the tax rule." },
+    { "name": "Account profile", "branch": "cut/account-profile", "state": "merged", "reason": "Landed on main.", "next": "Check the affected walks." }
+  ]
+}

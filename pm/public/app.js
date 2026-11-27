@@ -75,6 +75,36 @@ const missing = (d, kind) => {
 const problems = (d, kind) => (d.files[kind]?.state === 'invalid' ? `<div class="alarm"><span class="ic">!</span><span>${esc(d.files[kind].file)} does not hold its schema: ${esc(d.files[kind].problems.slice(0, 3).join('; '))}</span></div>` : '');
 
 // ---- Board ----
+const mergeStates = { ready: 'Ready', waiting: 'Waiting', merged: 'Merged' };
+
+function mainMergeQueue(d) {
+  const kind = 'main-merge-queue';
+  const file = d.files[kind];
+  if (!file || file.state === 'missing') return '';
+  const heading = '<h2 id="main-merge-queue-title">Main merge queue</h2>';
+  const panel = '<section class="panel merge-queue" aria-labelledby="main-merge-queue-title">';
+  if (file.state === 'invalid') return panel + heading + problems(d, kind) + '</section>';
+  if (file.state === 'unreadable') return panel + heading + '<p class="alarm">The queue file could not be read.</p></section>';
+
+  const { at, items } = d.data[kind];
+  const counts = { ready: 0, waiting: 0, merged: 0 };
+  for (const item of items) counts[item.state]++;
+  const totals = Object.entries(mergeStates).map(([key, label]) =>
+    `<li class="merge-state ${key}"><strong class="num">${counts[key]}</strong> ${label}</li>`).join('');
+  const rows = items.map(({ name, branch, state, reason, next }) => `<tr role="row">
+    <th scope="row" role="rowheader">${esc(name)}${branch ? `<code>${esc(branch)}</code>` : ''}</th>
+    <td role="cell"><span class="merge-state ${state}">${mergeStates[state]}</span></td>
+    <td role="cell" data-label="Reason">${esc(reason) || '–'}</td>
+    <td role="cell" data-label="Next step">${esc(next) || '–'}</td>
+  </tr>`).join('');
+  return `${panel}<div class="merge-queue-head">
+    <div>${heading}<time datetime="${esc(at)}">Updated ${esc(when(at))}</time></div>
+    <ul class="merge-queue-totals" aria-label="Merge queue totals">${totals}</ul>
+  </div>${rows ? `<table class="merge-queue-table" role="table" aria-label="Items in the main merge queue">
+    <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Work</th><th scope="col" role="columnheader">Status</th><th scope="col" role="columnheader">Reason</th><th scope="col" role="columnheader">Next step</th></tr></thead>
+    <tbody role="rowgroup">${rows}</tbody></table>` : '<p class="merge-queue-empty">The merge queue is empty.</p>'}</section>`;
+}
+
 function workerSignals(d) {
   const s = d.data.signals;
   if (d.files.signals?.state === 'invalid') return problems(d, 'signals');
@@ -98,8 +128,9 @@ function workerSignals(d) {
   return '<section class="panel"><h3>Worker signals</h3><p>' + active + ' running builders · Supervisor ' + (online ? 'online' : 'offline') + ' · ' + s.incidents.length + ' open incidents</p>' + laneTable + (items.length ? '<ul><li>' + items.join('</li><li>') + '</li></ul>' : '') + '</section>';
 }
 function board(d) {
+  const overview = mainMergeQueue(d) + workerSignals(d);
   const L = d.data.lanes;
-  if (!L) return workerSignals(d) + missing(d, 'lanes');
+  if (!L) return overview + missing(d, 'lanes');
   const steps = L.steps ?? [];
   const cols = steps.length || 1;
   const lanes = L.lanes.map((lane) => {
@@ -114,7 +145,7 @@ function board(d) {
   }).join('');
   const side = (L.side ?? []).length
     ? `<details class="panel"><summary>${L.side.length} branches on no card</summary><ul class="side">${L.side.map((s) => `<li><code>${esc(s.branch)}</code> <span class="muted">${esc(short(s.tip))} · ${ago(s.at)}</span></li>`).join('')}</ul></details>` : '';
-  return workerSignals(d) + problems(d, 'lanes') + lanes + side;
+  return overview + problems(d, 'lanes') + lanes + side;
 }
 
 function card(c) {
