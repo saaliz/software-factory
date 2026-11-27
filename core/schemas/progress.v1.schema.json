@@ -31,7 +31,7 @@
       "type": "object",
       "properties": {
         "merged": { "$ref": "common.v1.schema.json#/$defs/count" },
-        "planned": { "$ref": "common.v1.schema.json#/$defs/count" },
+        "planned": { "$ref": "common.v1.schema.json#/$defs/maybeCount" },
         "list": { "type": "array", "items": { "type": "object", "required": ["name", "step"], "properties": { "name": { "type": "string" }, "lane": { "type": "string" }, "step": { "type": "string" } } } }
       }
     },

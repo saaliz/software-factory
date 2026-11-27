@@ -1,0 +1,12 @@
+{
+  "schema": "factory/signals@1",
+  "at": "2026-11-24T10:00:00Z",
+  "supervisorAt": "2026-11-24T10:00:00Z",
+  "staleMinutes": 30,
+  "supervisor": "online",
+  "runningBuilders": 0,
+  "runs": [],
+  "incidents": [],
+  "questions": [],
+  "errors": []
+}

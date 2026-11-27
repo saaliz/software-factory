@@ -17,6 +17,8 @@ import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { laneOf, laneWords, list, slotDir, SUPER, waitingJobs } from './slots.mjs';
 
+import { signals } from './signals.mjs';
+
 const MIN = 60_000, HOUR = 60 * MIN;
 
 function config(cwd) {
@@ -64,6 +66,15 @@ export function beat(cwd, { now = Date.now(), dir = slotDir(), locks = list({ di
     const busy = locks.some((l) => l.live && laneOfJob(l) === lane) || waits.some((w) => w.live && laneOfJob(w) === lane);
     const last = Math.max(0, ...log.filter((e) => laneOfJob(e) === lane && e.ended).map((e) => Date.parse(e.ended)));
     if (!busy && now - last > t.idleLaneMinutes * MIN) findings.push(`lane ${lane} idle ${last ? `${ago(now - last)} since its last job` : 'with no job in the log'}: nudge it, with its next package or what blocks it`);
+  }
+  if (fs.existsSync(path.join(cwd, 'tmp/ci/factory-signals'))) {
+    const status = signals(cwd, { now: () => now, staleMinutes: cfg.heartbeat?.supervisorStaleMinutes ?? 30 }).refresh();
+    if (status.supervisor === 'stale') findings.push('supervisor heartbeat stale: resume supervision');
+    for (const i of status.incidents.filter(i => !i.acknowledged)) findings.push(i.lane + ' ' + i.kind + ': ' + i.owner + ' to acknowledge');
+    for (const q of status.questions.filter(q => q.state === 'needs_answer')) findings.push(q.run + ' needs answer: ' + q.id);
+    for (const r of status.runs.filter(r => r.state === 'stale')) findings.push(r.run + ' worker lease expired: check its process');
+    for (const e of status.errors) findings.push(e.run + ' signal relay: ' + e.message);
+    for (const r of status.runs.filter(r => !r.acknowledged)) for (const p of r.proofs.filter(p => p.failed)) findings.push(r.run + ' ' + p.gate + ' failed at ' + p.revision);
   }
   return { ok: findings.length === 0, findings, sinceMerge: merged ? now - merged : null };
 }

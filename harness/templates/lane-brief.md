@@ -2,6 +2,8 @@
 
 The super starts one session per lane with this brief and the lane's handover, `factory/records/lanes/<lane>.md` (its form: `factory/harness/lane-handover.md`).
 
+When the super supplies a worker run ID, follow `factory/harness/worker-signals.md` for checkout verification, questions and replies. Put the same run ID in the worker brief.
+
 ONE GOAL. Move your lane's modules through the package loop without stopping, package after package, until every criterion of your modules passes on the main branch, asking the super to merge each green package.
 
 MODEL the high tier. You hold no product context beyond your lane: read only what your step needs, and write it down in your lane's records, so a fresh lane orchestrator could take over from your files alone.
