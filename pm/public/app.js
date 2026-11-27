@@ -1,3 +1,4 @@
+import { laneStatus } from './lane-status.js';
 // The viewer. Reads /api/projects/<id> every 60 seconds and draws five screens. No libraries.
 const REFRESH_MS = 60_000;
 const $ = (s) => document.querySelector(s);
@@ -74,9 +75,31 @@ const missing = (d, kind) => {
 const problems = (d, kind) => (d.files[kind]?.state === 'invalid' ? `<div class="alarm"><span class="ic">!</span><span>${esc(d.files[kind].file)} does not hold its schema: ${esc(d.files[kind].problems.slice(0, 3).join('; '))}</span></div>` : '');
 
 // ---- Board ----
+function workerSignals(d) {
+  const s = d.data.signals;
+  if (d.files.signals?.state === 'invalid') return problems(d, 'signals');
+  if (!s) return '';
+  const expired = stamp => !stamp || Date.now() - Date.parse(stamp) > s.staleMinutes * 60000;
+  const online = !expired(s.supervisorAt);
+  const waiting = new Set(s.questions.filter(q => q.state === 'needs_answer').map(q => q.run));
+  const active = s.runs.filter(r => r.role === 'builder' && r.state === 'running' && !expired(r.leaseAt) && !waiting.has(r.run)).length;
+  const rows = laneStatus(s).map(r => '<tr><th scope="row">' + esc(r.lane) + ' - ' + esc(r.name) + '</th><td><b>' + esc(r.state) + '</b></td><td>' + esc(r.owner) + '</td><td>' + esc(r.reason) + (r.pending && r.state !== 'waiting for answer' ? ' - ' + r.pending + ' waiting for answer' : '') + '</td><td>' + esc(r.next) + '</td></tr>').join('');
+  const laneTable = rows ? '<table aria-label="Live lane status"><thead><tr><th>Lane</th><th>Status</th><th>Owner</th><th>Evidence or hold</th><th>Next</th></tr></thead><tbody>' + rows + '</tbody></table>' : '';
+  const items = [
+    ...s.incidents.map(i => {
+      const last = i.occurrences.at(-1);
+      return esc(i.owner) + ' · ' + esc(i.kind) + ' · ' + (i.acknowledged ? 'acknowledged' : 'needs acknowledgement') + ' · ' + esc(last?.reason) + ' · ' + esc(last?.evidence);
+    }),
+    ...s.questions.filter(q => q.state !== 'resumed').map(q => esc(q.owner) + ' · ' + esc(q.id) + ' · ' + esc(q.state) + ' · ' + ago(q.at)),
+    ...s.errors.map(e => esc(e.run) + ' · ' + esc(e.message)),
+    ...s.runs.filter(r => r.state === 'launching' || r.state === 'stale' || r.state === 'running' && expired(r.leaseAt)).map(r => esc(r.lane) + ' · ' + esc(r.run) + ' · ' + (expired(r.leaseAt) ? 'worker stale' : 'launching')),
+    ...s.runs.flatMap(r => r.proofs.map(p => esc(p.gate) + ' · ' + esc(short(p.revision)) + ' · ' + fmt(p.passed) + ' passed, ' + fmt(p.failed) + ' failed · ' + esc(p.evidence))),
+  ];
+  return '<section class="panel"><h3>Worker signals</h3><p>' + active + ' running builders · Supervisor ' + (online ? 'online' : 'offline') + ' · ' + s.incidents.length + ' open incidents</p>' + laneTable + (items.length ? '<ul><li>' + items.join('</li><li>') + '</li></ul>' : '') + '</section>';
+}
 function board(d) {
   const L = d.data.lanes;
-  if (!L) return missing(d, 'lanes');
+  if (!L) return workerSignals(d) + missing(d, 'lanes');
   const steps = L.steps ?? [];
   const cols = steps.length || 1;
   const lanes = L.lanes.map((lane) => {
@@ -91,7 +114,7 @@ function board(d) {
   }).join('');
   const side = (L.side ?? []).length
     ? `<details class="panel"><summary>${L.side.length} branches on no card</summary><ul class="side">${L.side.map((s) => `<li><code>${esc(s.branch)}</code> <span class="muted">${esc(short(s.tip))} · ${ago(s.at)}</span></li>`).join('')}</ul></details>` : '';
-  return problems(d, 'lanes') + lanes + side;
+  return workerSignals(d) + problems(d, 'lanes') + lanes + side;
 }
 
 function card(c) {

@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const VERSION = 1;
-export const KINDS = ['progress', 'lanes', 'pulse', 'walks', 'decisions'];
+export const KINDS = ['progress', 'lanes', 'pulse', 'walks', 'decisions', 'signals'];
 
 const cache = new Map();
 const load = (file) => {

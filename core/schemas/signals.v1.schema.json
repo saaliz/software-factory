@@ -1,0 +1,301 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "factory/signals@1",
+  "type": "object",
+  "required": [
+    "schema",
+    "at",
+    "supervisorAt",
+    "staleMinutes",
+    "supervisor",
+    "runningBuilders",
+    "runs",
+    "incidents",
+    "questions",
+    "errors"
+  ],
+  "properties": {
+    "schema": {
+      "const": "factory/signals@1"
+    },
+    "at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "supervisorAt": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "staleMinutes": {
+      "type": "number",
+      "minimum": 0
+    },
+    "supervisor": {
+      "enum": [
+        "online",
+        "stale"
+      ]
+    },
+    "runningBuilders": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "runs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "run",
+          "lane",
+          "owner",
+          "role",
+          "state",
+          "leaseAt",
+          "proofs"
+        ],
+        "properties": {
+          "run": {
+            "type": "string"
+          },
+          "lane": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "launching",
+              "running",
+              "finished",
+              "launch_failed",
+              "failed",
+              "stale"
+            ]
+          },
+          "leaseAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "proofs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "gate",
+                "revision",
+                "passed",
+                "failed",
+                "evidence"
+              ],
+              "properties": {
+                "gate": {
+                  "type": "string"
+                },
+                "revision": {
+                  "type": "string"
+                },
+                "passed": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "failed": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "evidence": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "incidents": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "lane",
+          "owner",
+          "kind",
+          "acknowledged",
+          "occurrences"
+        ],
+        "properties": {
+          "lane": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "acknowledged": {
+            "type": "boolean"
+          },
+          "occurrences": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "run",
+                "at",
+                "reason",
+                "exitCode",
+                "evidence"
+              ],
+              "properties": {
+                "run": {
+                  "type": "string"
+                },
+                "at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "exitCode": {
+                  "type": "integer"
+                },
+                "evidence": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "questions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "run",
+          "id",
+          "owner",
+          "at",
+          "state"
+        ],
+        "properties": {
+          "run": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "state": {
+            "enum": [
+              "needs_answer",
+              "answered",
+              "resumed"
+            ]
+          }
+        }
+      }
+    },
+    "errors": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "run",
+          "message"
+        ],
+        "properties": {
+          "run": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "lanePlans": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "lane",
+          "name",
+          "state",
+          "owner",
+          "reason",
+          "next",
+          "at"
+        ],
+        "properties": {
+          "lane": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "next": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "jobs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "lane",
+          "label",
+          "state",
+          "observedAt"
+        ],
+        "properties": {
+          "lane": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "running",
+              "queued",
+              "needs_answer"
+            ]
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      }
+    }
+  }
+}
