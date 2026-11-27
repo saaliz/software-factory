@@ -9,6 +9,7 @@ A project's own scripts write its status as JSON; the kit's viewer (`pm/`) only 
 | `factory/pulse@1` | `tmp/ci/pulse.json` | the cuts in progress, what each waits on, environments, what runs, and the alarms |
 | `factory/walks@1` | `tmp/ci/walks-main.json` | the end-to-end walks on one commit of main |
 | `factory/decisions@1` | `tmp/ci/decisions.json` | open questions waiting on the owner |
+| `factory/main-merge-queue@1` | `tmp/ci/main-merge-queue.json` | ordered work waiting to merge into main, ready to merge, or already merged, with the reason and next step for each item |
 
 Rules every kind keeps:
 

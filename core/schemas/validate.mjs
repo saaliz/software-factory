@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const VERSION = 1;
-export const KINDS = ['progress', 'lanes', 'pulse', 'walks', 'decisions', 'signals'];
+export const KINDS = ['progress', 'lanes', 'pulse', 'walks', 'decisions', 'signals', 'main-merge-queue'];
 
 const cache = new Map();
 const load = (file) => {
@@ -22,7 +22,7 @@ export const schemaFile = (kind, version = VERSION) => `${kind}.v${version}.sche
 
 /** The kind and version a document says it is ("factory/progress@1"), or null. */
 export function declared(doc) {
-  const m = typeof doc?.schema === 'string' && doc.schema.match(/^factory\/([a-z]+)@(\d+)$/);
+  const m = typeof doc?.schema === 'string' && doc.schema.match(/^factory\/([a-z]+(?:-[a-z]+)*)@(\d+)$/);
   return m ? { kind: m[1], version: Number(m[2]) } : null;
 }
 
