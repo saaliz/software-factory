@@ -5,10 +5,12 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { loadConfig } from './config.mjs';
 import { signals, projectPath } from './signals.mjs';
+import { eventObserver } from './worker-events.mjs';
 import { codexObserver } from './codex-signals.mjs';
 import { lineReader, rotatingLog } from './worker-log.mjs';
 
 export function workerObserver(vendor, service, run, evidence) {
+  if (vendor === 'factory') return eventObserver(service, run, evidence);
   const observer = codexObserver(service, run, evidence);
   if (vendor === 'codex') return observer;
   if (vendor !== 'claude') throw Error('Expected codex or claude');
@@ -30,7 +32,8 @@ export function workerObserver(vendor, service, run, evidence) {
 }
 
 export async function launch(root, run, spec, options = {}) {
-  if (!['codex', 'claude'].includes(spec.vendor) || typeof spec.executable !== 'string' || !spec.executable || !Array.isArray(spec.args) || !spec.args.every(x => typeof x === 'string')) throw Error('Invalid worker command');
+  const protocol = spec.protocol ?? (['codex','claude'].includes(spec.vendor) ? spec.vendor : 'factory');
+  if (!['factory', 'codex', 'claude'].includes(protocol) || typeof spec.executable !== 'string' || !spec.executable || !Array.isArray(spec.args) || !spec.args.every(x => typeof x === 'string')) throw Error('Invalid worker command');
   const service = signals(root, options);
   service.register(run, spec);
   // Exclusive ownership prevents two children sharing a run ID or appending to the same rotated segments.
@@ -39,7 +42,7 @@ export async function launch(root, run, spec, options = {}) {
   const evidence = base + '/stdout.jsonl';
   const stdout = rotatingLog(projectPath(root, evidence), options.log);
   const stderr = rotatingLog(projectPath(root, base + '/stderr.log'), options.log);
-  const observer = workerObserver(spec.vendor, service, run, evidence);
+  const observer = workerObserver(protocol, service, run, evidence);
   let parseError, closeError;
   const reader = lineReader(line => {
     try { observer.line(line); } catch (e) { parseError ??= e.message; }

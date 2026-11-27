@@ -128,6 +128,29 @@ export function signals(root, { now = () => Date.now(), staleMinutes = 30 } = {}
     }
     return questions;
   }
+  function request(run, question, body) {
+    const clone = projectPath(root, runInfo(run).checkout);
+    required(body, 'question');
+    if (Buffer.byteLength(body) > 65536) throw Error('Question exceeds 64 KiB');
+    publish(projectPath(clone, 'tmp/ci/factory-mail/' + run + '/worker-inbox/' + id(question) + '.md'), body);
+    relay(run, runInfo(run));
+  }
+  function resumed(run, question) {
+    const clone = projectPath(root, runInfo(run).checkout);
+    const folder = 'tmp/ci/factory-mail/' + run;
+    if (!fs.existsSync(projectPath(clone, folder + '/worker-outbox/' + id(question) + '.md'))) throw Error('No delivered reply');
+    publish(projectPath(clone, folder + '/worker-resumed/' + question + '.ack'), '');
+  }
+  function message(run, question) {
+    runInfo(run);
+    return fs.readFileSync(file('mail/' + run + '/requests/' + id(question) + '.md'), 'utf8');
+  }
+  function handoff(note) {
+    required(note, 'handoff');
+    if (Buffer.byteLength(note) > 2048) throw Error('Handoff exceeds 2 KiB');
+    publish(file('handoff.json'), json({at:at(), note}), true);
+  }
+  const lastHandoff = () => read(file('handoff.json'));
   function reply(run, question, body) {
     runInfo(run);
     const base = 'mail/' + id(run) + '/';
@@ -207,7 +230,7 @@ export function signals(root, { now = () => Date.now(), staleMinutes = 30 } = {}
     }
     return trimmed;
   }
-  return { jobs, lane, trimLogs, register, started, touch, finish, proof, reply, acknowledge, supervisor, refresh };
+  return { message, request, resumed, handoff, lastHandoff, jobs, lane, trimLogs, register, started, touch, finish, proof, reply, acknowledge, supervisor, refresh };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

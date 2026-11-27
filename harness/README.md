@@ -13,7 +13,7 @@ It never overwrites a file. Beyond the light profile it writes `factory/harness.
 1. Fill in every `<…>` in `factory/harness.json`: the four sources (product, design, architecture, decisions and principles), the commands, the CI pattern, the vendors, any forbidden paths.
 2. In Claude Code, trust the folder, run `/plugin` and install `factory-harness` from the `software-factory` marketplace (or `claude plugin marketplace add <this kit>` and `claude plugin install factory-harness@software-factory`).
 3. Start the super: `/factory-harness:factory-super`, or `claude --agent factory-harness:factory-super`.
-4. For supervised workers, use [worker signals](templates/worker-signals.md) for Codex or Claude output, restart-safe questions, and bounded log retention.
+4. For a provider-independent supervisor or a small local model, use [the short supervision loop](templates/supervision.md). For supervised workers, use [worker signals](templates/worker-signals.md) for Codex or Claude output, restart-safe questions, and bounded log retention.
 5. Set a durable heartbeat: `factory/harness/heartbeat.md`.
 5. Configure the common `factory/affected.json` before repair verification: exact reviewed before/after Git blob bindings, focused regressions and direct contracts (`factory/methods/affected-testing.md`). `commands.repair` names the planner/runner; `commands.compile` names compile/static checks. Use heavy slots for repairs and full CI at the existing candidate/release checkpoints. Node exact files are supported; other adapters refuse until implemented and tested by the project.
 
