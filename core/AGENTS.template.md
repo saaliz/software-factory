@@ -2,6 +2,8 @@
 
 The entry point for every agent and tool. `CLAUDE.md` only points here. Read this file, then the one skill or brief for your step, then only what it names. Codex and other tools: a skill is a file, read `.claude/skills/<name>/SKILL.md` by its path.
 
+The harness profile includes a supervision guide and a supervise.mjs CLI for an operator using any model. The project seat, approval and merge rules apply.
+
 ## 1. What this project is
 
 <One paragraph: who it is for, what it does, the stack. Replace this line.>
