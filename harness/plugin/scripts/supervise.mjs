@@ -37,6 +37,12 @@ export function nextActions(snapshot, {limit=3,lane}={}) {
       add('review_proof',{lane:r.lane,run:r.run,gate:p.gate,revision:p.revision,failed:p.failed,evidence:p.evidence,owner:r.owner});
     }
   }
+  // A successful exit hands evidence back to the supervisor. Keep it actionable until acknowledged.
+  for (const run of snapshot.runs) {
+    if (run.state !== 'finished' || run.acknowledged || run.proofs.some(proof => proof.failed)) continue;
+    unavailable.add(run.lane);
+    add('review_completed_work', {lane:run.lane, run:run.run, owner:run.owner, evidence:run.evidence});
+  }
   for(const j of snapshot.jobs ?? []) {
     if(Date.parse(snapshot.at)-Date.parse(j.observedAt)>snapshot.staleMinutes*60000)continue;
     unavailable.add(j.lane);

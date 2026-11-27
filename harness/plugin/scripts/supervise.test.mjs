@@ -32,6 +32,7 @@ test('two independent CLI supervisors hand over a live third-party worker withou
    assert.equal(second.actions[0].id,'pin');assert.equal(invoke(['question',run,'pin']).body,'Which verified revision?');
    invoke(['answer',run,'pin'],'verified revision');
  }finally{await processDone;}
+ const action=invoke(['next','1']).actions[0];assert.equal(action.action,'review_completed_work');assert.equal(action.run,run);invoke(['ack',run]);assert.ok(!invoke(['next','1']).actions.some(a=>a.run===run));
  const snapshot=api.refresh();assert.equal(snapshot.runs[0].state,'finished');assert.equal(snapshot.questions[0].state,'resumed');assert.equal(snapshot.runs[0].proofs[0].passed,1);
 });
 test('a smaller controller receives bounded actions and does not dispatch a lane with an unresolved incident',()=>{

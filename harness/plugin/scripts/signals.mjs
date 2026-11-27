@@ -190,7 +190,7 @@ export function signals(root, { now = () => Date.now(), staleMinutes = 30 } = {}
       const stale = now() - Date.parse(leaseAt) > staleMinutes * 60000;
       const state = end ? (!start ? 'launch_failed' : end.fields.exitCode ? 'failed' : 'finished') : stale ? 'stale' : start ? 'running' : 'launching';
       const proofs = list(file('runs/' + run)).filter(n => n.startsWith('proof-') && n.endsWith('.json')).map(n => get(run, n.slice(0, -5)).fields);
-      runs.push({ run, leaseAt, acknowledged: Boolean(get(run, 'acknowledged') || get(run, 'resolved')), lane: info.lane, role: info.role, owner: info.owner, state, proofs });
+      runs.push({ run, leaseAt, acknowledged: Boolean(get(run, 'acknowledged') || get(run, 'resolved')), lane: info.lane, role: info.role, owner: info.owner, state, evidence: end?.fields.evidence ?? null, proofs });
       if (end && ['launch_failed', 'failed'].includes(state) && !get(run, 'resolved')) {
         const key = JSON.stringify([info.lane, info.owner, end.fields.incident]);
         const group = incidents.get(key) ?? { lane: info.lane, owner: info.owner, kind: end.fields.incident, acknowledged: true, occurrences: [] };
