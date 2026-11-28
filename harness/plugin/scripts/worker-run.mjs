@@ -4,7 +4,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { loadConfig } from './config.mjs';
-import { signals, projectPath } from './signals.mjs';
+import { signals, projectPath, sourceAdmission } from './signals.mjs';
 import { eventObserver } from './worker-events.mjs';
 import { codexObserver } from './codex-signals.mjs';
 import { lineReader, rotatingLog } from './worker-log.mjs';
@@ -47,7 +47,8 @@ export async function launch(root, run, spec, options = {}) {
   const reader = lineReader(line => {
     try { observer.line(line); } catch (e) { parseError ??= e.message; }
   });
-  service.refresh();
+  // Under the native adapter register() already published the launch in the snapshot inside its guard; a second refresh would be redundant.
+  if (!sourceAdmission) service.refresh();
   const child = spawn(spec.executable, spec.args, {
     cwd: projectPath(root, spec.checkout), shell: false, windowsHide: true, stdio: ['inherit', 'pipe', 'pipe'],
     env: { ...process.env, FACTORY_RUN_ID: run, FACTORY_MAILBOX: 'tmp/ci/factory-mail/' + run },
