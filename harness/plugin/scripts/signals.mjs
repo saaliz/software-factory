@@ -5,6 +5,16 @@ import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { loadConfig } from './config.mjs';
 
+// A project may install a native source-admission adapter at ../../tooling/ops/factory-source-admission.mjs (relative to this file).
+// When it exists, every publication below runs under its guard and A-D registrations need a committed reservation. There is no
+// option to skip it. Projects without the file (generic installs) keep the original unguarded behaviour.
+const adapterUrl = new URL('../../tooling/ops/factory-source-admission.mjs', import.meta.url);
+const adapter = fs.existsSync(adapterUrl) ? await import(adapterUrl.href) : null;
+if (adapter && (typeof adapter.guardFactorySource !== 'function' || typeof adapter.assertFactorySourceReserved !== 'function' || typeof adapter.SOURCE_ADMISSION_PROTOCOL !== 'string' || !adapter.SOURCE_ADMISSION_PROTOCOL)) throw Error('Invalid source admission adapter');
+
+/** True when the native adapter is installed: registration then already publishes the snapshot under the guard. */
+export const sourceAdmission = Boolean(adapter);
+
 const id = value => {
   if (typeof value !== 'string' || !/^[a-z0-9][a-z0-9_-]{0,95}$/.test(value ?? '') || /^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/i.test(value)) throw Error('Invalid signal ID');
   return value;
@@ -66,7 +76,11 @@ export function signals(root, { now = () => Date.now(), staleMinutes = 30 } = {}
     if (!info) throw Error('Unregistered run ' + run);
     return info;
   }
+  // Under the adapter, a registration, a receipt or a ready plan for lanes A-E first needs the committed reservation (E is refused by the adapter).
+  const reserve = lane => { if (adapter && /^[A-E]$/i.test(String(lane))) adapter.assertFactorySourceReserved(root, String(lane).toUpperCase(), now()); };
   function register(run, { lane, owner, checkout, role = 'builder' }) {
+    required(lane, 'lane');
+    reserve(lane);
     publish(file('.gitignore'), '*\n');
     const clone = projectPath(root, checkout);
     if (!fs.statSync(clone).isDirectory()) throw Error('Checkout must be a directory');
@@ -74,7 +88,9 @@ export function signals(root, { now = () => Date.now(), staleMinutes = 30 } = {}
     put(run, 'launch', { lane: required(lane, 'lane'), owner: required(owner, 'owner'), checkout, role: required(role, 'role') });
   }
   function started(run, observed) {
-    const expected = projectPath(root, runInfo(run).checkout);
+    const info = runInfo(run);
+    const expected = projectPath(root, info.checkout);
+    reserve(info.lane);
     if (get(run, 'finished') && !get(run, 'started')) throw Error('Launch already ended before verification');
     if (!path.isAbsolute(observed) || path.relative(expected, path.resolve(observed)) !== '') throw Error('Worker checkout mismatch');
     put(run, 'started', {});
@@ -178,9 +194,11 @@ export function signals(root, { now = () => Date.now(), staleMinutes = 30 } = {}
     id(required(lane, "lane").toLowerCase());
     if (!['ready','blocked','waiting for dependency','idle'].includes(data.state)) throw Error('Invalid planned lane state');
     const fields = Object.fromEntries(['name','owner','reason','next'].map(k => [k, required(data[k], k)]));
+    if (data.state === 'ready' && /^[A-D]$/i.test(lane)) reserve(lane);
     publish(file('lanes/' + lane + '.json'), json({ lane, ...fields, state: data.state, at: at() }), true);
   }
-  function refresh() {
+  // The unguarded inner snapshot: callers hold the adapter guard already (or there is no adapter), so it never takes the lock again.
+  function refreshLocked() {
     const runs = [], questions = [], incidents = new Map(), errors = [];
     for (const run of list(file('runs'))) {
       const registered = get(run, 'launch');
@@ -203,7 +221,7 @@ export function signals(root, { now = () => Date.now(), staleMinutes = 30 } = {}
     }
     const beat = read(file('supervisor.json'));
     const waiting = new Set(questions.filter(q => q.state === 'needs_answer').map(q => q.run));
-    const snapshot = { schema: 'factory/signals@1', at: at(), supervisorAt: beat?.at ?? null, staleMinutes,
+    const snapshot = { schema: 'factory/signals@1', ...(adapter ? { sourceAdmission: adapter.SOURCE_ADMISSION_PROTOCOL } : {}), at: at(), supervisorAt: beat?.at ?? null, staleMinutes,
       supervisor: !beat || now() - Date.parse(beat.at) > staleMinutes * 60000 ? 'stale' : 'online',
       runningBuilders: runs.filter(r => r.role === 'builder' && r.state === 'running' && !waiting.has(r.run)).length,
       jobs: read(file('jobs.json')) ?? [], lanePlans: list(file('lanes')).filter(n => n.endsWith('.json')).map(n => read(file('lanes/' + n))), runs, incidents: [...incidents.values()], questions, errors };
@@ -212,7 +230,7 @@ export function signals(root, { now = () => Date.now(), staleMinutes = 30 } = {}
   }
   function trimLogs(days = 7) {
     if (!Number.isFinite(days) || days < 0) throw Error('Expected non-negative retention days');
-    const snapshot = refresh();
+    const snapshot = guardedRefresh(); // takes the guard only for the snapshot; the cleanup below runs outside the lock
     const protectedRuns = new Set([
       ...snapshot.incidents.flatMap(i => i.occurrences.map(o => o.run)),
       ...snapshot.questions.filter(q => q.state !== 'resumed').map(q => q.run),
@@ -230,7 +248,19 @@ export function signals(root, { now = () => Date.now(), staleMinutes = 30 } = {}
     }
     return trimmed;
   }
-  return { message, request, resumed, handoff, lastHandoff, jobs, lane, trimLogs, register, started, touch, finish, proof, reply, acknowledge, supervisor, refresh };
+  // Public surface. Under the adapter only register, started, lane, jobs and every snapshot publish (refresh) run inside the guard, because
+  // only they can create a new source, assignment, queued job or ready plan. register, started, lane and jobs also publish the snapshot
+  // before the guard ends, so a launch is visible as soon as it is recorded. A busy guard throws before anything is written.
+  // request, resumed, handoff, touch, finish, proof, reply, acknowledge, supervisor and trimLogs keep their original unguarded behaviour
+  // (worker-run treats a touch error as fatal, so contention must not reach it). Without the adapter all of these are the original functions.
+  const guarded = (fn, publishes = false) => !adapter ? fn : (...args) => adapter.guardFactorySource(root, () => {
+    const value = fn(...args);
+    if (publishes) refreshLocked();
+    return value;
+  });
+  const guardedRefresh = guarded(refreshLocked);
+  return { message, lastHandoff, jobs: guarded(jobs, true), lane: guarded(lane, true), register: guarded(register, true), started: guarded(started, true),
+    request, resumed, handoff, trimLogs, touch, finish, proof, reply, acknowledge, supervisor, refresh: guardedRefresh };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
