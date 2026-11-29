@@ -2,7 +2,7 @@
 
 The entry point for every agent and tool. `CLAUDE.md` only points here. Read this file, then the one skill or brief for your step, then only what it names. Codex and other tools: a skill is a file, read `.claude/skills/<name>/SKILL.md` by its path.
 
-The harness profile includes a supervision guide and a supervise.mjs CLI for an operator using any model. The project seat, approval and merge rules apply.
+The project orchestration chat registers and verifies its own heartbeat at first start and takeover using `factory/methods/project-heartbeat.md`. This applies to both profiles. The harness also includes a supervision guide and a supervise.mjs CLI. The project seat, approval and merge rules apply.
 
 ## 1. What this project is
 

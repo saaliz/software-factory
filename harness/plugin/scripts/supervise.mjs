@@ -104,7 +104,11 @@ if(process.argv[1] && path.resolve(process.argv[1])===fileURLToPath(import.meta.
         break;
       }
       case 'next': output=nextActions(service.refresh(),{queue:readMergeQueue(root),limit:a===undefined?3:Number(a),lane:b}); break;
-      case 'takeover': output={handoff:service.lastHandoff(),...nextActions(service.refresh(),{queue:readMergeQueue(root)})};break;
+      case 'takeover':
+        output = {handoff:service.lastHandoff(),
+          heartbeat:{action:'verify_project_chat_schedule', method:'factory/methods/project-heartbeat.md'},
+          ...nextActions(service.refresh(), {queue:readMergeQueue(root)})};
+        break;
       case 'question': output={run:a,id:b,body:service.message(a,b)}; break;
       case 'answer': service.reply(a,b,fs.readFileSync(0,'utf8')); break;
       case 'ack': case 'resolve': service.acknowledge(a,op==='resolve'); break;

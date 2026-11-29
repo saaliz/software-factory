@@ -2,6 +2,8 @@
 
 The caller owns pickup. After a worker returns, check its revision and receipt and run the work item's gate. Start eligible work immediately. When work crosses sessions, persist the successor before acknowledging the return. A completed release or an idle lane closes the handoff.
 
+On first start or takeover the project orchestrator binds the heartbeat to its own chat using `factory/methods/project-heartbeat.md`. Follow that method to verify and report each scheduled pickup in the receiving chat.
+
 In either profile, run `node factory/tools/signals.mjs lane LANE plan.json` from the project root with the actual lane and a plan such as this one.
 
 ```json
