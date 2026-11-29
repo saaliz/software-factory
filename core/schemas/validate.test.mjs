@@ -9,7 +9,7 @@ import { validate, kindOf, KINDS, schemaFile } from './validate.mjs';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURE = path.join(HERE, '..', '..', 'pm', 'fixtures', 'demo', 'tmp', 'ci');
 const read = (f) => JSON.parse(fs.readFileSync(path.join(FIXTURE, f), 'utf8'));
-const NAMES = { progress: 'progress.json', lanes: 'lanes.json', pulse: 'pulse.json', walks: 'walks-main.json', decisions: 'decisions.json' };
+const NAMES = { progress: 'progress.json', lanes: 'lanes.json', pulse: 'pulse.json', walks: 'walks-main.json', decisions: 'decisions.json', 'main-merge-queue': 'main-merge-queue.json' };
 
 test('every schema file is JSON with an $id that names its kind and version', () => {
   for (const k of KINDS) {
@@ -25,8 +25,22 @@ test('the fixture project holds every schema', () => {
 test('a document with no schema field is read by its file name', () => {
   assert.equal(kindOf({}, 'tmp/ci/walks-main.json'), 'walks');
   assert.equal(kindOf({}, 'progress.json'), 'progress');
+  assert.equal(kindOf({}, 'tmp/ci/main-merge-queue.json'), 'main-merge-queue');
+  assert.equal(kindOf({ schema: 'factory/main-merge-queue@1' }, 'x.json'), 'main-merge-queue');
   assert.equal(kindOf({ schema: 'factory/pulse@1' }, 'x.json'), 'pulse');
   assert.equal(kindOf({}, 'notes.json'), null);
+});
+
+test('the merge queue allows empty items and requires a known state, reason and next step', () => {
+  const queue = read('main-merge-queue.json');
+  assert.deepEqual(validate('main-merge-queue', { ...queue, items: [] }), []);
+  queue.items[0].state = 'blocked';
+  delete queue.items[0].reason;
+  delete queue.items[0].next;
+  const problems = validate('main-merge-queue', queue).join('\n');
+  assert.match(problems, /items\[0\]\.state: .*not one of ready, waiting, merged/);
+  assert.match(problems, /items\[0\]\.reason: missing/);
+  assert.match(problems, /items\[0\]\.next: missing/);
 });
 
 test('missing fields, wrong types, numbers out of range and bad dates are each named', () => {

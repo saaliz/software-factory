@@ -5,7 +5,7 @@ import path from 'node:path';
 import { validate, declared, VERSION } from '../core/schemas/validate.mjs';
 
 /** The files a project's scripts write, by kind. */
-export const FILES = { progress: 'progress.json', lanes: 'lanes.json', pulse: 'pulse.json', walks: 'walks-main.json', decisions: 'decisions.json' };
+export const FILES = { progress: 'progress.json', lanes: 'lanes.json', pulse: 'pulse.json', walks: 'walks-main.json', decisions: 'decisions.json', signals: 'signals.json', 'main-merge-queue': 'main-merge-queue.json' };
 export const DEFAULT_DATA_DIRS = ['tmp/ci'];
 
 export const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');

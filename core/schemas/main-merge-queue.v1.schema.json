@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "factory/main-merge-queue@1",
+  "title": "Main merge queue",
+  "type": "object",
+  "required": ["at", "items"],
+  "properties": {
+    "at": { "type": "string", "format": "date-time" },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "branch", "state", "reason", "next"],
+        "properties": {
+          "name": { "type": "string" },
+          "branch": { "type": "string" },
+          "state": { "enum": ["ready", "waiting", "merged"] },
+          "reason": { "type": "string" },
+          "next": { "type": "string" },
+          "lane": { "type": "string" },
+          "handoff": { "$ref": "#/$defs/handoff" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "handoff": {
+      "type": "object",
+      "properties": {
+        "lane": { "type": "string" },
+        "owner": { "type": "string" },
+        "run": { "type": ["string", "null"] },
+        "slotLabel": { "type": ["string", "null"] },
+        "next": { "type": "string" },
+        "activity": { "type": "string" },
+        "lastFull": { "type": "string" },
+        "releaseEligibility": { "type": "string" },
+        "hold": {
+          "type": ["object", "null"],
+          "required": ["owner", "since", "reason", "resumeOn"],
+          "properties": {
+            "owner": { "type": "string" },
+            "since": { "type": ["string", "null"], "format": "date-time" },
+            "observedSince": { "type": "string", "format": "date-time" },
+            "reason": { "type": "string" },
+            "resumeOn": { "type": "string" },
+            "retryAt": { "type": "string", "format": "date-time" }
+          }
+        }
+      }
+    }
+  }
+}
