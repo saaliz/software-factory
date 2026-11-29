@@ -21,6 +21,7 @@ export function laneStatus(snapshot, now = Date.now()) {
     const reason = activeJobs.length ? activeJobs.map(j => j.label).join(', ') : working.length ? working.map(r => r.role + ' · ' + r.run).join(', ') :
       pending.length ? pending.map(q => q.id).join(', ') : queuedJobs.length ? queuedJobs.map(j => j.label).join(', ') : incident ? incident.occurrences.at(-1)?.reason : plan?.reason;
     return { lane, name: plan?.name ?? lane, state, reason: reason ?? '', owner: pending[0]?.owner ?? incident?.owner ?? plan?.owner ?? runs.at(-1)?.owner ?? '',
-      pending: pending.length, next: plan?.next ?? '', observedAt: plan?.at ?? null };
+      pending: pending.length, next: plan?.handoff?.next ?? plan?.next ?? '', observedAt: plan?.at ?? null,
+      ...(plan?.handoff ? {handoff: plan.handoff} : {}) };
   });
 }

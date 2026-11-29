@@ -242,6 +242,7 @@
           "at"
         ],
         "properties": {
+          "handoff": { "$ref": "main-merge-queue.v1.schema.json#/$defs/handoff" },
           "lane": {
             "type": "string"
           },
