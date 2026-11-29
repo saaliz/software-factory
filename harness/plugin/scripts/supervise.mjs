@@ -91,6 +91,18 @@ if(process.argv[1] && path.resolve(process.argv[1])===fileURLToPath(import.meta.
     const service=signals(root,{staleMinutes:config.heartbeat?.supervisorStaleMinutes ?? 30});
     let output;
     switch(op){
+      case 'check': {
+        const queue = readMergeQueue(root);
+        if (!queue.problem && !queue.items.some(item => item.state !== 'merged' && (item.handoff || item.state === 'ready')) &&
+            !fs.existsSync(path.join(root, 'tmp/ci/factory-signals'))) {
+          output = {total:0, actions:[]};
+          break;
+        }
+        const {total, actions} = supervision(service.refresh(), {queue});
+        output = {total, actions};
+        if (total) process.exitCode = 1;
+        break;
+      }
       case 'next': output=nextActions(service.refresh(),{queue:readMergeQueue(root),limit:a===undefined?3:Number(a),lane:b}); break;
       case 'takeover': output={handoff:service.lastHandoff(),...nextActions(service.refresh(),{queue:readMergeQueue(root)})};break;
       case 'question': output={run:a,id:b,body:service.message(a,b)}; break;
@@ -98,9 +110,9 @@ if(process.argv[1] && path.resolve(process.argv[1])===fileURLToPath(import.meta.
       case 'ack': case 'resolve': service.acknowledge(a,op==='resolve'); break;
       case 'beat': service.supervisor(); break;
       case 'handoff': service.handoff(fs.readFileSync(0,'utf8'));break;
-      default: throw Error('Expected next [limit [lane]], takeover, question RUN ID, answer RUN ID, ack RUN, resolve RUN, beat or handoff');
+      default: throw Error('Expected check, next [limit [lane]], takeover, question RUN ID, answer RUN ID, ack RUN, resolve RUN, beat or handoff');
     }
     if(!output){service.refresh();output={ok:true,action:op};}
     console.log(JSON.stringify(output));
-  }catch(err){console.error(err.message);process.exitCode=1;}
+  }catch(err){console.error(err.message);process.exitCode=process.argv[2]==='check'?2:1;}
 }

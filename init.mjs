@@ -78,6 +78,11 @@ export function plan({ profile = 'light', marketplace } = {}) {
   for (const f of files('light/tools').filter((n) => !n.endsWith('.test.mjs'))) out.push([`factory/tools/${f}`, { from: `light/tools/${f}` }]);
   for (const d of fs.readdirSync(path.join(kit, 'light', 'skills'))) out.push([`.claude/skills/${d}/SKILL.md`, { from: `light/skills/${d}/SKILL.md` }]);
   if (profile === 'harness') out.push(...harnessPlan({ marketplace }));
+  else {
+    for (const name of ['config', 'handoffs', 'signals', 'supervise']) {
+      out.push([`factory/tools/${name}.mjs`, { from: `harness/plugin/scripts/${name}.mjs` }]);
+    }
+  }
   return out;
 }
 
