@@ -79,7 +79,7 @@ export function plan({ profile = 'light', marketplace } = {}) {
   for (const d of fs.readdirSync(path.join(kit, 'light', 'skills'))) out.push([`.claude/skills/${d}/SKILL.md`, { from: `light/skills/${d}/SKILL.md` }]);
   if (profile === 'harness') out.push(...harnessPlan({ marketplace }));
   else {
-    for (const name of ['config', 'handoffs', 'signals', 'supervise']) {
+    for (const name of ['config', 'handoffs', 'project-heartbeat', 'signals', 'supervise']) {
       out.push([`factory/tools/${name}.mjs`, { from: `harness/plugin/scripts/${name}.mjs` }]);
     }
   }
@@ -118,6 +118,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   if (kept.length) console.log(`kept ${kept.length} already there, untouched:\n  ${kept.join('\n  ')}`);
   if (kept.includes('AGENTS.md')) console.log('AGENTS.md was already there: merge in the rules from core/AGENTS.template.md by hand.');
   if (!dryRun && written.length) console.log('\nNext: fill in AGENTS.md sections 1 and 5 and rule 3, then factory/council/SEATS.md. Read factory/token-economy.md once.');
+  if (!dryRun) console.log('At first start or takeover, the project orchestration chat registers and verifies its own heartbeat using factory/methods/project-heartbeat.md.');
   if (profile === 'harness') {
     if (kept.includes('.claude/settings.json')) console.log(`.claude/settings.json was already there: add these keys to it by hand:\n${harnessSettings(marketplace)}`);
     console.log('Harness: fill in every <...> in factory/harness.json. In Claude Code, trust the folder, run /plugin and install factory-harness from the software-factory marketplace, then start the super with /factory-harness:factory-super. Set the heartbeat by factory/harness/heartbeat.md.');

@@ -1,6 +1,6 @@
 # The heartbeat
 
-Every `heartbeatMinutes` (in `factory/harness.json`, default 30), something asks: **is the line merging?** Not "is anything busy": on the first project an earlier beat counted commits and live slots, and said "moving" through nine hours with one merge. A script answers first, for no tokens; a model is woken only when there is something to act on.
+The project orchestration chat owns one heartbeat. New installations default to ten minutes and can set `heartbeatMinutes` in `factory/harness.json`. The stock check reads worker returns, evidence of successor pickup and progress toward a merge.
 
 ```bash
 node factory/tools/heartbeat.mjs
@@ -22,22 +22,6 @@ The beat itself is the skill `/factory-harness:factory-heartbeat`: read the find
 
 ONE HEARTBEAT. The super runs the only one; a lane runs none and is nudged by it. On the first project lanes that each kept a timer spent their turns on status notes that needed no reply (QUIET SUPER in `factory/harness/super-rules.md`).
 
-## Make it durable: pick one
+## Register the project schedule
 
-A session-only timer stops when the session does. Use a scheduler that outlives it.
-
-**The Claude desktop app's scheduled tasks.** In the super's session, ask: "create a scheduled task, every 30 minutes, in this project folder, that runs `/factory-harness:factory-heartbeat`". It is stored under `~/.claude/scheduled-tasks/` and runs while the app is open; a beat missed while the app was closed runs at the next launch. Its cron is `*/30 * * * *`, in local time.
-
-**The computer's own scheduler**, with the script deciding whether a model is needed:
-
-```bash
-schtasks /create /tn factory-heartbeat /sc minute /mo 30 /tr "cmd /c cd /d <project> && node factory/tools/heartbeat.mjs --then \"claude -p /factory-harness:factory-heartbeat\""
-```
-
-```bash
-*/30 * * * * cd <project> && node factory/tools/heartbeat.mjs --then 'claude -p /factory-harness:factory-heartbeat' >> factory/records/heartbeat.log 2>&1
-```
-
-The first is Windows Task Scheduler; the second is a crontab line for Linux and macOS. A headless beat (`claude -p`) has no app tools to start sessions with: it writes in `NOW.md` what the super must do, and the super's next turn acts on it.
-
-**Remove it** with `schtasks /delete /tn factory-heartbeat`, by deleting the crontab line, or by asking the app to delete the scheduled task. Remove it when the queue is empty.
+At first start and takeover, follow `factory/methods/project-heartbeat.md` in the project orchestration chat. Reuse the existing project schedule when available. The scheduler delivers into that chat and identifies the scheduled wake. The orchestrator recovers pending reports even when the board is quiet.

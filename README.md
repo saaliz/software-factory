@@ -24,6 +24,10 @@ The core both share: one short entry file, the form of a brief, a build order th
 
 ## Start
 
+In either profile, the designated project orchestration chat registers its own heartbeat on first start and checks the saved destination on takeover. It verifies scheduled handoffs and reports them in that chat. New schedules default to ten minutes. [Project heartbeat setup and reporting](core/methods/project-heartbeat.md)
+
+For an existing installation, rerunning the installer adds the routing helper and method. The project orchestrator follows the method on its next takeover and records the startup reference in its existing supervision instructions. Existing native check-ins and schedule intervals carry forward.
+
 The harness profile: `node init.mjs path/to/your/project --profile harness`, then `harness/README.md`. The light profile:
 
 ```bash

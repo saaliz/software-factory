@@ -14,7 +14,7 @@ It never overwrites a file. Beyond the light profile it writes `factory/harness.
 2. In Claude Code, trust the folder, run `/plugin` and install `factory-harness` from the `software-factory` marketplace (or `claude plugin marketplace add <this kit>` and `claude plugin install factory-harness@software-factory`).
 3. Start the super: `/factory-harness:factory-super`, or `claude --agent factory-harness:factory-super`.
 4. For a provider-independent supervisor or a small local model, use [the short supervision loop](templates/supervision.md). For supervised workers, use [worker signals](templates/worker-signals.md) for Codex or Claude output, restart-safe questions, and bounded log retention.
-5. Set a durable heartbeat: `factory/harness/heartbeat.md`.
+5. At first start and takeover the project orchestrator registers one heartbeat in its own chat, verifies the saved target and reports verified pickups there. See `factory/methods/project-heartbeat.md`.
 5. Configure the common `factory/affected.json` before repair verification: exact reviewed before/after Git blob bindings, focused regressions and direct contracts (`factory/methods/affected-testing.md`). `commands.repair` names the planner/runner; `commands.compile` names compile/static checks. Use heavy slots for repairs and full CI at the existing candidate/release checkpoints. Node exact files are supported; other adapters refuse until implemented and tested by the project.
 
 The gate, the scaffold and the contract tests depend on the stack: the kit ships what each must do (`templates/interfaces.md`), and a project names its own commands.
@@ -69,7 +69,7 @@ The harness generalizes how its first project runs today. Each part is running t
 | `waits.mjs`: every second a job waited for a slot, charged to what held it back (`core/methods/nobody-waits.md`) | Written on the first project on 15 November 2026 and run there once, on one day's log: builds waited 24.8 of 30.3 hours behind a running CI. A council found its first version hid 9.9 of those hours; corrected, and this generalized copy is tested here |
 | `sources.mjs`, the sources step with a backlog; the scaffold's Source lines and new projects | Running on one project since 14 November 2026, not yet measured; the kit's check works by file, tested here, and the scaffold ships as its form only |
 | The super's heartbeat, judged by merges | Running on one project since 14 November 2026, measured once: one merge in nine hours while the earlier heartbeat said "moving" |
-| The durable schedule for the heartbeat (app task, Task Scheduler, cron) | Built, not yet run. The first project's check is a session-only timer |
+| Project chat heartbeat | Both profiles include setup, route verification and pickup reporting. Live delivery uses the project's chat scheduler. |
 | Shared services restarted by the super alone | Running on one project since 14 November 2026, measured once: one outage cost about 30 minutes of every lane's runs and five red runs (first written here as 3.5 hours, a time zone misread that a later study corrected) |
 | The contrarian council on a change to the process (`council/process-change.template.md`) | Running on one project since 14 November 2026, measured once: it checked fifteen of the study's figures and found seven wrong or loose |
 | The sealed rerun: every merged package's sealed tests rerun on the main branch | Being built on the first project, because "proven" had meant "passed once, at merge"; documented here only |
