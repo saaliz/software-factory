@@ -1,5 +1,7 @@
 # Run the supervising seat with any model
 
+When the owner starts a time-boxed delivery trial, follow `factory/methods/delivery-trial.md`. Carry its deadline and proof pointers in the existing handoff so the next operator can deliver the measured result.
+
 Start from the project's existing seat assignment. From the project root, run:
 
 ```
