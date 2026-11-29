@@ -16,7 +16,36 @@
           "branch": { "type": "string" },
           "state": { "enum": ["ready", "waiting", "merged"] },
           "reason": { "type": "string" },
-          "next": { "type": "string" }
+          "next": { "type": "string" },
+          "lane": { "type": "string" },
+          "handoff": { "$ref": "#/$defs/handoff" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "handoff": {
+      "type": "object",
+      "properties": {
+        "lane": { "type": "string" },
+        "owner": { "type": "string" },
+        "run": { "type": ["string", "null"] },
+        "slotLabel": { "type": ["string", "null"] },
+        "next": { "type": "string" },
+        "activity": { "type": "string" },
+        "lastFull": { "type": "string" },
+        "releaseEligibility": { "type": "string" },
+        "hold": {
+          "type": ["object", "null"],
+          "required": ["owner", "since", "reason", "resumeOn"],
+          "properties": {
+            "owner": { "type": "string" },
+            "since": { "type": ["string", "null"], "format": "date-time" },
+            "observedSince": { "type": "string", "format": "date-time" },
+            "reason": { "type": "string" },
+            "resumeOn": { "type": "string" },
+            "retryAt": { "type": "string", "format": "date-time" }
+          }
         }
       }
     }

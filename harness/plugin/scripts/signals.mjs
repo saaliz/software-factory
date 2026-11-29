@@ -195,7 +195,21 @@ export function signals(root, { now = () => Date.now(), staleMinutes = 30 } = {}
     if (!['ready','blocked','waiting for dependency','idle'].includes(data.state)) throw Error('Invalid planned lane state');
     const fields = Object.fromEntries(['name','owner','reason','next'].map(k => [k, required(data[k], k)]));
     if (data.state === 'ready' && /^[A-D]$/i.test(lane)) reserve(lane);
-    publish(file('lanes/' + lane + '.json'), json({ lane, ...fields, state: data.state, at: at() }), true);
+    const target = file('lanes/' + lane + '.json');
+    const previous = read(target);
+    const previousHandoff = previous?.name === fields.name ? previous.handoff : undefined;
+    let handoff = data.handoff === undefined ? previousHandoff : data.handoff;
+    if (data.state === 'idle') handoff = null;
+    if (handoff != null && (typeof handoff !== 'object' || Array.isArray(handoff))) throw Error('Expected a handoff object');
+    const oldHold = previousHandoff?.hold;
+    const newHold = handoff?.hold;
+    if (newHold && oldHold && ['owner','reason','resumeOn'].every(key => newHold[key] === oldHold[key])) {
+      const timeKey = oldHold.since === null && newHold.since === null ? 'observedSince' : 'since';
+      if (oldHold[timeKey] && Date.parse(oldHold[timeKey]) <= now()) {
+        handoff = {...handoff, hold:{...newHold, [timeKey]:oldHold[timeKey]}};
+      }
+    }
+    publish(target, json({lane, ...fields, state:data.state, at:at(), ...(handoff ? {handoff} : {})}), true);
   }
   // The unguarded inner snapshot: callers hold the adapter guard already (or there is no adapter), so it never takes the lock again.
   function refreshLocked() {
@@ -269,6 +283,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     const service = signals(root, { staleMinutes: config.heartbeat?.supervisorStaleMinutes ?? 30 });
     const [action, run, arg] = process.argv.slice(2);
     if (action === 'lane') service.lane(run, JSON.parse(fs.readFileSync(arg, 'utf8')));
+    else if (action === 'jobs') service.jobs(JSON.parse(fs.readFileSync(run, 'utf8')));
     else if (action === 'register') service.register(run, JSON.parse(fs.readFileSync(arg, 'utf8')));
     else if (action === 'started') service.started(run, arg);
     else if (action === 'touch') service.touch(run);

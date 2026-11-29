@@ -77,6 +77,22 @@ const problems = (d, kind) => (d.files[kind]?.state === 'invalid' ? `<div class=
 // ---- Board ----
 const mergeStates = { ready: 'Ready', waiting: 'Waiting', merged: 'Merged' };
 
+function handoffEvidence(handoff) {
+  if (!handoff) return '';
+  const fields = [
+    ['Release gate', handoff.releaseEligibility],
+    ['Last full verification', handoff.lastFull],
+    ['Recorded activity', handoff.activity],
+    ['Hold owner', handoff.hold?.owner],
+    ['Hold since', handoff.hold?.since ?? (handoff.hold?.since === null ? 'Original start unknown' : undefined)],
+    ['First observed', handoff.hold?.observedSince],
+    ['Hold reason', handoff.hold?.reason],
+    ['Resume when', handoff.hold?.resumeOn],
+  ];
+  return fields.filter(([, value]) => typeof value === 'string' && value.trim())
+    .map(([label, value]) => `<div><strong>${label}</strong> ${esc(value)}</div>`).join('');
+}
+
 function mainMergeQueue(d) {
   const kind = 'main-merge-queue';
   const file = d.files[kind];
@@ -91,11 +107,11 @@ function mainMergeQueue(d) {
   for (const item of items) counts[item.state]++;
   const totals = Object.entries(mergeStates).map(([key, label]) =>
     `<li class="merge-state ${key}"><strong class="num">${counts[key]}</strong> ${label}</li>`).join('');
-  const rows = items.map(({ name, branch, state, reason, next }) => `<tr role="row">
+  const rows = items.map(({ name, branch, state, reason, next, handoff }) => `<tr role="row">
     <th scope="row" role="rowheader">${esc(name)}${branch ? `<code>${esc(branch)}</code>` : ''}</th>
     <td role="cell"><span class="merge-state ${state}">${mergeStates[state]}</span></td>
-    <td role="cell" data-label="Reason">${esc(reason) || '–'}</td>
-    <td role="cell" data-label="Next step">${esc(next) || '–'}</td>
+    <td role="cell" data-label="Reason">${esc(reason) || '–'}${state === 'merged' ? '' : handoffEvidence(handoff)}</td>
+    <td role="cell" data-label="Next step">${esc((state !== 'merged' && handoff?.next) || next) || '–'}</td>
   </tr>`).join('');
   return `${panel}<div class="merge-queue-head">
     <div>${heading}<time datetime="${esc(at)}">Updated ${esc(when(at))}</time></div>
@@ -113,7 +129,7 @@ function workerSignals(d) {
   const online = !expired(s.supervisorAt);
   const waiting = new Set(s.questions.filter(q => q.state === 'needs_answer').map(q => q.run));
   const active = s.runs.filter(r => r.role === 'builder' && r.state === 'running' && !expired(r.leaseAt) && !waiting.has(r.run)).length;
-  const rows = laneStatus(s).map(r => '<tr><th scope="row">' + esc(r.lane) + ' - ' + esc(r.name) + '</th><td><b>' + esc(r.state) + '</b></td><td>' + esc(r.owner) + '</td><td>' + esc(r.reason) + (r.pending && r.state !== 'waiting for answer' ? ' - ' + r.pending + ' waiting for answer' : '') + '</td><td>' + esc(r.next) + '</td></tr>').join('');
+  const rows = laneStatus(s).map(r => '<tr><th scope="row">' + esc(r.lane) + ' - ' + esc(r.name) + '</th><td><b>' + esc(r.state) + '</b></td><td>' + esc(r.owner) + '</td><td>' + esc(r.reason) + (r.pending && r.state !== 'waiting for answer' ? ' - ' + r.pending + ' waiting for answer' : '') + handoffEvidence(r.handoff) + '</td><td>' + esc(r.next) + '</td></tr>').join('');
   const laneTable = rows ? '<table aria-label="Live lane status"><thead><tr><th>Lane</th><th>Status</th><th>Owner</th><th>Evidence or hold</th><th>Next</th></tr></thead><tbody>' + rows + '</tbody></table>' : '';
   const items = [
     ...s.incidents.map(i => {

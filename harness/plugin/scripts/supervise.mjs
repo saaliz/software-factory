@@ -4,9 +4,9 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {loadConfig} from './config.mjs';
 import {signals} from './signals.mjs';
+import {handoffChecks, readMergeQueue} from './handoffs.mjs';
 
-export function nextActions(snapshot, {limit=3,lane}={}) {
-  if (!Number.isInteger(limit) || limit<1 || limit>20) throw Error('Limit must be 1 to 20');
+export function supervision(snapshot, {lane, queue = {items: []}}={}) {
   const actions=[];
   const runs=new Map(snapshot.runs.map(r=>[r.run,r]));
   const unavailable=new Set();
@@ -48,13 +48,40 @@ export function nextActions(snapshot, {limit=3,lane}={}) {
     unavailable.add(j.lane);
     if(j.state==='needs_answer')add('inspect_project_mailbox',{lane:j.lane,id:j.label});
   }
-  for(const p of snapshot.lanePlans ?? []) if(p.state==='ready' && !unavailable.has(p.lane))
+  const plans = snapshot.lanePlans ?? [];
+  if (queue.problem) add('inspect_merge_queue', {lane, reason:queue.problem});
+  // A published item is more specific than a lane's summary of that same handoff.
+  const extraPlans = plans.filter(plan => plan.handoff && !queue.items.some(item => {
+    const itemLane = item.lane ?? item.handoff?.lane ?? runs.get(item.handoff?.run)?.lane;
+    return itemLane === plan.lane && (item.name === plan.name ||
+      (plan.handoff.run && item.handoff?.run === plan.handoff.run));
+  }));
+  const checks = handoffChecks(snapshot, [...queue.items, ...extraPlans]);
+  for (const check of checks) {
+    unavailable.add(check.lane);
+    if (check.state === 'unclaimed') add('reconcile_unclaimed_successor', check);
+  }
+  for(const p of plans) if(p.state==='ready' && !unavailable.has(p.lane))
     add('prepare_next_step',{lane:p.lane,owner:p.owner,next:p.next});
-  const holds=(snapshot.lanePlans ?? []).filter(p=>(!lane || p.lane===lane) && ['blocked','waiting for dependency'].includes(p.state) &&
+  const trackedLanes = new Set(checks.map(check => check.lane));
+  const holds=plans.filter(p=>(!lane || p.lane===lane) && !trackedLanes.has(p.lane) && ['blocked','waiting for dependency'].includes(p.state) &&
     !snapshot.runs.some(r=>r.lane===p.lane && ['running','launching'].includes(r.state)) &&
-    !(snapshot.jobs ?? []).some(j=>j.lane===p.lane && j.state==='running' && Date.parse(snapshot.at)-Date.parse(j.observedAt)<=snapshot.staleMinutes*60000));
+    !(snapshot.jobs ?? []).some(j=>j.lane===p.lane && j.state==='running' && Date.parse(snapshot.at)-Date.parse(j.observedAt)<=snapshot.staleMinutes*60000))
+    .map(p=>({lane:p.lane,state:p.state,owner:p.owner,reason:p.reason?.slice(0,240),next:p.next?.slice(0,240)}));
+  for (const check of checks) {
+    if (check.state === 'held' && (!lane || lane === check.lane)) {
+      const {owner, reason, since, observedSince, resumeOn, retryAt} = check.hold;
+      holds.push({lane:check.lane, item:check.item, state:'held', owner, reason, since, observedSince, resumeOn, retryAt});
+    }
+  }
   return {schema:'factory/supervision@1',at:snapshot.at,supervisor:snapshot.supervisor,
-    runningBuilders:snapshot.runningBuilders,total:actions.length,actions:actions.slice(0,limit),holdCount:holds.length,holds:holds.slice(0,limit).map(p=>({lane:p.lane,state:p.state,owner:p.owner,reason:p.reason?.slice(0,240),next:p.next?.slice(0,240)}))};
+    runningBuilders:snapshot.runningBuilders,total:actions.length,actions,holdCount:holds.length,holds};
+}
+
+export function nextActions(snapshot, {limit=3, ...options}={}) {
+  if (!Number.isInteger(limit) || limit<1 || limit>20) throw Error('Limit must be 1 to 20');
+  const result = supervision(snapshot, options);
+  return {...result, actions:result.actions.slice(0,limit), holds:result.holds.slice(0,limit)};
 }
 
 if(process.argv[1] && path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){
@@ -64,8 +91,8 @@ if(process.argv[1] && path.resolve(process.argv[1])===fileURLToPath(import.meta.
     const service=signals(root,{staleMinutes:config.heartbeat?.supervisorStaleMinutes ?? 30});
     let output;
     switch(op){
-      case 'next': output=nextActions(service.refresh(),{limit:a===undefined?3:Number(a),lane:b}); break;
-      case 'takeover': output={handoff:service.lastHandoff(),...nextActions(service.refresh())};break;
+      case 'next': output=nextActions(service.refresh(),{queue:readMergeQueue(root),limit:a===undefined?3:Number(a),lane:b}); break;
+      case 'takeover': output={handoff:service.lastHandoff(),...nextActions(service.refresh(),{queue:readMergeQueue(root)})};break;
       case 'question': output={run:a,id:b,body:service.message(a,b)}; break;
       case 'answer': service.reply(a,b,fs.readFileSync(0,'utf8')); break;
       case 'ack': case 'resolve': service.acknowledge(a,op==='resolve'); break;
