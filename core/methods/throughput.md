@@ -1,5 +1,7 @@
 # Throughput: what sets the ceiling
 
+To test a proposed improvement against a fixed clock and actual delivery evidence, run a [time-boxed delivery trial](delivery-trial.md).
+
 One session on the high tier, when about ten packages have merged (a package is one work item), when criteria proven an hour stop rising though sessions were added, and before adding a lane or a machine. It measures first and proposes second. It changes no rule, no sealed test and nothing on the main branch.
 
 READ: `node factory/tools/throughput.mjs` first, where the harness profile is installed (criteria an hour, each package's seal-to-merge hours, the slots' waits and runs); git (seal, review and merge commits, by time); each package's notes and review findings; every CI run's own record of its steps and seconds; the slot script's `log.jsonl`, one line per job, where the harness profile is installed; the machine (memory, processors, what is running).
