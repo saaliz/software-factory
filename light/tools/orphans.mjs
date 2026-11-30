@@ -214,7 +214,11 @@ export function removeWorktree(root, wtPath, { main, dryRun = false, noDocker = 
   };
   for (const f of files) verify(path.join(wt, f), path.join(res.archiveDir, f));
   if (missing.length) { res.refused.push(`the archive does not read back (${missing.slice(0, 3).join(', ')}${missing.length > 3 ? ', ...' : ''}): nothing removed`); return res; }
-  // A file that appeared after the first listing was never archived: list again, read back again, refuse on change.
+  // Last, is anything using it now? Then list and read back once more: a writer that came and went during the
+  // copy left a new or changed file. After this only the removal runs; a process that starts after the probe is
+  // a race no check can close.
+  const late = busy();
+  if (late.length) { res.refused.push(...late, `nothing removed; the archive is at ${res.archiveDir}`); return res; }
   const after = toArchive(wt);
   if (after === null) { res.refused.push(`could not list its files again before removing; nothing removed, the archive is at ${res.archiveDir}`); return res; }
   const fresh = after.filter((f) => !files.some((g) => f === g || f.startsWith(g.endsWith('/') ? g : `${g}/`)));
@@ -224,9 +228,6 @@ export function removeWorktree(root, wtPath, { main, dryRun = false, noDocker = 
     res.refused.push(`files appeared or changed while archiving (${what.slice(0, 3).join(', ')}${what.length > 3 ? ', ...' : ''}); nothing removed, the archive is at ${res.archiveDir}`);
     return res;
   }
-  // Last, just before removing: is anything using it now? Nothing else runs between this check and the removal.
-  const late = busy();
-  if (late.length) { res.refused.push(...late, `nothing removed; the archive is at ${res.archiveDir}`); return res; }
   const rm = git(root, ['worktree', 'remove', '--force', wt]);
   if (!rm.ok) { res.refused.push(`git worktree remove failed; the archive is at ${res.archiveDir}`); return res; }
   res.removed = true;

@@ -39,7 +39,7 @@ Remove with `node factory/tools/orphans.mjs --remove <worktree>` (add `--dry-run
 2. no process runs inside it (a working directory or a command line there);
 3. no container mounts a path inside it (on a machine without docker, pass `--no-docker`: it then says containers were not checked; without the flag a missing docker command refuses);
 
-It never removes the main checkout, a symbolic link, or a worktree whose ledger entry has `"protected": "<why>"` (integration, merge and mirror checkouts). It first copies the ignored and untracked files that are not build output to `.local/archive/worktrees/<date>-<name>/` and reads the copy back, lists and reads again (refusing if anything appeared or changed), checks for processes and containers once more; then it removes the worktree, keeps the branch, and notes it in the ledger. Removing worktrees after landing is worth it: on the second project each held about 18 GB of build output, and one clean-up freed about 200 GB.
+It never removes the main checkout, a symbolic link, or a worktree whose ledger entry has `"protected": "<why>"` (integration, merge and mirror checkouts). It first copies the ignored and untracked files that are not build output to `.local/archive/worktrees/<date>-<name>/` and reads the copy back, checks for processes and containers once more, then lists and reads again (refusing if anything appeared or changed); then it removes the worktree, keeps the branch, and notes it in the ledger. Removing worktrees after landing is worth it: on the second project each held about 18 GB of build output, and one clean-up freed about 200 GB.
 
 ## What the script flags
 
