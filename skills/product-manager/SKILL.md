@@ -36,7 +36,7 @@ The chain for each requirement: requirement, then spec rule, then criterion, the
 
 ## Decisions as rule cards
 
-When a decision is accepted (an ADR, or an owner decision that binds code), add one card to `factory/decisions/rules.json`:
+When a decision is accepted (an ADR, or an owner decision that binds code), its card goes into `factory/decisions/rules.json`. A card is a change to `factory/`, so it is the owner's: propose it with the decision, or as its own question, and write it only with the owner's word recorded. A card holds:
 - `id`, `title`, `status` (`accepted`), `file` (the full record), and `scope`, the paths it governs;
 - `rule`: the decision as one line a coder can keep;
 - where a script can tell a breach, `forbid` or `require` patterns, each with the paths it applies to and a message.

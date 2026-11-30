@@ -3,9 +3,11 @@
 //   { "<branch>": { item, session, opened, worktree?, closed? } }
 //   node factory/tools/orphans.mjs [--main main] [--idle 3] [--json]   one line per finding; exit 1 when there is any
 //   node factory/tools/orphans.mjs --remove <worktree> [--main main] [--dry-run]
-//       removes ONE worktree, only when all hold: its branch has ended (merged, closed or archived in the ledger,
-//       or it is a detached review copy); no process runs inside it; no container mounts it. Its ignored and
-//       untracked files (not build output) are first copied to .local/archive/worktrees/<date>-<name>/.
+//       removes ONE worktree, only when all hold: its branch has ended (merged; closed in the ledger; or archived by
+//       an archive/<branch> tag that holds its tip; or it is a detached review copy); no process uses it (lsof: open
+//       files and working directories; command lines); no container mounts it or a folder above it. A probe that
+//       cannot run refuses. Ignored and untracked files (not build output) are first copied to
+//       .local/archive/worktrees/<date>-<name>/, and the process and container checks run again before removal.
 //       Exit 0 removed (or would remove, with --dry-run); exit 1 refused, with every reason.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -83,41 +85,52 @@ const BUILD = /(^|\/)(node_modules|\.venv|venv|__pycache__|bin|obj|dist|build|ta
 
 const inside = (dir, p) => { const r = path.relative(dir, p); return r === '' || (!!r && !r.startsWith('..') && !path.isAbsolute(r)); };
 
-/** Processes whose working directory, or whose command line, is inside dir: [{ pid, what }]. */
+/**
+ * Processes using dir: a working directory, an open file or a command line inside it.
+ * { checked, found: [{ pid, what }] }: checked is false when lsof could not run, and then nothing is known.
+ */
 export function processesIn(dir) {
   const out = [];
-  const l = spawnSync('lsof', ['-a', '-d', 'cwd', '-F', 'pn'], { encoding: 'utf8' });
+  const l = spawnSync('lsof', ['-nP', '-F', 'pn'], { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
+  if (l.error || !l.stdout) return { checked: false, found: [] };
   let pid = null;
-  for (const line of (l.stdout ?? '').split('\n')) {
+  for (const line of l.stdout.split('\n')) {
     if (line.startsWith('p')) pid = Number(line.slice(1));
-    else if (line.startsWith('n') && pid !== process.pid && inside(dir, line.slice(1))) out.push({ pid, what: `working directory ${line.slice(1)}` });
+    else if (line.startsWith('n') && pid !== process.pid && inside(dir, line.slice(1)) && !out.some((o) => o.pid === pid)) out.push({ pid, what: `has ${line.slice(1)} open` });
   }
   const ps = spawnSync('ps', ['-eo', 'pid=,args='], { encoding: 'utf8' });
   for (const line of (ps.stdout ?? '').split('\n')) {
     const m = line.trim().match(/^(\d+)\s+(.*)$/);
     if (m && Number(m[1]) !== process.pid && m[2].includes(dir) && !m[2].includes('orphans.mjs') && !out.some((o) => o.pid === Number(m[1]))) out.push({ pid: Number(m[1]), what: m[2].slice(0, 120) });
   }
-  return out;
+  return { checked: true, found: out };
 }
 
-/** Containers with a mount inside dir: { checked, found: [name] }. Without docker, checked is false. */
+/**
+ * Containers mounting dir, a path inside it, or a folder above it: { checked, absent, found: [name] }.
+ * absent: docker is not installed, so no container can use it. checked false: docker is there but did not answer.
+ */
 export function mountsIn(dir) {
+  const v = spawnSync('docker', ['--version'], { encoding: 'utf8' });
+  if (v.error) return { checked: false, absent: true, found: [] };
   const ids = spawnSync('docker', ['ps', '-q'], { encoding: 'utf8' });
-  if (ids.status !== 0) return { checked: false, found: [] };
+  if (ids.status !== 0) return { checked: false, absent: false, found: [] };
   const found = [];
   for (const id of (ids.stdout ?? '').split('\n').filter(Boolean)) {
     const r = spawnSync('docker', ['inspect', '-f', '{{.Name}}{{range .Mounts}}|{{.Source}}{{end}}', id], { encoding: 'utf8' });
+    if (r.status !== 0) return { checked: false, absent: false, found };
     const [name, ...sources] = (r.stdout ?? '').trim().split('|');
-    if (sources.some((s) => inside(dir, s))) found.push(name.replace(/^\//, ''));
+    if (sources.some((s) => s && (inside(dir, s) || inside(s, dir)))) found.push(name.replace(/^\//, ''));
   }
-  return { checked: true, found };
+  return { checked: true, absent: false, found };
 }
 
-/** Ignored and untracked paths in the worktree that are not build output, relative to it. */
+/** Ignored and untracked paths in the worktree that are not build output, relative to it; null when git failed. */
 export function toArchive(wt) {
-  const r = spawnSync('git', ['status', '--porcelain', '--ignored', '--untracked-files=all'], { cwd: wt, encoding: 'utf8' });
-  return (r.stdout ?? '').split('\n').filter((l) => l.startsWith('?? ') || l.startsWith('!! '))
-    .map((l) => l.slice(3).replace(/^"|"$/g, '')).filter((p) => !BUILD.test(p));
+  const r = spawnSync('git', ['status', '--porcelain', '-z', '--ignored', '--untracked-files=all'], { cwd: wt, encoding: 'utf8' });
+  if (r.status !== 0) return null;
+  return (r.stdout ?? '').split('\0').filter((l) => l.startsWith('?? ') || l.startsWith('!! '))
+    .map((l) => l.slice(3)).filter((p) => p && !BUILD.test(p));
 }
 
 function copyInto(src, dest) {
@@ -143,24 +156,37 @@ export function removeWorktree(root, wtPath, { main, dryRun = false, now = new D
   if (!w.detached && w.branch) {
     const b = w.branch;
     const merged = git(root, ['merge-base', '--is-ancestor', b, trunk]).ok;
-    const archivedTag = git(root, ['rev-parse', '--verify', '--quiet', `refs/tags/archive/${b}`]).ok;
+    // An archive tag counts only if it holds the branch's current tip: newer commits are not archived.
+    const archivedTag = git(root, ['rev-parse', '--verify', '--quiet', `refs/tags/archive/${b}`]).ok
+      && git(root, ['merge-base', '--is-ancestor', b, `archive/${b}`]).ok;
     const closed = Boolean(book[b]?.closed);
     if (!merged && !closed && !archivedTag) {
       res.refused.push(`branch ${b} has work not on ${trunk} and no end in the ledger: merging, closing or archiving it is the owner's word, first`);
     }
   }
-  const procs = probes.processesIn(wt);
-  for (const p of procs) res.refused.push(`process ${p.pid} runs inside it (${p.what})`);
-  const mounts = probes.mountsIn(wt);
-  if (!mounts.checked) res.notes.push('containers not checked: docker is not available');
-  for (const m of mounts.found) res.refused.push(`container ${m} mounts a path inside it`);
+  const busy = () => {
+    const out = [];
+    const procs = probes.processesIn(wt);
+    if (!procs.checked) out.push('the process check could not run (lsof): nothing is known about who uses it');
+    for (const p of procs.found) out.push(`process ${p.pid} uses it (${p.what})`);
+    const mounts = probes.mountsIn(wt);
+    if (mounts.absent) res.notes.push('containers not checked: docker is not installed, so none can mount it');
+    else if (!mounts.checked) out.push('the container check could not run: docker is installed but did not answer');
+    for (const m of mounts.found) out.push(`container ${m} mounts it, a path inside it, or a folder above it`);
+    return out;
+  };
+  res.refused.push(...busy());
   const files = toArchive(wt);
-  res.archived = files;
+  if (files === null) res.refused.push('could not list its ignored and untracked files, so nothing could be archived');
+  res.archived = files ?? [];
   if (res.refused.length) return res;
   const stampDay = now.toISOString().slice(0, 10);
   res.archiveDir = path.join(top, '.local', 'archive', 'worktrees', `${stampDay}-${path.basename(wt)}`);
   if (dryRun) return res;
   for (const f of files) copyInto(path.join(wt, f), path.join(res.archiveDir, f));
+  // Something may have started using it while the archive was copied: check again just before removing.
+  const late = busy();
+  if (late.length) { res.refused.push(...late, `nothing removed; the archive is at ${res.archiveDir}`); return res; }
   const rm = git(root, ['worktree', 'remove', '--force', wt]);
   if (!rm.ok) { res.refused.push(`git worktree remove failed; the archive is at ${res.archiveDir}`); return res; }
   res.removed = true;

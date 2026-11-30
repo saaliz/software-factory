@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
-import { cursor, codex, claude, gemini, display, record, runAgent, checkAuth } from './run-agent.mjs';
+import { cursor, codex, claude, gemini, display, record, runAgent, checkAuth, redact } from './run-agent.mjs';
 
 // Real outputs, ids shortened. The claude success and the gemini outputs follow their documented shapes.
 const CURSOR_OK = '{"type":"result","subtype":"success","is_error":false,"duration_ms":3133,"result":"OK","session_id":"fa786376","usage":{"inputTokens":8078,"outputTokens":33,"cacheReadTokens":4416,"cacheWriteTokens":0}}';
@@ -157,5 +157,27 @@ test('checkAuth reads each CLI status, and gemini is not checkable', () => {
   assert.equal(checkAuth('codex', { spawnSyncImpl: () => ({ stdout: 'Logged in using ChatGPT' }) }).ok, true);
   assert.equal(checkAuth('codex', { spawnSyncImpl: () => ({ stdout: 'Not logged in' }) }).ok, false);
   assert.equal(checkAuth('cursor', { spawnSyncImpl: () => ({ stdout: '✓ Logged in as a@b.c' }) }).detail.includes('a@b.c'), false);
+  assert.equal(checkAuth('codex', { spawnSyncImpl: () => ({ stdout: 'Logged in as somebody' }) }).detail.includes('somebody'), false);
   assert.equal(checkAuth('gemini').ok, null);
+});
+
+test('a sign-in error on stderr fails the run even with exit 0 and usage; a review that discusses auth does not', () => {
+  const ok = '{"type":"result","is_error":false,"result":"Finding: the API returns 401 Unauthorized when not authenticated","session_id":"s","usage":{"inputTokens":1,"outputTokens":2,"cacheReadTokens":0,"cacheWriteTokens":0}}';
+  const r1 = record({ name: 'r', cli: 'cursor', model: 'm', started: 's', finished: 'f', exit: 0, stdout: ok, stderr: '' });
+  assert.equal(r1.exit, 0);
+  assert.equal(r1.authFailed, undefined);
+  const r2 = record({ name: 'r', cli: 'cursor', model: 'm', started: 's', finished: 'f', exit: 0, stdout: ok, stderr: 'Error: OAuth session expired' });
+  assert.equal(r2.authFailed, true);
+  assert.notEqual(r2.exit, 0);
+});
+
+test('a CLI whose sign-in cannot be checked starts only when allowed, and says so', async () => {
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'run-agent-'));
+  await assert.rejects(runAgent({ cli: 'gemini', model: 'm', cwd, prompt: 'P', name: 'g' }, { spawnImpl: () => { throw new Error('must not start'); } }), /allow-unchecked-auth/);
+});
+
+test('stored text is redacted', () => {
+  assert.equal(redact('Logged in as alice'), 'Logged in as <account>');
+  assert.equal(redact('token ghp_abcdefghijklmnopqrstuvwxyz0123'), 'token <secret>');
+  assert.equal(redact('mail a.b@c.io'), 'mail <account>');
 });

@@ -22,7 +22,7 @@ The key is the branch name. A worktree cut for the branch is recorded with it: w
 | Closed | it was replaced, abandoned or redone elsewhere | the owner approves; the reason goes in the ledger as `"closed": "<reason>"`; the branch is deleted |
 | Archived | its work may be wanted later | a tag `archive/<branch>` is made, then the branch is deleted |
 
-Deleting a branch or a worktree is the owner's word unless it is merged. The script only lists. It deletes nothing.
+Deleting a branch or a worktree is the owner's word unless it is merged. Listing deletes nothing; `--remove` (below) removes one worktree, only after its checks.
 
 ## Removing a worktree: when, and by whom
 

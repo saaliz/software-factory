@@ -29,7 +29,7 @@ Done when: every state renders from fixtures in every language, and no request t
 - **Follow the design system, not taste.** Use its spacing scale, type scale and colours; no invented gradients, shadows or ad-hoc sizes.
 - **Responsive by default**: works from phone width up, with no horizontal scrolling.
 
-Done when: the work item's sealed tests are green and `decisions.mjs --check` holds.
+Done when: the logic layer's check passes (`factory-build`) and `decisions.mjs --check` holds. With `factory/build-order` `tests-first`, also when the work item's sealed tests are green; in the default layered order they are sealed after this layer.
 
 ## 4. Tests
 
@@ -59,4 +59,4 @@ Written and sealed by a session that did not build (the `testing` skill):
 - [ ] Every listed state renders, in every language and direction.
 - [ ] The accessibility check passes on every state.
 - [ ] `node factory/tools/decisions.mjs --check` holds.
-- [ ] The work item's sealed tests are green; no sealed test was edited.
+- [ ] Each layer's check passed; with `tests-first`, the work item's sealed tests are green. No sealed test was edited.

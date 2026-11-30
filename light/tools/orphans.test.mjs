@@ -66,7 +66,7 @@ test('a detached worktree is a review copy left behind; nothing is deleted', () 
 
 // ---------------------------------------------------------------- removing a worktree
 
-const quiet = { processesIn: () => [], mountsIn: () => ({ checked: true, found: [] }) };
+const quiet = { processesIn: () => ({ checked: true, found: [] }), mountsIn: () => ({ checked: true, absent: false, found: [] }) };
 
 function withWorktree(branch, { merge = false } = {}) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'factory-wt-')));
@@ -112,10 +112,10 @@ test('unmerged work with no end in the ledger is refused; closing it in the ledg
 
 test('a process or a container inside it refuses removal, whatever the branch', () => {
   const { root, wt } = withWorktree('busy', { merge: true });
-  const r1 = removeWorktree(root, wt, { probes: { ...quiet, processesIn: () => [{ pid: 42, what: 'working directory ' + wt }] } });
-  assert.match(r1.refused.join(' '), /process 42 runs inside it/);
-  const r2 = removeWorktree(root, wt, { probes: { ...quiet, mountsIn: () => ({ checked: true, found: ['test-stack-postgres'] }) } });
-  assert.match(r2.refused.join(' '), /container test-stack-postgres mounts a path inside it/);
+  const r1 = removeWorktree(root, wt, { probes: { ...quiet, processesIn: () => ({ checked: true, found: [{ pid: 42, what: 'has ' + wt + '/x open' }] }) } });
+  assert.match(r1.refused.join(' '), /process 42 uses it/);
+  const r2 = removeWorktree(root, wt, { probes: { ...quiet, mountsIn: () => ({ checked: true, absent: false, found: ['test-stack-postgres'] }) } });
+  assert.match(r2.refused.join(' '), /container test-stack-postgres mounts it/);
   assert.ok(fs.existsSync(wt));
 });
 
@@ -130,8 +130,31 @@ test('dry run changes nothing; the main checkout and unknown paths are refused',
   assert.match(removeWorktree(root, os.tmpdir(), { probes: quiet }).refused[0], /not a worktree/);
 });
 
-test('without docker, containers are noted as not checked, never silently passed', () => {
+test('docker not installed is a note; docker or lsof failing to answer refuses', () => {
   const { root, wt } = withWorktree('nodocker', { merge: true });
-  const r = removeWorktree(root, wt, { probes: { ...quiet, mountsIn: () => ({ checked: false, found: [] }) }, dryRun: true });
-  assert.match(r.notes.join(' '), /containers not checked/);
+  const absent = removeWorktree(root, wt, { probes: { ...quiet, mountsIn: () => ({ checked: false, absent: true, found: [] }) }, dryRun: true });
+  assert.deepEqual(absent.refused, []);
+  assert.match(absent.notes.join(' '), /docker is not installed/);
+  const silent = removeWorktree(root, wt, { probes: { ...quiet, mountsIn: () => ({ checked: false, absent: false, found: [] }) }, dryRun: true });
+  assert.match(silent.refused.join(' '), /container check could not run/);
+  const nolsof = removeWorktree(root, wt, { probes: { ...quiet, processesIn: () => ({ checked: false, found: [] }) }, dryRun: true });
+  assert.match(nolsof.refused.join(' '), /process check could not run/);
+});
+
+test('an archive tag counts only while it holds the branch tip', () => {
+  const { root, wt } = withWorktree('kept');
+  sh(root, 'tag', 'archive/kept', 'kept');
+  assert.equal(removeWorktree(root, wt, { probes: quiet, dryRun: true }).refused.length, 0);
+  commit(wt, 'later');
+  assert.match(removeWorktree(root, wt, { probes: quiet, dryRun: true }).refused.join(' '), /has work not on main/);
+});
+
+test('a process that starts using it during the archive copy stops the removal', () => {
+  const { root, wt } = withWorktree('late', { merge: true });
+  let calls = 0;
+  const probes = { ...quiet, processesIn: () => ({ checked: true, found: calls++ ? [{ pid: 7, what: 'started late' }] : [] }) };
+  const r = removeWorktree(root, wt, { probes });
+  assert.equal(r.removed, false);
+  assert.match(r.refused.join(' '), /process 7 uses it.*nothing removed/);
+  assert.ok(fs.existsSync(wt));
 });

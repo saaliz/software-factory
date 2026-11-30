@@ -71,3 +71,36 @@ test('no rules file: says so and exits 0', () => {
   assert.equal(r.status, 0);
   assert.match(r.stdout, /no factory\/decisions\/rules\.json/);
 });
+
+test('**/ means whole folders, a query folder finds cards scoped under it, and "in" never widens a scope', () => {
+  assert.ok(globToRegExp('**/config.js').test('config.js'));
+  assert.ok(globToRegExp('**/config.js').test('a/b/config.js'));
+  assert.ok(!globToRegExp('**/config.js').test('myconfig.js'));
+  const d = load(project({}));
+  assert.deepEqual(governing(d, ['web']).map((x) => x.id), ['ADR-12']);
+  const root = project({ 'src/other/login.ts': 'localStorage.setItem("token", t);\n' });
+  const wide = [{ id: 'W', status: 'accepted', scope: ['web/**'], rule: 'r', forbid: [{ pattern: 'localStorage', in: ['**'] }] }];
+  assert.deepEqual(check(root, wide, ['src/other/login.ts']), [], 'a file outside the card scope is never failed');
+});
+
+test('a check that cannot run exits 2, not 1', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'decisions-'));
+  fs.mkdirSync(path.join(root, 'factory/decisions'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'factory/decisions/rules.json'), '{ not json');
+  const r = spawnSync(process.execPath, [TOOL, '--check', 'x'], { cwd: root, encoding: 'utf8' });
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /could not run/);
+});
+
+test('changed files are read NUL-separated, so an odd file name is checked, and committed work counts', () => {
+  const root = project({});
+  const git = (...a) => spawnSync('git', a, { cwd: root, encoding: 'utf8', env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } });
+  git('init', '-q', '-b', 'main'); git('add', '.'); git('commit', '-q', '-m', 'a');
+  git('switch', '-q', '-c', 'work');
+  fs.mkdirSync(path.join(root, 'web'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'web', 'log in\t"x".ts'), 'localStorage.setItem("token", t);\n');
+  git('add', '.'); git('commit', '-q', '-m', 'b');
+  const r = spawnSync(process.execPath, [TOOL, '--check'], { cwd: root, encoding: 'utf8' });
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /ADR-12 web\/log in\t"x"\.ts:1/);
+});

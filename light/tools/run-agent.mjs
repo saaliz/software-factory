@@ -137,6 +137,15 @@ export const AUTH = {
 /** Text that means the CLI could not sign in, whatever its exit code. Such a run is never a result or a verdict. */
 export const AUTH_FAILURE = /OAuth session expired|not authenticated|not logged in|failed to authenticate|401 unauthorized|invalid api key|please (log|sign) in/i;
 
+/** Accounts, emails and anything token-like, removed from text the runner stores. */
+export function redact(text) {
+  return String(text ?? '')
+    .replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, '<account>')
+    .replace(/(logged in (?:as|using)\s+)\S+/gi, '$1<account>')
+    .replace(/\b(?:sk|gh[pousr]|xox[abp]|AKIA)[-_A-Za-z0-9]{8,}/g, '<secret>')
+    .replace(/\b[A-Za-z0-9_-]{32,}\b/g, '<secret>');
+}
+
 /** { ok: true | false | null (not checkable), detail } from the CLI's own status command. */
 export function checkAuth(cli, { spawnSyncImpl = spawnSync } = {}) {
   const a = AUTH[cli];
@@ -144,7 +153,7 @@ export function checkAuth(cli, { spawnSyncImpl = spawnSync } = {}) {
   const r = spawnSyncImpl(a.bin, a.args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   const out = `${r.stdout ?? ''}${r.stderr ?? ''}`;
   if (r.error) return { ok: false, detail: `${cli}: ${r.error.message}` };
-  return { ok: a.ok(out), detail: out.trim().split(/\r?\n/)[0].replace(/[\w.+-]+@[\w.-]+/g, '<account>') };
+  return { ok: a.ok(out), detail: redact(out.trim().split(/\r?\n/)[0]) };
 }
 
 /** The command as one line, with the prompt shown as <brief>. */
@@ -158,8 +167,10 @@ export function record({ name, cli, model, started, finished, exit, stdout, stde
   const p = ADAPTERS[cli].parse(stdout);
   let result = p.result;
   if (!result && exit !== 0) result = String(stderr ?? '').trim().split(/\r?\n/).slice(-20).join('\n');
-  const authFailed = AUTH_FAILURE.test(`${stdout ?? ''}\n${stderr ?? ''}`) && (exit !== 0 || p.error || !p.usage || p.usage.output === null);
-  if (authFailed) result = `AUTH FAILED: ${cli} CLI not authenticated. ${String(result ?? '').slice(0, 300)}`;
+  // stderr is the CLI's own voice: a sign-in error there always fails the run. stdout carries the model's answer,
+  // which may discuss authentication, so there it counts only when the CLI itself reports an error.
+  const authFailed = AUTH_FAILURE.test(String(stderr ?? '')) || (AUTH_FAILURE.test(String(stdout ?? '')) && (exit !== 0 || p.error));
+  if (authFailed) result = `AUTH FAILED: ${cli} CLI not authenticated. ${redact(String(result ?? '').slice(0, 300))}`;
   const code = authFailed ? (exit || 3) : (exit === 0 && p.error ? 1 : exit);
   return { name, cli, model, session: p.session, started, finished, exit: code, result, usage: p.usage, readOnly: Boolean(readOnly), ...(authFailed ? { authFailed: true } : {}) };
 }
@@ -181,8 +192,12 @@ export async function runAgent(opts, { spawnImpl = spawn, spawnSyncImpl = spawnS
   fs.mkdirSync(dir, { recursive: true });
   const started = now();
   // Signed out: record it and do not start, so a sign-in failure can never read as a result or a verdict.
-  if (!opts.noAuthCheck) {
-    const auth = checkAuth(cli, { spawnSyncImpl });
+  // A CLI with no known status command starts only when the caller says so, and the record says it was not checked.
+  const auth = checkAuth(cli, { spawnSyncImpl });
+  if (auth.ok === null && !opts.allowUncheckedAuth) {
+    throw new Error(`${cli}: its sign-in cannot be checked before a run; pass --allow-unchecked-auth to run it anyway`);
+  }
+  {
     if (auth.ok === false) {
       const rec = { name, cli, model, session: null, started, finished: now(), exit: 3, authFailed: true,
         result: `AUTH FAILED: ${cli} CLI not authenticated (${auth.detail}). Sign in, then run again.`,
@@ -202,7 +217,7 @@ export async function runAgent(opts, { spawnImpl = spawn, spawnSyncImpl = spawnS
     child.on('error', (e) => { stderr += `${e.message}\n`; resolve(127); });
     child.on('close', (code) => resolve(code ?? 1));
   });
-  const rec = record({ name, cli, model, started, finished: now(), exit, stdout, stderr, readOnly });
+  const rec = { ...record({ name, cli, model, started, finished: now(), exit, stdout, stderr, readOnly }), ...(auth.ok === null ? { authChecked: false } : {}) };
   const file = path.join(dir, `${name}-${stamp(started)}.json`);
   fs.writeFileSync(file, `${JSON.stringify(rec, null, 2)}\n`);
   fs.appendFileSync(path.join(cwd, '.local', 'factory', 'usage.jsonl'), `${JSON.stringify(rec)}\n`);
@@ -213,7 +228,7 @@ export async function runAgent(opts, { spawnImpl = spawn, spawnSyncImpl = spawnS
 /** --flag value pairs and bare switches. */
 export function parseArgs(argv) {
   const out = {};
-  const bare = new Set(['read-only', 'dry-run', 'no-auth-check']);
+  const bare = new Set(['read-only', 'dry-run', 'allow-unchecked-auth']);
   for (let i = 0; i < argv.length; i++) {
     const m = argv[i].match(/^--(.+)$/);
     if (!m) throw new Error(`unexpected argument "${argv[i]}"`);
@@ -228,7 +243,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   try { o = parseArgs(process.argv.slice(2)); } catch (e) { console.error(e.message); process.exit(2); }
   const missing = ['cli', 'model', 'cwd', 'brief', 'name'].filter((k) => !o[k]);
   if (missing.length) {
-    console.error(`missing --${missing.join(', --')}\nusage: run-agent.mjs --cli cursor|codex|claude|gemini --model <m> --cwd <dir> --brief <file> --name <run-name> [--resume <id>] [--read-only] [--dry-run] [--no-auth-check]`);
+    console.error(`missing --${missing.join(', --')}\nusage: run-agent.mjs --cli cursor|codex|claude|gemini --model <m> --cwd <dir> --brief <file> --name <run-name> [--resume <id>] [--read-only] [--dry-run] [--allow-unchecked-auth (gemini: no status command)]`);
     process.exit(2);
   }
   try {

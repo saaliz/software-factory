@@ -9,19 +9,19 @@ The line runs as a process, not a conversation. Every turn has the same four ste
 
 ## Two ways to run the line
 
-Choose per project, or per milestone, and write the choice in `factory/wave` and `factory/build-order` so every session and the gate agree.
+The owner chooses, per project (changing `factory/wave` or `factory/build-order` is a change to `factory/`, so it is the owner's). The gate reads those files, so every session and the gate agree.
 
 | | Task or spec based (`factory/wave`: `item`, the default) | Milestone based (`factory/wave`: `milestone`) |
 |---|---|---|
 | The unit | One work item: a thick slice that delivers journey steps end to end | A milestone: its release scope and journeys, split into work items across modules |
-| Order inside | The item's layers (contracts, database, seams, logic, then sealed tests); or, with `factory/build-order` `tests-first`, its spec and sealed tests before the build | Each layer across every module of the milestone. A module moves to its next layer as soon as its own previous layer lands, without waiting for the other modules |
+| Order inside | The item's layers (contracts, database, seams, logic, then sealed tests); or, with `factory/build-order` `tests-first`, its spec and sealed tests before the build | Each layer across every module of the milestone; a layer starts when the previous layer's check passes for the whole wave (`factory/methods/layered-build.md`) |
 | Slots | Each slot takes the next ready item through the step skills; the gate says which step is next | Build slots take layer batches per module; one slot is the test writer, sealing tests after logic lands |
 | Landing | Each item lands when its review is clear, and is shown working at once | Batches land on the milestone's integration branch. The full suite and the journey walkthrough run there, then one request goes to main |
 | Gains | Something runs after every item; small reviews; cheap to stop | Every module's contract and data gaps surface early, at once |
 | Costs | Gaps in other modules surface later | No journey runs until the last layer of the last module; large integration risk |
 | Choose when | New work, small teams, an uncertain plan | Foundations or a wide contract change many modules share; a fixed release date with known scope |
 
-Either way: the `product-manager` skill fixes the release scope and the journeys first, a defect goes back to the layer that made it, and nothing reaches main except through the merge lane. When switching mid-project, keep work already in progress in its old mode, and start only new work in the new one.
+Either way: the `product-manager` skill fixes the release scope and the journeys first, a defect goes back to the layer that made it, and nothing reaches main except through the merge lane. A switch applies to the whole project from the moment the owner makes it, because the gate reads one setting: finish or park work in progress first.
 
 ## 1. Read the state (cheap, every turn)
 
@@ -55,9 +55,9 @@ When events arrive together, take a red main branch first, then an idle slot, th
 
 ## Keep the gates fast
 
-- **Reviews never wait in the gate queue.** A review starts when the run finishes, in parallel with the gate, and is discarded if the gate fails on code.
+- **Reviews never wait behind other runs.** A run's review starts the moment its own gate passes (the `factory-review` start condition); it does not queue behind other batches' gates.
 - **Cap parallel gates by the machine, not the slots**: in one project, four gates at once slowed the shared test stack until tests timed out, and two was the limit. Only steps that need the shared stack queue on its lock.
-- **Never re-check an unchanged head.** If the head moves while a check is queued, drop the stale check and stop its reviewer.
+- **Do not repeat a check that already passed** on the same head with the same inputs (seal, work item, base). Rerun on purpose after a transient failure. If the head moves while a check is queued, drop the stale check and stop its reviewer.
 - **Cache per base commit what does not change with the work**: the docs or contract baseline and the base's security scans. A baseline taken at batch start counts drift inherited from the base as new findings.
 - **Replace a running script by writing a new file and moving it over the old one**: shells read scripts as they run, so rewriting one in place can break a gate that is already running.
 
@@ -77,7 +77,7 @@ A fact the sources state: answer it, citing file and line. Two sources disagree:
 
 ## When the line slows
 
-The rate of proven criteria stalls: `factory/methods/throughput.md`. Everything is busy and little merges: `factory/methods/nobody-waits.md`. After each release: `factory/methods/retro.md`. Branches pile up: `node factory/tools/orphans.mjs` (`factory/methods/branch-lifecycle.md`). Worktrees: remove only the ones you created, with `node factory/tools/orphans.mjs --remove <worktree>`, in the follow-up after each merge and at the start of each day. It refuses while the branch has unmerged work, a process runs inside, or a container mounts it, and archives first; never sweep another session's worktrees. The harness profile adds lanes and a super orchestrator; its skills are `factory-super`, `factory-lane` and `factory-heartbeat`.
+The rate of proven criteria stalls: `factory/methods/throughput.md`. Everything is busy and little merges: `factory/methods/nobody-waits.md`. After each release: `factory/methods/retro.md`. Branches pile up: `node factory/tools/orphans.mjs` (`factory/methods/branch-lifecycle.md`). Worktrees: remove only the ones you created, with `node factory/tools/orphans.mjs --remove <worktree>`, in the follow-up after each merge and at the start of each day. It refuses while the branch has unmerged work with no end in the ledger, a process uses it, or a container mounts it, and archives first; never sweep another session's worktrees. The harness profile adds lanes and a super orchestrator; its skills are `factory-super`, `factory-lane` and `factory-heartbeat`.
 
 ## Never
 

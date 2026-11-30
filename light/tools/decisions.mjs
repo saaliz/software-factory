@@ -1,13 +1,15 @@
 // Decisions in force, cheaply: which accepted decisions govern the files you are about to change, and whether
 // a change breaks one a script can check. Reads factory/decisions/rules.json; never calls a model.
 //   node factory/tools/decisions.mjs --paths <file|glob> [...]   the decisions governing these paths, one line each
-//   node factory/tools/decisions.mjs --check [<file> ...]         mechanical checks; files default to `git diff --name-only <base>`
-//   node factory/tools/decisions.mjs --check --base main          compare against another base (default HEAD, plus staged and unstaged)
+//   node factory/tools/decisions.mjs --check [<file> ...]         mechanical checks; files default to every file changed since
+//                                                                 this branch left main, committed or not
+//   node factory/tools/decisions.mjs --check --base <ref>         compare against another base (a review: the reviewed base)
 //   node factory/tools/decisions.mjs --list                       every decision in force, one line each
 // rules.json: { "decisions": [ { "id", "title", "status", "file", "scope": [globs], "rule": "one line",
 //   "forbid": [ { "pattern": "regex", "in": [globs], "message" } ], "require": [ { "pattern", "in": [globs], "message" } ] } ] }
 // Only status "accepted" is in force; superseded, proposed and withdrawn decisions are listed by --list only.
-// Exit 1 on a --check violation, so a gate can run it; --paths and --list always exit 0.
+// Exit 1 only on a --check violation, so a gate can run it; exit 2 when the check cannot run (bad rules.json, a bad
+// pattern, git failing); --paths and --list exit 0. A pattern's "in" narrows the card's scope, never widens it.
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -20,7 +22,10 @@ export function globToRegExp(glob) {
   let re = '';
   for (let i = 0; i < glob.length; i++) {
     const c = glob[i];
-    if (c === '*' && glob[i + 1] === '*') { re += '.*'; i++; if (glob[i + 1] === '/') i++; }
+    if (c === '*' && glob[i + 1] === '*') {
+      i++;
+      if (glob[i + 1] === '/') { re += '(?:.*/)?'; i++; } else re += '.*';
+    }
     else if (c === '*') re += '[^/]*';
     else if (c === '?') re += '[^/]';
     else re += c.replace(/[.+^${}()|[\]\\]/g, '\\$&');
@@ -29,6 +34,9 @@ export function globToRegExp(glob) {
 }
 
 export const matches = (file, globs = []) => globs.some((g) => globToRegExp(g).test(file.split(path.sep).join('/')));
+
+/** A queried path governs like the files under it: "web" is checked as "web" and as "web/<anything>". */
+const touches = (p, globs) => { const f = p.replace(/\/+$/, ''); return matches(f, globs) || matches(`${f}/x`, globs) || matches(`${f}/x/y`, globs); };
 
 export function load(root) {
   const file = path.join(root, RULES);
@@ -40,7 +48,7 @@ export const inForce = (decisions) => decisions.filter((d) => d.status === 'acce
 
 /** The accepted decisions whose scope covers any of the paths: what a coder must keep. */
 export function governing(decisions, paths) {
-  return inForce(decisions).filter((d) => paths.some((p) => matches(p, d.scope ?? ['**'])));
+  return inForce(decisions).filter((d) => paths.some((p) => touches(p, d.scope ?? ['**'])));
 }
 
 export const line = (d) => `${d.id}: ${d.rule}${d.file ? ` (${d.file})` : ''}`;
@@ -53,13 +61,14 @@ export function check(root, decisions, files) {
       const abs = path.join(root, f);
       if (!fs.existsSync(abs) || !fs.statSync(abs).isFile()) continue;
       const text = fs.readFileSync(abs, 'utf8');
+      const governed = matches(f, d.scope ?? ['**']);
       for (const rule of d.forbid ?? []) {
-        if (!matches(f, rule.in ?? d.scope ?? ['**'])) continue;
+        if (!governed || !matches(f, rule.in ?? ['**'])) continue;
         const rx = new RegExp(rule.pattern, 'm');
         text.split(/\r?\n/).forEach((l, i) => { if (rx.test(l)) out.push({ id: d.id, file: f, line: i + 1, message: rule.message ?? `forbidden: ${rule.pattern}` }); });
       }
       for (const rule of d.require ?? []) {
-        if (!matches(f, rule.in ?? d.scope ?? ['**'])) continue;
+        if (!governed || !matches(f, rule.in ?? ['**'])) continue;
         if (!new RegExp(rule.pattern, 'm').test(text)) out.push({ id: d.id, file: f, line: 0, message: rule.message ?? `required: ${rule.pattern}` });
       }
     }
@@ -67,19 +76,29 @@ export function check(root, decisions, files) {
   return out;
 }
 
-function changed(root, base) {
-  const run = (...args) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8' }).split('\n').filter(Boolean);
-  const files = new Set([...run('diff', '--name-only', base), ...run('diff', '--name-only', '--cached'), ...run('ls-files', '--others', '--exclude-standard')]);
-  return [...files];
+/** Changed files since base, committed or not; NUL-separated so no file name is quoted or split. */
+export function changed(root, base) {
+  const run = (...args) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8' }).split('\0').filter(Boolean);
+  return [...new Set([...run('diff', '-z', '--name-only', base), ...run('diff', '-z', '--name-only', '--cached'), ...run('ls-files', '-z', '--others', '--exclude-standard')])];
+}
+
+/** The default base: where this branch left main (or master), so committed work is checked too; else HEAD. */
+export function defaultBase(root) {
+  for (const trunk of ['main', 'master']) {
+    try { return execFileSync('git', ['-C', root, 'merge-base', 'HEAD', trunk], { encoding: 'utf8' }).trim(); } catch { /* no such branch */ }
+  }
+  return 'HEAD';
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  // A check that cannot run is not a breach: it exits 2, never 1, and says why.
+  process.on('uncaughtException', (e) => { console.error(`decisions check could not run: ${e.message}`); process.exit(2); });
   const args = process.argv.slice(2);
   const root = process.cwd();
   const decisions = load(root);
   const after = (flag) => { const i = args.indexOf(flag); return i < 0 ? [] : args.slice(i + 1).filter((a) => !a.startsWith('--')); };
   if (!decisions.length) {
-    console.log(`no ${RULES}: no decision is checked. Add one entry per accepted decision (see the coding skill).`);
+    console.log(`no ${RULES}: no decision is checked. Cards are added with the owner's word (see the product-manager skill).`);
     process.exit(0);
   }
   if (args.includes('--list')) {
@@ -89,7 +108,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     console.log(found.length ? found.map(line).join('\n') : 'no accepted decision governs these paths');
   } else if (args.includes('--check')) {
     const i = args.indexOf('--base');
-    const base = i >= 0 ? args[i + 1] : 'HEAD';
+    const base = i >= 0 ? args[i + 1] : defaultBase(root);
     const named = after('--check').filter((a) => a !== base);
     const files = named.length ? named : changed(root, base);
     const bad = check(root, decisions, files);
