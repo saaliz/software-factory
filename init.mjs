@@ -20,7 +20,7 @@ What is next for an item: \`node factory/tools/gate.mjs work/NN-words\`.
 `;
 const DECISIONS_README = `# decisions — what was decided
 
-One file per sitting or decision, \`<date>-<words>.md\`, in a form from \`factory/council/decision.md\`. What is not written here was not decided.
+One file per sitting or decision, \`<date>-<words>.md\`, in a form from \`factory/council/decision.md\`. What is not written here was not decided. \`rules.json\` holds one short card per accepted decision (scope, the rule in one line, optional checks), which \`factory/tools/decisions.mjs\` reads for coders and reviewers.
 `;
 
 const RECORDS_README = `# records — what the super and the lanes keep
@@ -80,6 +80,7 @@ export function plan({ profile = 'light', marketplace } = {}) {
     ['factory/council/decision.md', { from: 'council/decision.template.md' }],
     ['factory/council/process-change.md', { from: 'council/process-change.template.md' }],
     ['factory/decisions/README.md', { text: DECISIONS_README }],
+    ['factory/decisions/rules.json', { text: '{\n  "decisions": []\n}\n' }],
     ['work/README.md', { text: WORK_README }],
     ['work/.gitignore', { text: '# long output a step sends to a file; never committed\n*/tmp/\n' }],
     ['.claude/skills/council/SKILL.md', { from: 'council/SKILL.md' }],

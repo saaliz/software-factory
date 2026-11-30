@@ -1,32 +1,68 @@
-# Backend: APIs, data, workers and models
+# Backend: build it in layers
 
-Read with the `coding` skill. Each rule here prevented a defect in the first two projects.
+Read with the `coding` skill. Backend work follows the factory's layer order, and each layer has a check that passes before the next starts (`factory/methods/layered-build.md`). A gap found at the contract layer costs a line; the same gap found in logic costs a rewrite.
 
-## Contracts and APIs
-- One route per contract operation; every response the contract declares (success, validation, permission, not found, conflict) is implemented and tested.
-- A resource the caller may not see and a resource that does not exist return the same response, so ids cannot be probed.
-- Validation at the edge, from the contract; the domain core receives typed values only.
+Before any layer: `node factory/tools/decisions.mjs --paths <module>` gives the decisions that govern the module.
 
-## Data and migrations
-- A migration is applied once and never edited; a correction is a new migration. Migrate, revert and re-apply cleanly, and compare the result with the schema file.
-- Each module owns its schema. No cross-module joins or writes; use the owner's interface or events.
-- Append-only where history matters (versions, provenance, audit). A correction is a new revision.
+## 1. Contracts
 
-## Multi-tenant data (when the product has tenants)
-- No data access without a tenant context taken from the token, never from the request body.
-- Every table with a tenant column gets row-level security, enabled and forced, in the same change that creates it. Jobs set the tenant per transaction.
-- Isolation covers every surface, not only the API: background jobs, search indexes, caches, object storage, exports and model context. Each needs its own test that attempts the forbidden read.
-- Membership, a job title or a role says who someone is, not what they may read. Content access comes from an explicit grant.
+Write or change the contract files before any code: the API spec, the event spec, the schema and shared payload schemas.
 
-## Workers, events and pipelines
-- Idempotency keys on every handler; a replay changes nothing.
-- The outbox pattern for publishing; consumers tolerate duplicates and out-of-order delivery.
-- Time limits and retries with backoff on every external call; a stalled step ends in a known state.
+- **Everything a client can observe is a commitment.** Every field, status code, ordering and error is depended on once it ships. Expose only what the requirement needs.
+- **Change by addition.** Add an optional field, a new operation or a new event version. Never change a field's meaning or type in place; that is a new version plus a migration plan.
+- **One error shape** for every operation, with codes from one catalogue. A resource the caller may not see and one that does not exist look the same.
+- **Separate input and output types**, and give ids their own types, so a tenant id cannot be passed where a document id belongs.
+- **Predictable names and collections**: plural resources, one pagination style and one filter syntax across the API.
 
-## Models and prompts
-- Behind a port: the model, prompt and parser versions are pinned and recorded on every output.
-- Prompts are code: versioned, reviewed and evaluated against a golden set before a change lands.
-- Model output is untrusted input: validate it against the contract's schema, and never let it widen access.
+Done when: the contract files validate, generated types compile, and every operation lists every response it can return.
 
-## Observability
-- One trace span per request, job step and model call. Structured logs with an allow-list of fields: never secrets, personal data, prompts or document text.
+## 2. Database
+
+- Migrations in order, applied once and never edited; migrate, revert and re-apply cleanly, then compare with the schema file.
+- Each module owns its schema; no cross-module joins or writes.
+- **Tenant data (when the product has tenants):** every table with a tenant column gets row-level security, enabled and forced, in the migration that creates it.
+- Append-only where history matters; a correction is a new row or revision.
+
+Done when: the migration applies to an empty database, reverts cleanly, matches the schema file, and the isolation policy test passes.
+
+## 3. Seams
+
+Ports for everything outside the core (database, storage, queues, models, other modules), and the route and handler skeletons the contract names, each returning a typed "not built" result.
+
+- One route per contract operation, validating its input at the boundary from the generated types.
+- Adapters implement the ports. The core never imports an adapter.
+- No data access without a tenant context taken from the token.
+
+Done when: the whole build compiles, every contract operation is routed, and every port has an adapter or an explicit refusal.
+
+## 4. Logic
+
+The pure core: the rules, as functions over typed values. Then wire it to the seams.
+
+- Idempotent handlers (a replay changes nothing) and a transactional outbox for events.
+- Time limits and bounded retries on external calls; a stalled step ends in a known state.
+- Models behind a port, with model, prompt and parser versions pinned and recorded. Model output is untrusted input: validate it, and never let it widen access.
+- One trace span per request, job step and model call; logs on an allow-list, never secrets, personal data or document text.
+
+Done when: the sealed acceptance tests for the work item are green and `decisions.mjs --check` holds.
+
+## 5. Tests
+
+Written and sealed by a session that did not build (the `testing` skill): one acceptance test per criterion with its real counterfactual, isolation tests on every surface that can leak, and generated contract tests for field-level detail.
+
+## Red flags
+
+- Code before the contract: "we'll update the spec after."
+- A field renamed or retyped in place.
+- A handler that reads the tenant from the request body.
+- A core function that imports a database client.
+- Different error shapes from different endpoints.
+- A retry loop with no limit.
+
+## Verification before reporting
+
+- [ ] The contract changed first, by addition, and the generated types compile.
+- [ ] Migrations apply, revert and re-apply; isolation policies are in the same migration.
+- [ ] Every operation's every response is implemented.
+- [ ] `node factory/tools/decisions.mjs --check` holds.
+- [ ] The work item's sealed tests are green; no sealed test was edited.

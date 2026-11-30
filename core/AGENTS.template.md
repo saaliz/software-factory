@@ -32,7 +32,7 @@ A work item's steps have their own skills: `factory-spec`, `factory-sealed-tests
 
 ## 4. Where things are
 
-`work/` the work items · `.claude/skills/` the skills · `factory/methods/` the methods the skills point to · `factory/tools/` the gate, seal, checks, runner (`run-agent.mjs`), monitor (`monitor.mjs`), heartbeat and token counter · `factory/council/SEATS.md` who sits · `factory/decisions/` what was decided · `factory/brief.md` the form of a brief.
+`work/` the work items · `.claude/skills/` the skills · `factory/methods/` the methods the skills point to · `factory/decisions/rules.json` the decisions in force, one card each · `factory/tools/` the gate, seal, checks, decisions (`decisions.mjs`), runner (`run-agent.mjs`), monitor (`monitor.mjs`), heartbeat and token counter · `factory/council/SEATS.md` who sits · `factory/decisions/` what was decided · `factory/brief.md` the form of a brief.
 
 ## 5. Commands
 

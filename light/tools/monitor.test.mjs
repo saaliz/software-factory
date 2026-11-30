@@ -72,10 +72,12 @@ test('a run name over the token budget is an alarm; unknown counts add nothing',
 });
 
 test('--write writes a pulse that holds against the pulse schema, and the monitor exits 0', () => {
-  const cwd = folder(); touch(cwd);
-  running(cwd, { name: 'a', pid: process.pid, started: ago(2) });
-  running(cwd, { name: 'gone', pid: 999999, started: ago(2) });
-  finished(cwd, { name: 'b', started: ago(30), finished: ago(29), exit: 2 });
+  // This test runs the CLI, which reads the real clock: its times must be real, not the fixed NOW above.
+  const real = (min) => new Date(Date.now() - min * 60000).toISOString();
+  const cwd = folder(); fs.writeFileSync(path.join(cwd, 'work.txt'), 'x');
+  running(cwd, { name: 'a', pid: process.pid, started: real(2) });
+  running(cwd, { name: 'gone', pid: 999999, started: real(2) });
+  finished(cwd, { name: 'b', started: real(30), finished: real(29), exit: 2 });
   const out = path.join(cwd, 'tmp/ci/pulse.json');
   const r = spawnSync(process.execPath, [path.join(HERE, 'monitor.mjs'), '--cwd', cwd, '--slots', '2', '--write', out], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);

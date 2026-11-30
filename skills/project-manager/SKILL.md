@@ -7,6 +7,22 @@ description: Run the factory line as its project manager and orchestrator - read
 
 The line runs as a process, not a conversation. Every turn has the same four steps, every event has one handler, and scripts do every step that needs no judgement. A turn that improvises forgets waiters, rereads its history and decides things no record shows.
 
+## Two ways to run the line
+
+Choose per project, or per milestone, and write the choice in `factory/wave` and `factory/build-order` so every session and the gate agree.
+
+| | Task or spec based (`factory/wave`: `item`, the default) | Milestone based (`factory/wave`: `milestone`) |
+|---|---|---|
+| The unit | One work item: a thick slice that delivers journey steps end to end | A milestone: its release scope and journeys, split into work items across modules |
+| Order inside | The item's layers (contracts, database, seams, logic, then sealed tests); or, with `factory/build-order` `tests-first`, its spec and sealed tests before the build | Each layer across every module of the milestone. A module moves to its next layer as soon as its own previous layer lands, without waiting for the other modules |
+| Slots | Each slot takes the next ready item through the step skills; the gate says which step is next | Build slots take layer batches per module; one slot is the test writer, sealing tests after logic lands |
+| Landing | Each item lands when its review is clear, and is shown working at once | Batches land on the milestone's integration branch. The full suite and the journey walkthrough run there, then one request goes to main |
+| Gains | Something runs after every item; small reviews; cheap to stop | Every module's contract and data gaps surface early, at once |
+| Costs | Gaps in other modules surface later | No journey runs until the last layer of the last module; large integration risk |
+| Choose when | New work, small teams, an uncertain plan | Foundations or a wide contract change many modules share; a fixed release date with known scope |
+
+Either way: the `product-manager` skill fixes the release scope and the journeys first, a defect goes back to the layer that made it, and nothing reaches main except through the merge lane. When switching mid-project, keep work already in progress in its old mode, and start only new work in the new one.
+
 ## 1. Read the state (cheap, every turn)
 
 1. `node factory/tools/monitor.mjs --slots <N>`: running runs, idle slots, died, stalled or failed runs, and token budgets.

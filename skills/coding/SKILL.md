@@ -1,11 +1,20 @@
 ---
 name: coding
-description: How code is written in this factory - readable first, contract first, deep modules, a pure core with I/O at the edges, built in layers, never editing a sealed test. Use whenever writing or changing code, including a fix round, a refactor, a migration, an API, a worker or a screen; read references/backend.md for server, data and contract work and references/frontend.md for screens.
+description: How code is written in this factory - within the decisions already made (ADRs), readable first, contract first, deep modules, a pure core with I/O at the edges, built in layers, never editing a sealed test. Use whenever writing or changing code, including a fix round, a refactor, a migration, an API, a worker or a screen; read references/backend.md for server, data and contract work and references/frontend.md for screens.
 ---
 
 # Coding
 
 Code here is read by more agents than people, and rewritten by sessions that never saw it written. So it optimises for the next reader: plain, small and checked by scripts.
+
+## Decisions already made come first
+
+Accepted decisions (ADRs) are settled: code works within them and never re-argues them. Reading every ADR costs tokens on every call, so read only the ones that govern your files:
+
+1. **Before editing:** `node factory/tools/decisions.mjs --paths <the files or folders you will touch>`. It prints one line per accepted decision in scope. Keep each as a constraint. Open the full ADR only when a line is not enough for the change in front of you.
+2. **After editing, before reporting:** `node factory/tools/decisions.mjs --check`. It runs the decisions' mechanical checks (forbidden and required patterns) on your changed files and exits 1 on a violation. Fix the code, never the rule.
+3. **A decision that seems wrong** for this change is a question, not a workaround: stop that item and ask (the `council` skill, then the owner). An accepted decision is never edited, only superseded by a new one.
+4. **No rule card yet:** if a decision you depend on has no entry in `factory/decisions/rules.json`, say so in your report. The `product-manager` skill adds cards.
 
 ## Always
 

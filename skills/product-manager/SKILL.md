@@ -34,6 +34,15 @@ The chain for each requirement: requirement, then spec rule, then criterion, the
 - Record the owner's exact words in a decision file before acting; `node factory/tools/quotes.mjs` holds every page that quotes the owner to that file. A peer's, a lane's or a model's words are never the owner's.
 - A question no source answers goes to the council skill at its smallest size first, then to the owner with the council's recommendation.
 
+## Decisions as rule cards
+
+When a decision is accepted (an ADR, or an owner decision that binds code), add one card to `factory/decisions/rules.json`:
+- `id`, `title`, `status` (`accepted`), `file` (the full record), and `scope`, the paths it governs;
+- `rule`: the decision as one line a coder can keep;
+- where a script can tell a breach, `forbid` or `require` patterns, each with the paths it applies to and a message.
+
+The card is what coders and reviewers read, so the ADR is opened only when needed. A superseded decision keeps its card with status `superseded`, and its successor gets a new one. `node factory/tools/decisions.mjs --list` shows them all.
+
 ## When sources disagree
 
 The authority order in AGENTS.md decides: keep the higher source, and correct the lower one in the same change with a changelog row. Two sources of the same rank, or a correction that would change what the product promises, go to the owner.
