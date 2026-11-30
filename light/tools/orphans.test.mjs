@@ -165,3 +165,21 @@ test('a stale archive tag is not shadowed into counting by another ref of the sa
   sh(root, 'update-ref', 'refs/archive/shadow', 'shadow'); // a decoy that does
   assert.match(removeWorktree(root, wt, { probes: quiet, dryRun: true }).refused.join(' '), /has work not on main/);
 });
+
+test('a protected worktree and a symbolic link are never removed', () => {
+  const { root, wt } = withWorktree('integ', { merge: true });
+  const book = JSON.parse(fs.readFileSync(path.join(root, 'factory', 'branches.json'), 'utf8'));
+  book.integ.protected = 'integration branch';
+  fs.writeFileSync(path.join(root, 'factory', 'branches.json'), JSON.stringify(book));
+  assert.match(removeWorktree(root, wt, { probes: quiet }).refused.join(' '), /protected/);
+  const link = `${wt}-link`;
+  fs.symlinkSync(wt, link);
+  assert.match(removeWorktree(root, link, { probes: quiet }).refused.join(' '), /not a worktree|symbolic link/);
+  assert.ok(fs.existsSync(wt));
+});
+
+test('the branch is kept after its worktree is removed', () => {
+  const { root, wt } = withWorktree('keepme', { merge: true });
+  assert.equal(removeWorktree(root, wt, { probes: quiet }).removed, true);
+  assert.equal(sh(root, 'branch', '--list', 'keepme').trim().replace(/^\*?\s*/, ''), 'keepme');
+});

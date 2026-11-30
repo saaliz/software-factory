@@ -67,7 +67,7 @@ After each event: one worklist line, then `node factory/tools/monitor.mjs --writ
 
 ## Landing
 
-- **After a merge**: remove the worktree you created for it (`orphans.mjs --remove`, below).
+- **After a land**: remove the worktree of every batch that is fully landed and that you created, keeping its branch (`orphans.mjs --remove`, below). Never integration, merge or mirror worktrees: mark them `protected` in the ledger.
 - **Into the integration branch**: first merge the integration branch into the work branch and run the touched tests there; never land on a red run.
 - **To main, only through the merge lane**, with one complete request: branch and head commit; ids; owner approval record or why none is needed; the review file, its verdict and both models; the checks that ran and those left to the merge gate; expected warnings; dependencies. The full suite runs once at integration, and once more in the merge gate, never again for the same commit (the `testing` skill).
 

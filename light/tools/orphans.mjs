@@ -7,7 +7,8 @@
 //       an archive/<branch> tag that holds its tip; or it is a detached review copy); no process uses it (lsof: open
 //       files and working directories; command lines); no container mounts it or a folder above it. A probe that
 //       cannot run refuses. Ignored and untracked files (not build output) are first copied to
-//       .local/archive/worktrees/<date>-<name>/, and the process and container checks run again before removal.
+//       .local/archive/worktrees/<date>-<name>/ and read back, and the process and container checks run again before
+//       removal. Never: the main checkout, a symbolic link, or a worktree the ledger marks "protected". The branch is kept.
 //       Exit 0 removed (or would remove, with --dry-run); exit 1 refused, with every reason.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -153,6 +154,9 @@ export function removeWorktree(root, wtPath, { main, dryRun = false, now = new D
   const w = worktrees(root).find((x) => path.resolve(x.path) === wt);
   if (!w) { res.refused.push(`${wt} is not a worktree of this project`); return res; }
   if (wt === top) { res.refused.push('that is the main checkout'); return res; }
+  if (fs.existsSync(wtPath) && fs.lstatSync(wtPath).isSymbolicLink()) { res.refused.push(`${wtPath} is a symbolic link: remove the worktree it points to, by its own path`); return res; }
+  const entry = Object.values(ledger(root)).find((e) => e && e.worktree && path.resolve(top, e.worktree) === wt);
+  if (entry?.protected) { res.refused.push(`the ledger marks this worktree protected (${entry.protected}): integration, merge and mirror checkouts are never removed`); return res; }
   const trunk = mainBranch(root, main);
   const book = ledger(root);
   if (!w.detached && w.branch) {
@@ -186,6 +190,15 @@ export function removeWorktree(root, wtPath, { main, dryRun = false, now = new D
   res.archiveDir = path.join(top, '.local', 'archive', 'worktrees', `${stampDay}-${path.basename(wt)}`);
   if (dryRun) return res;
   for (const f of files) copyInto(path.join(wt, f), path.join(res.archiveDir, f));
+  // Read the archive back before removing anything: every archived file must be there with the same size.
+  const missing = [];
+  const verify = (src, dest) => {
+    const st = fs.statSync(src);
+    if (st.isDirectory()) { for (const e of fs.readdirSync(src)) if (!BUILD.test(e)) verify(path.join(src, e), path.join(dest, e)); }
+    else if (st.isFile() && (!fs.existsSync(dest) || fs.statSync(dest).size !== st.size)) missing.push(path.relative(wt, src));
+  };
+  for (const f of files) verify(path.join(wt, f), path.join(res.archiveDir, f));
+  if (missing.length) { res.refused.push(`the archive does not read back (${missing.slice(0, 3).join(', ')}${missing.length > 3 ? ', ...' : ''}): nothing removed`); return res; }
   // Something may have started using it while the archive was copied: check again just before removing.
   const late = busy();
   if (late.length) { res.refused.push(...late, `nothing removed; the archive is at ${res.archiveDir}`); return res; }
