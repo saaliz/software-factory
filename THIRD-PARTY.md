@@ -5,7 +5,7 @@
 `skills/coding/references/backend.md` and `frontend.md` take ideas, in this kit's own words, from Addy Osmani's agent-skills (`github.com/addyosmani/agent-skills`), `api-and-interface-design` and `frontend-ui-engineering`: everything observable is a commitment, change by addition, one error shape, input and output types kept apart, the least powerful state, design-system adherence, and the red-flags and verification lists. No text is copied. Check that repository's licence before copying any of it.
 
 
-`core/methods/writing-for-agents.md`, `test-first.md`, `diagnosing.md`, `review.md`, `handoff.md`, `retro.md`, `deep-modules.md` and `questionnaire.md` are adapted, in this kit's own words, from Matt Pocock's skills, `github.com/mattpocock/skills`.
+`core/methods/writing-for-agents.md`, `test-first.md`, `diagnosing.md`, `review.md`, `handoff.md`, `retro.md`, `deep-modules.md` and `questionnaire.md` are adapted, in this kit's own words, from Matt Pocock's skills, `github.com/mattpocock/skills`. One idea in `proof-table.md` (agreeing where the tests go before writing them, with what each catches and misses) is adapted from his `tdd` skill.
 
 ```
 MIT License
