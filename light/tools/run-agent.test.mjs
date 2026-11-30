@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
-import { cursor, codex, claude, gemini, display, record, runAgent } from './run-agent.mjs';
+import { cursor, codex, claude, gemini, display, record, runAgent, checkAuth } from './run-agent.mjs';
 
 // Real outputs, ids shortened. The claude success and the gemini outputs follow their documented shapes.
 const CURSOR_OK = '{"type":"result","subtype":"success","is_error":false,"duration_ms":3133,"result":"OK","session_id":"fa786376","usage":{"inputTokens":8078,"outputTokens":33,"cacheReadTokens":4416,"cacheWriteTokens":0}}';
@@ -74,8 +74,10 @@ test('a CLI error gives a record with exit not 0 and its message kept', () => {
   assert.match(c.result, /not supported when using Codex/);
   assert.equal(c.session, '01a22c5c');
   // claude says is_error even when it would exit 0: the record still says it failed.
+  // That error is a sign-in failure: an auth failure, never a result.
   const k = record({ ...base, cli: 'claude', exit: 0, stdout: CLAUDE_ERROR });
-  assert.equal(k.exit, 1);
+  assert.notEqual(k.exit, 0);
+  assert.equal(k.authFailed, true);
   assert.match(k.result, /Failed to authenticate/);
   const g = record({ ...base, cli: 'gemini', exit: 0, stdout: GEMINI_ERROR });
   assert.equal(g.exit, 1);
@@ -114,7 +116,7 @@ test('a run writes its record and a usage line, and removes its running file', a
     return child;
   };
   const times = ['2026-11-30T10:00:00.000Z', '2026-11-30T10:01:00.000Z'];
-  const { record: rec, file } = await runAgent({ cli: 'cursor', model: 'm1', cwd, prompt: 'P', name: 'r1' }, { spawnImpl, now: () => times.shift() });
+  const { record: rec, file } = await runAgent({ cli: 'cursor', model: 'm1', cwd, prompt: 'P', name: 'r1' }, { spawnImpl, spawnSyncImpl: () => ({ stdout: '✓ Logged in as someone\n' }), now: () => times.shift() });
   assert.deepEqual(runningSeen, { name: 'r1', cli: 'cursor', model: 'm1', pid: 4242, cwd, started: '2026-11-30T10:00:00.000Z' });
   assert.equal(path.basename(file), 'r1-2026-11-30T10-00-00-000Z.json');
   assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), rec);
@@ -128,4 +130,32 @@ test('a run writes its record and a usage line, and removes its running file', a
 
 test('display quotes what needs it and hides the prompt', () => {
   assert.equal(display({ bin: 'claude', args: ['-p', 'a b', 'PROMPT'] }, 'PROMPT'), "claude -p 'a b' <brief>");
+});
+
+test('a signed-out CLI is recorded as an auth failure and never started', async () => {
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'run-agent-'));
+  let spawned = false;
+  const { record: rec } = await runAgent({ cli: 'claude', model: 'm', cwd, prompt: 'P', name: 'rv' },
+    { spawnImpl: () => { spawned = true; }, spawnSyncImpl: () => ({ stdout: '{"loggedIn": false}' }) });
+  assert.equal(spawned, false);
+  assert.equal(rec.authFailed, true);
+  assert.equal(rec.exit, 3);
+  assert.match(rec.result, /^AUTH FAILED: claude CLI not authenticated/);
+  assert.equal(rec.usage.output, null);
+  assert.ok(!fs.existsSync(path.join(cwd, '.local/factory/usage.jsonl')), 'no tokens were spent, so no usage line');
+});
+
+test('an auth error in the output is a failed run, never a result, even with exit 0', () => {
+  const rec = record({ name: 'r', cli: 'claude', model: 'm', started: 's', finished: 'f', exit: 0,
+    stdout: '{"type":"result","is_error":true,"result":"Failed to authenticate: OAuth session expired and could not be refreshed"}', stderr: '' });
+  assert.equal(rec.authFailed, true);
+  assert.notEqual(rec.exit, 0);
+  assert.match(rec.result, /^AUTH FAILED/);
+});
+
+test('checkAuth reads each CLI status, and gemini is not checkable', () => {
+  assert.equal(checkAuth('codex', { spawnSyncImpl: () => ({ stdout: 'Logged in using ChatGPT' }) }).ok, true);
+  assert.equal(checkAuth('codex', { spawnSyncImpl: () => ({ stdout: 'Not logged in' }) }).ok, false);
+  assert.equal(checkAuth('cursor', { spawnSyncImpl: () => ({ stdout: '✓ Logged in as a@b.c' }) }).detail.includes('a@b.c'), false);
+  assert.equal(checkAuth('gemini').ok, null);
 });

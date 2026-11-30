@@ -23,8 +23,8 @@ The project manager runs any model through one runner, `factory/tools/run-agent.
 
 What is proven, as of 30 November 2026:
 
-- **Proven:** the Cursor adapter, by one real run; the Codex adapter's parsing, from a real run.
-- **Written but not proven:** the Claude adapter's success path, because the probe's login had expired, and the Gemini adapter, which was not installed.
+- **Proven:** the Cursor and Claude adapters, by one real run each; the Codex adapter's parsing, from a real run. The runner checks each CLI's sign-in first: a signed-out CLI is recorded as an auth failure and never started, and a sign-in error is never reported as a result.
+- **Written but not proven:** the Gemini adapter, which was not installed.
 - **New:** the scenario skills, with no project run yet.
 
 ## Two profiles on one core

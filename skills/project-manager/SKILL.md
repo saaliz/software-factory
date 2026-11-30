@@ -51,6 +51,15 @@ When events arrive together, take a red main branch first, then an idle slot, th
 - **Roles by model**: the builder, the test writer and the reviewer each run on a different model. The reviewer is never the author's model.
 - **Model tier by step**: high for spec, seal and review; middle for build; low for release. A step that fails twice moves up one tier; a third failure stops and asks.
 - Write each brief with the `writing-for-agents` skill.
+- **Signed-out CLIs fail loudly.** The runner checks each CLI's sign-in before a run, and records an auth failure (`authFailed`, exit 3) instead of starting. A sign-in error in the output is never a result or a review verdict: rerun after signing in, or on another model.
+
+## Keep the gates fast
+
+- **Reviews never wait in the gate queue.** A review starts when the run finishes, in parallel with the gate, and is discarded if the gate fails on code.
+- **Cap parallel gates by the machine, not the slots**: in one project, four gates at once slowed the shared test stack until tests timed out, and two was the limit. Only steps that need the shared stack queue on its lock.
+- **Never re-check an unchanged head.** If the head moves while a check is queued, drop the stale check and stop its reviewer.
+- **Cache per base commit what does not change with the work**: the docs or contract baseline and the base's security scans. A baseline taken at batch start counts drift inherited from the base as new findings.
+- **Replace a running script by writing a new file and moving it over the old one**: shells read scripts as they run, so rewriting one in place can break a gate that is already running.
 
 ## 4. Write the state and leave the line watched
 

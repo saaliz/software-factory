@@ -12,7 +12,7 @@
 // so it is untested against a real run. The claude adapter's success shape is the documented one; only its error output was seen.
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
@@ -127,6 +127,26 @@ export const gemini = {
 
 export const ADAPTERS = { cursor, codex, claude, gemini };
 
+/** How each CLI says whether it is signed in. gemini has no status command known here: not checked. */
+export const AUTH = {
+  cursor: { bin: 'cursor-agent', args: ['status'], ok: (out) => /logged in/i.test(out) && !/not logged in/i.test(out) },
+  codex: { bin: 'codex', args: ['login', 'status'], ok: (out) => /logged in/i.test(out) && !/not logged in/i.test(out) },
+  claude: { bin: 'claude', args: ['auth', 'status'], ok: (out) => /"loggedIn"\s*:\s*true/.test(out) },
+};
+
+/** Text that means the CLI could not sign in, whatever its exit code. Such a run is never a result or a verdict. */
+export const AUTH_FAILURE = /OAuth session expired|not authenticated|not logged in|failed to authenticate|401 unauthorized|invalid api key|please (log|sign) in/i;
+
+/** { ok: true | false | null (not checkable), detail } from the CLI's own status command. */
+export function checkAuth(cli, { spawnSyncImpl = spawnSync } = {}) {
+  const a = AUTH[cli];
+  if (!a) return { ok: null, detail: `${cli}: no status command known; not checked` };
+  const r = spawnSyncImpl(a.bin, a.args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  const out = `${r.stdout ?? ''}${r.stderr ?? ''}`;
+  if (r.error) return { ok: false, detail: `${cli}: ${r.error.message}` };
+  return { ok: a.ok(out), detail: out.trim().split(/\r?\n/)[0].replace(/[\w.+-]+@[\w.-]+/g, '<account>') };
+}
+
 /** The command as one line, with the prompt shown as <brief>. */
 export function display({ bin, args }, prompt) {
   const q = (a) => (a === prompt ? '<brief>' : /^[\w@%+=:,./-]+$/.test(a) ? a : `'${a.replace(/'/g, `'\\''`)}'`);
@@ -138,14 +158,17 @@ export function record({ name, cli, model, started, finished, exit, stdout, stde
   const p = ADAPTERS[cli].parse(stdout);
   let result = p.result;
   if (!result && exit !== 0) result = String(stderr ?? '').trim().split(/\r?\n/).slice(-20).join('\n');
-  return { name, cli, model, session: p.session, started, finished, exit: exit === 0 && p.error ? 1 : exit, result, usage: p.usage, readOnly: Boolean(readOnly) };
+  const authFailed = AUTH_FAILURE.test(`${stdout ?? ''}\n${stderr ?? ''}`) && (exit !== 0 || p.error || !p.usage || p.usage.output === null);
+  if (authFailed) result = `AUTH FAILED: ${cli} CLI not authenticated. ${String(result ?? '').slice(0, 300)}`;
+  const code = authFailed ? (exit || 3) : (exit === 0 && p.error ? 1 : exit);
+  return { name, cli, model, session: p.session, started, finished, exit: code, result, usage: p.usage, readOnly: Boolean(readOnly), ...(authFailed ? { authFailed: true } : {}) };
 }
 
 export const stamp = (iso) => iso.replace(/[:.]/g, '-');
 export const runsDir = (cwd) => path.join(cwd, '.local', 'factory', 'runs');
 
 /** Runs one agent and writes its files. spawnImpl is node's spawn unless a test passes another. */
-export async function runAgent(opts, { spawnImpl = spawn, log = console.log, now = () => new Date().toISOString() } = {}) {
+export async function runAgent(opts, { spawnImpl = spawn, spawnSyncImpl = spawnSync, log = console.log, now = () => new Date().toISOString() } = {}) {
   const { cli, model, name, resume, readOnly, dryRun } = opts;
   const cwd = path.resolve(opts.cwd);
   const adapter = ADAPTERS[cli];
@@ -157,6 +180,18 @@ export async function runAgent(opts, { spawnImpl = spawn, log = console.log, now
   const dir = runsDir(cwd);
   fs.mkdirSync(dir, { recursive: true });
   const started = now();
+  // Signed out: record it and do not start, so a sign-in failure can never read as a result or a verdict.
+  if (!opts.noAuthCheck) {
+    const auth = checkAuth(cli, { spawnSyncImpl });
+    if (auth.ok === false) {
+      const rec = { name, cli, model, session: null, started, finished: now(), exit: 3, authFailed: true,
+        result: `AUTH FAILED: ${cli} CLI not authenticated (${auth.detail}). Sign in, then run again.`,
+        usage: { input: null, output: null, cacheRead: null, cacheWrite: null }, readOnly: Boolean(readOnly) };
+      const file = path.join(dir, `${name}-${stamp(started)}.json`);
+      fs.writeFileSync(file, `${JSON.stringify(rec, null, 2)}\n`);
+      return { record: rec, file };
+    }
+  }
   const child = spawnImpl(cmd.bin, cmd.args, { cwd, stdio: ['ignore', 'pipe', 'pipe'] });
   const runningFile = path.join(dir, `${name}.running.json`);
   fs.writeFileSync(runningFile, `${JSON.stringify({ name, cli, model, pid: child.pid ?? null, cwd, started })}\n`);
@@ -178,7 +213,7 @@ export async function runAgent(opts, { spawnImpl = spawn, log = console.log, now
 /** --flag value pairs and bare switches. */
 export function parseArgs(argv) {
   const out = {};
-  const bare = new Set(['read-only', 'dry-run']);
+  const bare = new Set(['read-only', 'dry-run', 'no-auth-check']);
   for (let i = 0; i < argv.length; i++) {
     const m = argv[i].match(/^--(.+)$/);
     if (!m) throw new Error(`unexpected argument "${argv[i]}"`);
@@ -193,7 +228,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   try { o = parseArgs(process.argv.slice(2)); } catch (e) { console.error(e.message); process.exit(2); }
   const missing = ['cli', 'model', 'cwd', 'brief', 'name'].filter((k) => !o[k]);
   if (missing.length) {
-    console.error(`missing --${missing.join(', --')}\nusage: run-agent.mjs --cli cursor|codex|claude|gemini --model <m> --cwd <dir> --brief <file> --name <run-name> [--resume <id>] [--read-only] [--dry-run]`);
+    console.error(`missing --${missing.join(', --')}\nusage: run-agent.mjs --cli cursor|codex|claude|gemini --model <m> --cwd <dir> --brief <file> --name <run-name> [--resume <id>] [--read-only] [--dry-run] [--no-auth-check]`);
     process.exit(2);
   }
   try {
