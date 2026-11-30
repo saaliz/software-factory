@@ -26,7 +26,7 @@ A helper per seat buys independence at two to three times the cost: use it only 
 
 For each gap, three experts speak, each in one or two sentences with the name in bold: **the user's expert** (what the people who use this need and fear), **the senior programmer** (what is built, what it costs, the smallest change that works), **the architect** (the boundaries, what can be undone, what one part may promise another). Then **Answer (working):** one or two sentences a builder can act on.
 
-Every gap gets an answer to build on, never "wait". Mark it **provisional** and name the expert where a real one should confirm it (a lawyer, an accountant, a safety lead). Mark it **the owner's**, or the part of it that is, where rule 8 of `AGENTS.md` or `SEATS.md` reserves it: still give the working answer. Write the answers as numbered sections, one per gap. A panel uses the seats' tests as it reasons; it has no vote and no dissent.
+Every gap gets an answer to build on, never "wait". Mark it **provisional** and name the expert where a real one should confirm it (a lawyer, an accountant, a safety lead). Mark it **the owner's**, or the part of it that is, where the rule "The owner decides" in `AGENTS.md` or `SEATS.md` reserves it: still give the working answer. Write the answers as numbered sections, one per gap. A panel uses the seats' tests as it reasons; it has no vote and no dissent.
 
 ## A council
 

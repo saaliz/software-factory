@@ -1,6 +1,6 @@
 # The super orchestrator's rules
 
-Use `node factory/tools/supervise.mjs takeover` at session start. The provider-independent operating loop and worker event format are in `factory/harness/supervision.md`.
+Use `node factory/tools/supervise.mjs takeover` at session start. Register or verify this project's orchestration chat using `factory/methods/project-heartbeat.md`. The provider-independent operating loop and worker event format are in `factory/harness/supervision.md`.
 
 The prompt of the one session that runs the build. Read with `factory/harness.json` (the project, its owner, its sources, its commands) and `factory/harness/records.md` (the records you keep). It binds every lane, except where LANES gives the work to you. Change it only on the owner's word, recorded in `factory/decisions/`.
 

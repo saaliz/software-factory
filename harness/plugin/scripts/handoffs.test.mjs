@@ -21,6 +21,27 @@ const row = lane => ({
 });
 const hold = {owner:'provider', since:earlier, reason:'Missing dataset', resumeOn:'Dataset receipt arrives'};
 
+test('light installs can check all outstanding handoffs without creating work in an empty project', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'factory-light-handoffs-'));
+  t.after(() => fs.rmSync(root, {recursive:true, force:true}));
+  install(root, {profile:'light'});
+  const check = () => spawnSync(process.execPath, ['factory/tools/supervise.mjs','check'], {cwd:root,encoding:'utf8'});
+  const quiet = check();
+  assert.equal(quiet.status, 0, quiet.stderr);
+  assert.deepEqual(JSON.parse(quiet.stdout), {total:0,actions:[]});
+  assert.equal(fs.existsSync(path.join(root,'tmp')), false);
+  const file = path.join(root,'tmp/ci/main-merge-queue.json');
+  fs.mkdirSync(path.dirname(file), {recursive:true});
+  const items = Array.from({length:25}, (_, i) => row('lane-'+i));
+  fs.writeFileSync(file, JSON.stringify({at,items}));
+  const waiting = check();
+  assert.equal(waiting.status, 1, waiting.stderr);
+  assert.equal(JSON.parse(waiting.stdout).actions.length, 25);
+  for (const item of items) item.state = 'merged';
+  fs.writeFileSync(file, JSON.stringify({at,items}));
+  assert.equal(check().status, 0);
+});
+
 for (const lane of lanes) {
   test('successor evidence stays specific to the item and lane ' + lane, () => {
     const item = row(lane);

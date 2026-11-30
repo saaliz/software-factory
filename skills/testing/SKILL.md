@@ -1,0 +1,39 @@
+---
+name: testing
+description: How tests are written, sealed, run and counted in this factory - acceptance tests with real counterfactuals, sealed by a session that did not build, chosen by risk, run where they are cheapest, and recorded as evidence that never rounds NOT RUN up to PASS. Use when writing, sealing, re-sealing, running or judging tests, choosing which kinds of test a requirement needs, or recording results.
+---
+
+# Testing
+
+A test that cannot fail proves nothing, and a reviewer reading test names cannot tell. In one project, three test batches passed a review by the model that wrote them. A review on another model then found about forty must-fix faults: counterfactuals that flipped a test-double flag instead of breaking a real input. These rules exist to stop that.
+
+## Writing a test
+
+1. **One acceptance test per criterion**, named with the criterion's id, from the starting state the criterion names, using the shared fixture library (extend it; never copy a fixture folder).
+2. **Its counterfactual changes one real input the rule depends on**, and the outcome must flip: another tenant's id, a user without the grant, a value past the limit. Flipping a mock's flag, or a test that only skips, is not a counterfactual.
+3. **Expected values come from outside the code**: the criterion, a worked example, the contract. Never recompute the answer with the code under test.
+4. **Show it fails for the right reason** before sealing: against a broken copy of the code, or before the build, failing at the behaviour, not in setup.
+5. **Sealed by a session that did not build**, on a model other than the builder's. The `factory-sealed-tests` step skill holds the steps (`factory/methods/test-first.md`). A test whose logic is not built yet is sealed as a strict expected failure, not a skip.
+
+## Which tests a requirement needs (by risk)
+
+| Risk | What it gets |
+|---|---|
+| Critical: isolation, access, deletion, money, anything irreversible | Acceptance tests and counterfactuals on every surface that can leak (API, jobs, search, cache, storage, export), plus mutation testing of that code |
+| Core flows and state machines | Acceptance test and a counterfactual per rule; integration tests on real dependencies |
+| Detail: formats, lengths, enums, error shapes | No hand-written tests: contract tests generated from the contract files |
+| A whole user journey | One end-to-end test per journey file, in every supported language |
+| Answer or model quality | The evaluation suite on a golden set, never a journey test |
+| Stated performance targets | A load test at the milestone that names the target |
+
+Add a kind of test only for a defect class the others cannot catch.
+
+## Running tests cheaply
+
+- **Repairs run the affected tests only**: changed-behaviour regressions and direct contracts (`factory/methods/affected-testing.md`). The full suite runs at its checkpoints only: once on the integration branch and once in the merge gate, never again for the same commit.
+- **Mutation testing** runs nightly, on critical code only.
+- **Every run writes its result with its commit** and the hashes of the files it covered. Evidence is PASS only while those files are unchanged; otherwise it is STALE. Something not run is NOT RUN. Neither is ever reported as PASS.
+
+## Judging tests
+
+A test named after a criterion has not proved it until someone has read its assertion: a reading can overrule a name. Prefer mutation results to opinions where they exist.

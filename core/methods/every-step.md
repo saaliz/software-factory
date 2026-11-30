@@ -19,6 +19,8 @@ What every step skill shares. The words live only here.
 
 ## Every commit and note
 
+On a return, the caller checks the evidence and starts the next eligible step in the same session. For a handoff to another session, publish the expected successor or its hold before acknowledging the return. Use the project's existing supervisor where it has one. The portable handoff commands and record are in `factory/methods/worker-handoffs.md`.
+
 - A commit message starts with the work item's folder name, its hyphens as spaces (`01-sign-in` gives `01 sign in:`), says in plain words what now happens, and ends with your tool's co-author line if it has one.
 - Your note is at most fifteen lines, in the work item's folder; its last line says what is half-done and why, or "nothing half-done". On a second pass, add to the note under a line saying which pass it is.
 - Your final message is under 120 words: the commit, what went green, what is still red, any decision you need. The caller checks the gate and the result files; your report is not proof.
