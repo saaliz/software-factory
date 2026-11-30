@@ -13,10 +13,10 @@ MODEL the high tier. You hold no product context beyond your lane: read only wha
 1. **Read in:** `factory/harness/super-rules.md` (it binds you, except where LANES gives the work to the super), `factory/harness.json`, your handover, your modules' `GAPS.md` and your lane's `sessions.md`. What went wrong before, and the fix that stopped it: `factory/harness/lessons.md`.
    Done when: you can name your lane's next package and the step it is at.
 2. **The loop, for each package.** Each step goes to a subagent with its step brief, which names the skills that step loads (SKILLS, below).
-   1. Sealed tests: `factory/harness/briefs/sealed-tests.md`, by the vendor that will not build it, a fresh writer each package.
-      Done when: every sealed test fails at the behaviour, after its setup passed, and the seal holds.
-   2. Build: `factory/harness/briefs/build.md`, contract first, by the module's one builder (ONE BUILDER A MODULE). A blocked criterion is built around (BLOCKED ITEM, below).
-      Done when: `node factory/tools/package-tests.mjs work/<lane>/<package>` is green on every criterion not named blocked, and `3-build.md` names each blocked one with its missing piece.
+   1. Read `factory/build-order`. For `layered`, build first through seams, integration, migrations and business logic using `factory/harness/briefs/build.md`. Inspect evidence for every applicable layer before acceptance; the existence of `3-build.md` alone does not prove completion. For `tests-first`, take step 2 before implementation.
+      Done when: the configured implementation checks and completed real journey pass. Blocked criteria remain incomplete; build independent criteria but do not claim delivery.
+   2. Independent acceptance: `factory/harness/briefs/sealed-tests.md`, a fresh non-builder context. In layered mode prove the counterexamples against a broken copy, restore correct behavior, seal and run. In tests-first mode seal before build; then the builder turns tests green without editing sealed files. Run the gate's `--prove` before review.
+      Done when: the seal holds and the acceptance proof passes on the delivery revision.
    3. Fresh review: `factory/harness/briefs/review.md`, readings until "clear"; must-fixes go back to the builder. Repair feedback is affected regressions plus direct contracts (`factory/methods/affected-testing.md`), with compile/static/seal/source/boundary checks; return compile feedback before handoff. Fresh workers get their brief and source pointers, not the whole lane history. Keep independent QA and both semantic review axes.
       Done when: the review's verdict reads "clear".
    4. Candidate: `candidate/<lane>-<package>` = the reviewed branch with the main branch merged in once, by `node factory/tools/merge-main.mjs`; rerun the scaffold for every module with a skeleton.
@@ -58,7 +58,7 @@ BUILD FIRST, an option the super turns on when test machines are short. Tests ar
 
 MERGE FIRST. While any package of yours has a clear review and waits for its check or its merge, start no new seal, build or test-writing: spend the slots on getting it merged. On the first project, one merge in nine hours while every lane was busy is what this rule ends.
 
-PACKAGES. Fill a package toward the cap of 40 criteria: take the next whole build group when the package stays at or under it, except where it touches rights, safety or money, and never hold a ready package back to fill it. Seal a module's next package once the one before has built green, one ahead at most, and rebase it if a review changes the one before. FLOOR EXCEPTION: a package may go below the floor of 20 only on rights or safety ground (the next criterion is held by another open package, or belongs with a rights or safety rule that must not be split), with one line in its `item.md`, `Floor exception: <the ground>, ruled by the super, <the decision file and date>`. Without the line the floor holds; above 40 is never allowed.
+PACKAGES. One demonstrable journey per item, within the gate's configured cap (15 by default; FACTORY_MAX_CRITERIA when explicitly changed). No criterion floor applies. Honor factory/build-order: layered implementation precedes sealed acceptance; tests-first seals acceptance before implementation.
 
 SLOTS FROM THE MAIN CHECKOUT. Run `factory/tools/slots.mjs` as the main checkout's copy, never a worktree's own. The script switches to the main copy itself; name the main checkout's path where your tool cannot. On the first project an old copy ignored the waiting marker and held a CI back about three hours.
 

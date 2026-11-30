@@ -46,7 +46,7 @@ One row per claim, under a `Proof` heading in the work item's file (or in the br
 
 ## The prover's checklist: the gaps reviews keep finding
 
-From the School ERP trial, 22–26 November 2026: most must-fix findings in its reviews were a state that changed after a check, a role the access grid does not admit, a second path to one outcome, or a notice's words. The prover works through these before the table is confirmed, and the seal note says each was done.
+Historical trial findings included state changing after a check, inadmissible access, duplicate paths to an outcome and misleading notices. These prompt relevant counterexamples, not universal product requirements. Record which apply and their evidence.
 
 9. **A hold that arrives after the check.** Any action that checks a hold or a state at one step and acts at a later one (prepare then sign, notice then confirm, a draft then its placement) gets an `always` row: a hold arriving between the two steps stops the act. Its test lands the hold between the steps and shows the later step refused. Its control is the same two steps with no hold between them, which succeed.
 10. **Access-grid rows come from a script.** Where the design has an access grid (role by route), a script prints the rows for the routes the work touches:

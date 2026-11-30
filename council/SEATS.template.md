@@ -1,12 +1,13 @@
 # Seats — who sits on this project's council
 
-Fill this in once per project; `factory/council/seats/` holds worked examples to start from. Three to eight seats. Fewer seats cost fewer tokens: add a seat only when its question would otherwise go unasked.
+Use `factory-onboard` to fill this from the project's users, constraints and risks. `factory/council/seats/` holds optional worked examples, never default rosters. Start small, combine overlapping perspectives and add a seat only when its question would otherwise go unasked. Seats are model-simulated unless named humans actually participate.
 
 A seat is a person, not a job title. Give each one:
 
 - **Who they are and what an ordinary day looks like** for them, in one sentence.
 - **The question they always ask,** in their own words.
 - **Their say:** a veto over something named, a hold until a question is answered, or a voice only.
+- **Why this seat exists:** the interview answer or observed risk selecting it, and the artifacts it reviews.
 
 ## The chair
 
@@ -26,9 +27,9 @@ A seat is a person, not a job title. Give each one:
 
 Not a seat to fill in. The council skill adds it at every full council: a helper that is given only a neutral summary of the question, and says what people close to the work would miss. It has a voice and no vote.
 
-## The panel's three experts
+## The panel's experts
 
-Used for a panel, whatever seats the council has: **the user's expert** (name the user here: <who>), **the senior programmer**, **the architect**.
+Select perspectives for the question, usually three: the affected user/domain expert, the implementation expert and the boundary/risk expert. Name the actual relevant roles here. A migration panel may need data/reliability expertise; a screen-flow panel may need accessibility. The roster does not force one trio onto every question.
 
 ## The tests every candidate must pass
 
@@ -40,4 +41,4 @@ Write two to four tests the council applies aloud to anything new, for example:
 
 ## Reserved for the owner
 
-<Name the owner.> Anything irreversible, legal, financial, or about safety or personal data; anything sent to a real person; any change to `AGENTS.md` or `factory/`.
+<Name the owner and their reserved decisions, consistent with AGENTS.md and the user's existing authorization.> A simulated seat cannot approve a reserved action or represent real stakeholder consent. Existing authorization persists; do not ask again for routine work already authorized.

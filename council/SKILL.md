@@ -5,7 +5,7 @@ description: Answer a question no file answers, at the smallest size that fits -
 
 # Council
 
-A council answers; it builds nothing. Its one output is a decision file. Who sits: `factory/council/SEATS.md`.
+A council answers; it builds nothing. Its one output is a decision file. Who sits: `factory/council/SEATS.md`, selected through `factory-onboard` from this project's users and risks. If the roster is still a template, tailor it before a substantive sitting. Worked industry examples are not defaults.
 
 ## Pick the smallest size that fits
 
@@ -24,9 +24,9 @@ A helper per seat buys independence at two to three times the cost: use it only 
 
 ## A panel
 
-For each gap, three experts speak, each in one or two sentences with the name in bold: **the user's expert** (what the people who use this need and fear), **the senior programmer** (what is built, what it costs, the smallest change that works), **the architect** (the boundaries, what can be undone, what one part may promise another). Then **Answer (working):** one or two sentences a builder can act on.
+Select the relevant perspectives from the roster, usually three, and state why. A useful default combines affected-user, implementation and boundary knowledge; adapt it to data, security, accessibility or domain questions. For each gap, each expert speaks in one or two sentences with the name in bold. Then **Answer (working):** one or two sentences a builder can act on.
 
-Every gap gets an answer to build on, never "wait". Mark it **provisional** and name the expert where a real one should confirm it (a lawyer, an accountant, a safety lead). Mark it **the owner's**, or the part of it that is, where the rule "The owner decides" in `AGENTS.md` or `SEATS.md` reserves it: still give the working answer. Write the answers as numbered sections, one per gap. A panel uses the seats' tests as it reasons; it has no vote and no dissent.
+Every gap gets a recommendation, its evidence and its effect on work. Mark it **provisional** and name the human expert where one should confirm it. Mark reserved decisions **the owner's** (the rule "The owner decides" in `AGENTS.md`, or `SEATS.md`). A recommendation does not authorize a reserved action: name what is blocked and continue unrelated work. Write numbered answers. A panel uses the seats' tests as it reasons and records material disagreement; it has no binding vote.
 
 ## A council
 

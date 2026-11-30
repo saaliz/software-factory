@@ -1,6 +1,8 @@
 # The harness profile
 
-For many modules, long unattended runs, two vendors and a team. One **super orchestrator** session runs the whole and alone merges to the main branch; a few **lane orchestrators**, each its own session, run the package loop for a few modules each, through subagents: sealed tests by one vendor, the build by the other, a fresh review, CI through a machine slot. Scripts own the order of work; models fill slots. It reuses everything in `core/`, `council/` and `light/`: the entry file, the work item, the gate, the seal, the counter, the methods and the council.
+For concurrent work with clear ownership and resumable supervision. One **super orchestrator** coordinates the whole and owns merges; **lane orchestrators** run bounded work through independent builder, acceptance and review contexts, with CI through machine slots. A second model provider is optional. It reuses the portable skills, profile, work items, gate, seal, methods and tailored council.
+
+Start with `factory-onboard`, then `factory-orchestrate`. The default implementation order is seams/contracts, integration wiring, data migrations when needed and business logic, followed by independent acceptance. Tests-first remains supported. The gate enforces lifecycle/proof checks; the orchestrator inspects internal layer evidence. Third-party skills named in older briefs are optional depth; `factory-backend` and the installed stage skills supply the portable workflow.
 
 ## Install
 
@@ -14,6 +16,8 @@ It never overwrites a file. Beyond the light profile it writes `factory/harness.
 2. In Claude Code, trust the folder, run `/plugin` and install `factory-harness` from the `software-factory` marketplace (or `claude plugin marketplace add <this kit>` and `claude plugin install factory-harness@software-factory`).
 3. Start the super: `/factory-harness:factory-super`, or `claude --agent factory-harness:factory-super`.
 4. For a provider-independent supervisor or a small local model, use [the short supervision loop](templates/supervision.md). For supervised workers, use [worker signals](templates/worker-signals.md) for Codex or Claude output, restart-safe questions, and bounded log retention.
+
+   For asynchronous handoffs, use the [durable agent inbox](templates/inbox.md) with a reviewed project adapter and Node 22.13 or later.
 5. At first start and takeover the project orchestrator registers one heartbeat in its own chat, verifies the saved target and reports verified pickups there. See `factory/methods/project-heartbeat.md`.
 5. Configure the common `factory/affected.json` before repair verification: exact reviewed before/after Git blob bindings, focused regressions and direct contracts (`factory/methods/affected-testing.md`). `commands.repair` names the planner/runner; `commands.compile` names compile/static checks. Use heavy slots for repairs and full CI at the existing candidate/release checkpoints. Node exact files are supported; other adapters refuse until implemented and tested by the project.
 

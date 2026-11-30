@@ -57,7 +57,7 @@ test('a detached worktree is a review copy left behind; nothing is deleted', () 
   const copy = path.join(fs.realpathSync(os.tmpdir()), `factory-orphans-copy-${process.pid}-${Date.now()}`);
   sh(root, 'worktree', 'add', '-q', '--detach', copy, 'main');
   const f = findings(root, { now: Date.now() });
-  assert.ok(f.some((x) => x.kind === 'worktree detached' && x.name === copy));
+  assert.ok(f.some((x) => x.kind === 'worktree detached' && path.resolve(x.name) === copy));
   assert.ok(fs.existsSync(copy));
   assert.match(sh(root, 'branch', '--list', 'merged'), /merged/);
   sh(root, 'worktree', 'remove', '--force', copy);

@@ -1,6 +1,6 @@
 ---
 name: factory-sealed-tests
-description: Second step of a work item. Write the proof table for the criteria in item.md, then the acceptance tests the table asks for, show each fails at the behaviour and not in setup, and seal them before anything is built. The session that writes them does not build.
+description: Write independent acceptance tests from a work item's criteria, prove meaningful counterexamples and seal them. Use after implementation in layered mode or before it in tests-first mode; the test author does not build.
 ---
 
 # Sealed tests

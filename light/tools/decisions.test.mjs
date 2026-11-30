@@ -98,11 +98,13 @@ test('changed files are read NUL-separated, so an odd file name is checked, and 
   git('init', '-q', '-b', 'main'); git('add', '.'); git('commit', '-q', '-m', 'a');
   git('switch', '-q', '-c', 'work');
   fs.mkdirSync(path.join(root, 'web'), { recursive: true });
-  fs.writeFileSync(path.join(root, 'web', 'log in\t"x".ts'), 'localStorage.setItem("token", t);\n');
+  // Windows forbids a tab or a quote in a file name; a non-ASCII name is one git also quotes unless asked for NUL-separated output.
+  const odd = process.platform === 'win32' ? 'log in é.ts' : 'log in\t"x".ts';
+  fs.writeFileSync(path.join(root, 'web', odd), 'localStorage.setItem("token", t);\n');
   git('add', '.'); git('commit', '-q', '-m', 'b');
   const r = spawnSync(process.execPath, [TOOL, '--check'], { cwd: root, encoding: 'utf8' });
   assert.equal(r.status, 1, r.stdout + r.stderr);
-  assert.match(r.stdout, /ADR-12 web\/log in\t"x"\.ts:1/);
+  assert.ok(r.stdout.includes(`ADR-12 web/${odd}:1`), r.stdout);
 });
 
 test('folder and glob queries find every card whose scope overlaps them', () => {

@@ -1,6 +1,6 @@
 ---
 name: factory-spec
-description: First step of a work item. Write work/NN-words/item.md from the project's requirements until the gate says tests may start. Use when starting a new piece of work a person can see or do.
+description: Specify a work item from the project's requirements and prepare its next gate-approved stage. Use when starting a new piece of work a person can see or do.
 ---
 
 # Spec
@@ -25,7 +25,7 @@ Follow `factory/methods/every-step.md`. Model: the high tier.
 ## Done means
 
 - `node factory/tools/criteria.mjs work/NN-words` prints `criteria hold`.
-- `node factory/tools/gate.mjs work/NN-words --can-start tests` prints `tests may start`.
+- Read `factory/build-order`. For `layered`, `node factory/tools/gate.mjs work/NN-words --can-start build` prints `build may start`; for `tests-first` (also the legacy absent-file default), use `--can-start tests` and expect `tests may start`.
 - Every criterion is found word for word in the requirements, checked by a fixed-string search (`grep -F`). The council may later add criteria that end `(answer N)`; those come from its decision file.
 
 ## Commit

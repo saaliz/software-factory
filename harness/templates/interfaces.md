@@ -13,7 +13,7 @@ The kit's `factory/tools/gate.mjs` is the gate for a work item: criteria, seal, 
 - `<gate> work/<lane>/<package>` prints `next: <step>`; exit 1 when stopped.
 - `<gate> work/<lane>/<package> --can-start tests|build|review|release` exits 0 with `<step> may start`, or 1 with each reason.
 
-What the first project added, worth adding where it fits: every criterion resolves to a requirement in the product source; a package holds 20 to 40 criteria, or 15 to 40 with a `Floor exception:` line naming the super's ruling on rights or safety ground; the seal names the tests' own command; release only from the package's branch, never the main branch.
+Each criterion resolves to a requirement or recorded decision; the seal names its test command. The gate's criterion cap is 15 by default (FACTORY_MAX_CRITERIA can explicitly change it). There is no package-size floor. Choose a small demonstrable journey and apply the same cap to briefs and gates.
 
 ## The scaffold: a module's skeleton from its design
 
@@ -23,8 +23,8 @@ What the first project added, worth adding where it fits: every criterion resolv
 2. **It writes,** into one generated folder per module, called by nothing until a builder calls it: each interface the module gives that no hand-written code declares; each one it takes whose owner has not written it; every designed endpoint not mapped by hand answering "not built"; a record and a draft table per table not built; every designed call between modules, listed in one place a check reads; and a `SCAFFOLD.md` of what it wrote, what it left to the hand and what it could not read.
 3. **Stand-ins, in tests only:** one per interface taken from an owner not built, answering the closed set's denial, an empty list or the least value; and one contract per such interface, "an unknown subject is answered, and denied", that the stand-in passes and the owner's real code will pass too. A release check proves no stand-in reaches a build.
 4. **Rules:** every generated file carries a marker in its first line, and a file without one is never overwritten; a rerun is idempotent and depends on no clock or machine; when the owner builds a piece by hand, its generated copy goes.
-5. **Seam types:** the scalar types a seam may carry include a 64-bit integer (`integer64`) for any identifier wider than 32 bits (an identifier from an outside register, a 14-digit number), with a 64-bit default; the contract tests accept it. On the first project a 14-digit identifier typed as a 32-bit integer overflowed (`factory/harness/lessons.md`, 8).
-6. **Time:** a seam carries instants, dates and times of day in UTC only. A project check refuses a server-side conversion to or from a local zone; the client renders local time and turns a time a person picks into UTC before sending it (`factory/harness/lessons.md`, 9).
+5. **Seam types:** choose representations from domain meaning and supported runtimes. External identifiers are often opaque strings; numeric values need explicit range and precision. Preserve leading zeros and round-trip large values. The earlier overflow lesson motivates boundary tests, not a universal integer64 default.
+6. **Time:** distinguish an instant, calendar date, local time and zoned schedule. An instant can be normalized to UTC; a date-only value has no UTC conversion. Recurring schedules may need an IANA zone and daylight-saving policy. Decide conversion ownership and test the domain semantics.
 7. **Sources and projects:** every generated piece carries its `Source:` line (the design part and the requirements it comes from), which the builder keeps and corrects; and a module whose code project does not exist yet gets it created, so the first build starts from a module that compiles.
 
 ## The sources step

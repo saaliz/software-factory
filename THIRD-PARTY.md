@@ -33,7 +33,21 @@ SOFTWARE.
 
 ## Named, not copied
 
-Nothing from these is included in this repository. `core/methods/README.md` names their skills so a project can install and enable the ones it wants. The harness's step briefs (`harness/templates/briefs/`) load these from agent-skills by name: `context-engineering`, `api-and-interface-design`, `test-driven-development`, `incremental-implementation`, `source-driven-development`, `security-and-hardening`, `performance-optimization`, `code-simplification` and `code-review-and-quality`.
+No source files from these packs are vendored here. `core/methods/README.md` names optional skills a project can install. Harness briefs may use them when available; the factory's own workflows remain usable without them.
 
 - **agent-skills**, by Addy Osmani. MIT licence, copyright (c) 2025 Addy Osmani.
 - **gstack**, by Garry Tan. MIT licence, copyright (c) 2026 Garry Tan.
+
+## Design cues for the portable skills
+
+Reviewed Addy Osmani's primary sources on 27 November 2026. The new factory workflows use original wording. The useful structural cues are focused task selection, actionable workflows, verification evidence and references loaded on demand. The project's interview-driven council and four-layer build order are factory-specific choices.
+
+- [Pack structure and workflow catalog](https://github.com/addyosmani/agent-skills): modular capabilities rather than one instruction file for every phase.
+- [Frontend UI engineering](https://github.com/addyosmani/agent-skills/blob/main/skills/frontend-ui-engineering/SKILL.md): explicit interface states and verification using the project's available tools.
+- [API and interface design](https://github.com/addyosmani/agent-skills/blob/main/skills/api-and-interface-design/SKILL.md): deliberate boundary contracts and compatibility.
+- [Security and hardening](https://github.com/addyosmani/agent-skills/blob/main/skills/security-and-hardening/SKILL.md): boundary-specific risks and denial evidence.
+- [Performance optimization](https://github.com/addyosmani/agent-skills/blob/main/skills/performance-optimization/SKILL.md): measurement before optimization.
+- [Deprecation and migration](https://github.com/addyosmani/agent-skills/blob/main/skills/deprecation-and-migration/SKILL.md): compatibility during transitions.
+- [Observability and instrumentation](https://github.com/addyosmani/agent-skills/blob/main/skills/observability-and-instrumentation/SKILL.md): signals that answer operational questions.
+
+The reviewed catalog distributes backend concerns across these skills; it does not supply a single backend skill copied into this kit. `factory-backend` composes this factory's stage skills and original risk-specific references. It does not imply affiliation or endorsement.

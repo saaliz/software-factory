@@ -1,8 +1,8 @@
 # Software factory
 
-A small kit for building software with coding agents so that the work is checked by scripts, the questions are answered by a council, and the tokens are counted. It is tool-neutral: Claude Code, Codex or any agent that reads a file.
+A portable kit for someone who wants to build software with coding agents. Start with questions about the product, users and constraints. The factory captures a project profile, forms a council suited to that project, and delivers demonstrable work through skills and executable checks. Claude Code, Codex or any agent that reads Markdown can use the core.
 
-It comes from one real build (a 20-module system, 17 days, 34,700 model calls) and keeps only what that build measured. What is proven and what is not is said plainly below.
+The core preserves lessons and measurements from earlier builds, while project choices live in the recipient's profile and configuration. Historical examples are evidence, not requirements for the next product. The new onboarding and skill workflows have not yet been validated on a recipient's production build; see the status table and [portability analysis](docs/factory-portability.md).
 
 ## Skills first (30 November 2026)
 
@@ -32,12 +32,12 @@ What is proven, as of 30 November 2026:
 | | Light harness and strong skills | Harness |
 |---|---|---|
 | Who drives | One person, one session at a time | A super orchestrator over lane orchestrators; workers are subagents |
-| Where the process lives | Eight scenario skills and five step skills, each loading only when called | A Claude Code plugin (six agents, three skills, five hooks), the super's rules, a brief per step, records |
+| Where the process lives | Twenty-two portable skills (eight scenario skills, five step skills and nine onboarding, process and layer skills), each loading only when called, with references loaded as needed | The same skills plus supervision scripts, the super's rules, a brief per step, records and an optional Claude Code plugin (six agents, three skills, five hooks) |
 | Scripts | The gate, the seal, the token counter, a way to ask another maker's model, the criteria check, the journey check with its walkthrough and trace matrix, the orphan-branch report, and the owner-quote check | Those, plus machine slots for CI and heavy jobs, a runner for test suites side by side, a heartbeat judged by merges that nudges idle lanes, a throughput measure, a measure of who waited on whom, a sources check, the merge check, the super's merge and a lane's merge of the main branch, one package's sealed tests, a sweep before review, a lessons file, and the interfaces of a scaffold and contract tests |
-| Fits | One app or one module, a solo builder, starting today | Many modules, long unattended runs, two vendors, a team |
+| Fits | A solo builder or a small product | Concurrent work with clear ownership, resumable supervision and a team |
 | In this repository | **Yes: `light/`, installable now** | **Yes: `harness/`, installable now** with `--profile harness`; built, mostly not yet run outside its first project |
 
-The core both share: one short entry file, the form of a brief, a build order the gate enforces (by default layered: contracts, database, seams, logic, then tests sealed by a session that did not build; or tests sealed before the build), the token counter, a handful of methods, and the council.
+Both share one entry file, a project profile, briefs, the council, the token counter and the same delivery process. Implementation follows **seams and contracts → integration wiring → data migrations when needed → business logic**. Integration is checked again once behavior is complete. In layered mode, independent sealed acceptance follows implementation; tests-first is also supported. The gate enforces lifecycle transitions and acceptance proof; the orchestrator checks internal layer evidence.
 
 **Layered is new and not yet proven by a finished build.** It was adopted on 23 November 2026 in its first project to bring every layer's gaps forward; `core/methods/layered-build.md` holds it. Since 24 November its wave is one thick work item by default, so each item is shown working at the end of its own wave.
 
@@ -57,27 +57,54 @@ The harness profile: `node init.mjs path/to/your/project --profile harness`, the
 node init.mjs path/to/your/project
 ```
 
-It never overwrites a file. It writes `AGENTS.md` and `CLAUDE.md` if absent, `factory/` (methods, tools, forms, council seats, decisions), `.claude/skills/` (the council and five step skills) and `work/`. Then:
+It never overwrites a file. It writes `AGENTS.md` and `CLAUDE.md` if absent, `factory/` (profile, skills and references, methods, tools, forms, council and decisions), `.claude/skills/` discovery copies and `work/`. Start the agent with:
+
+> Read factory/skills/factory-onboard/SKILL.md. Help me define what I want to build, ask the questions you need, and create the expert council appropriate to this project.
+
+Onboarding uses short question rounds, reuses facts already in the repository, and records unknowns. It selects seats from user needs and risks rather than an industry template. It fills the project profile, sources, commands and council, then prepares a first journey for `factory-spec`.
+
+Host discovery is configurable; the portable copy always exists:
+
+```bash
+node init.mjs path/to/project --skills-dir .agents/skills
+node init.mjs path/to/project --skills-dir none
+```
+
+Use the directory your agent discovers, or read `factory/skills/<name>/SKILL.md` directly. The harness's native hooks remain Claude-specific; its supervision CLI is provider-neutral. No second provider, external skill pack, database, frontend or cloud account is required by the portable process. Manual setup remains possible:
 
 1. Fill in `AGENTS.md`, sections 1 and 5 and rule 3.
-2. Fill in `factory/council/SEATS.md`; `factory/council/seats/` holds two worked examples.
+2. Fill in `factory/project.md` and `factory/council/SEATS.md`; worked rosters are optional examples, not defaults.
 3. Read `factory/token-economy.md` once and do its six set-up steps.
 4. Start a work item with the `factory-spec` skill, a bounded context per step; keep the builder for repairs and use fresh review/QA contexts. `node factory/tools/gate.mjs work/NN-words` says what is next.
 5. Configure `factory/affected.json` for repair verification (`factory/methods/affected-testing.md`): reviewed exact changes, focused regressions and direct contracts. Its empty template refuses code until configured; the shipped adapter supports exact Node test files. Full delivery/release gates still apply.
 
-Written for Node 20 or later and tested on Node 26. No packages to install.
+Written for Node 20 or later and tested on Node 26. The optional harness inbox requires Node 22.13 or later. No packages to install.
+
+Existing installs keep their files. Re-running the installer adds missing skills and references but does not migrate previously installed methods or rules. Review the kept-file list and reconcile the new order and briefs deliberately; it is not an automatic upgrade.
+
+## Skill map
+
+| Purpose | Skills |
+|---|---|
+| How the factory works | `factory` |
+| Ask questions and form the council | `factory-onboard`, `council` |
+| How coordination and process work | `factory-orchestrate`, `factory-process` |
+| Define and implement an item | `factory-spec`, `factory-build` |
+| Four implementation layers | `factory-seams`, `factory-integrate`, `factory-migrations`, `factory-business-logic` |
+| Backend depth | `factory-backend`: interfaces/jobs, security/privacy, data/consistency, operations/performance, verification/delivery |
+| Independently prove, review and release | `factory-sealed-tests`, `factory-review`, `factory-release` |
 
 ## A work item, start to finish
 
 | Step | Skill | Ends when a script prints |
 |---|---|---|
-| Spec | `factory-spec` | `tests may start` |
-| Sealed tests | `factory-sealed-tests` | `build may start` |
-| Build | `factory-build` | `the seal holds`, and the tests are green |
+| Spec | `factory-spec` | `build may start` (layered), or `tests may start` (tests-first) |
+| Build layers | `factory-build` and stage skills | configured checks pass; orchestrator inspects layer evidence |
+| Independent acceptance | `factory-sealed-tests` | `the seal holds`; gate proof passes on the completed implementation |
 | Review | `factory-review` | `release may start` |
 | Release | `factory-release` | `next: done` |
 
-Between the spec and the sealed tests, the spec's gaps go to a panel. A review that is not clear sends the work item back to the build, then to a fresh review.
+Resolve specification gaps before the dependent build or tests. In tests-first mode, independent acceptance is sealed before the build. A review that is not clear returns the item to its builder and then to a fresh review.
 
 A session's report is a claim; the gate and the seal are the check. The tests are written and sealed by a session that does not build, and a builder that edits one turns the gate red.
 
@@ -117,6 +144,7 @@ The kit copies none. `core/methods/README.md` maps each job to one skill from Ad
 
 | | State |
 |---|---|
+| Portable onboarding, tailored council selection, stage and backend skills | Implemented here; installer/reference checks cover packaging. **Not yet behaviorally validated on a recipient's real build** |
 | Tests sealed by a session that does not build, checked by a gate | Used on the first project's last two releases and every package since; it caught real faults before they merged |
 | Counting tokens from the agents' own files | Used daily; this kit's counter is a rewrite, tested here |
 | One step per fresh session | Measured: a median of 146,000 tokens a call, against 372,000 for one long session |

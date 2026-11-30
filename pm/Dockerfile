@@ -6,6 +6,7 @@ WORKDIR /app
 COPY core/schemas/ core/schemas/
 COPY pm/read.mjs pm/server.mjs pm/projects.json pm/
 COPY pm/public/ pm/public/
+COPY pm/fixtures/demo/ pm/fixtures/demo/
 USER node
 EXPOSE 5190
 HEALTHCHECK --interval=30s --timeout=3s --retries=3 CMD node -e "fetch('http://127.0.0.1:5190/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"

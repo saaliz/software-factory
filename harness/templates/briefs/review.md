@@ -1,6 +1,6 @@
 # Fresh review — the brief for one package before its merge
 
-The lane starts one reviewer (`factory-harness:factory-reviewer`) per reading, the vendor that did not build, in a context that never saw the build. The method is `factory/methods/review.md`; this brief adds two readings to its Standards axis.
+The lane starts one reviewer (`factory-harness:factory-reviewer`) per reading in a fresh non-builder context; another provider is optional. The method is `factory/methods/review.md`; this brief adds two readings to its Standards axis. The named third-party review skill is optional when installed; otherwise use the factory review skill and method.
 
 ONE GOAL. Say "clear", or name each rule or criterion the package breaks, so it merges only when both axes are clear.
 
@@ -15,6 +15,7 @@ DO, by `factory/methods/review.md`, adding to the Standards axis:
 - **Sources:** every hand-written class, endpoint group, migration and job names its source, and the source resolves. A missing or broken one is must-fix.
 - **Contract first:** every hand-written contract matches its generated one; every new unit test has its red line in `3-build.md`.
 - **Repair evidence:** check the pinned affected selection against the changed behavior, shared helpers, removed/renamed tests and direct contracts (`factory/methods/affected-testing.md`). Do not interpret targeted green as full/E2E or acceptance proof. Independent QA, both semantic axes and required full checkpoint gates still apply.
+- **Layer evidence:** inspect seams, integration wiring, applicable migrations and business logic in `3-build.md`. Inapplicable layers need reasons; missing dependencies are not exemptions. Confirm real integration was repeated after implementation. A build note's existence does not prove its layers passed.
 
 WRITE the verdict under `## Review` in `item.md` (its first line `clear`, or the worst must-fix) and the findings in `4-review.md`, the two axes apart, each ending in its count and worst finding.
 

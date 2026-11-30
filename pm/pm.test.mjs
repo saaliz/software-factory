@@ -19,12 +19,12 @@ const config = (projects) => {
 };
 
 test('the config gives each project an id, and the mount inside the container', () => {
-  const file = config([{ name: 'School ERP', folder: DEMO, mount: '/projects/school-erp' }]);
+  const file = config([{ name: 'Example product', folder: DEMO, mount: '/projects/example-product' }]);
   const [p] = loadConfig(file);
-  assert.equal(p.id, 'school-erp');
+  assert.equal(p.id, 'example-product');
   assert.equal(p.root, path.resolve(DEMO));
   assert.deepEqual(p.dataDirs, ['tmp/ci']);
-  assert.equal(loadConfig(file, { useMounts: true })[0].root, '/projects/school-erp');
+  assert.equal(loadConfig(file, { useMounts: true })[0].root, '/projects/example-product');
 });
 
 test('a project with no folder, or two with one name, is refused', () => {
@@ -32,9 +32,12 @@ test('a project with no folder, or two with one name, is refused', () => {
   assert.throws(() => loadConfig(config([{ name: 'A', folder: '.' }, { name: 'a', folder: '.' }])), /two projects are called a/);
 });
 
-test('the kit\'s own config lists School ERP', () => {
+test('the default config reads the bundled demo without another checkout', () => {
   const [p] = loadConfig(path.join(HERE, 'projects.json'));
-  assert.equal(p.name, 'School ERP');
+  assert.equal(p.name, 'Factory demo');
+  assert.equal(p.root, DEMO);
+  const result = readProject(p);
+  for (const [kind, file] of Object.entries(result.files)) assert.equal(file.state, 'ok', kind);
 });
 
 test('a fixture project reads whole: every file holds, and the big rows are left out', () => {
