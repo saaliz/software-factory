@@ -38,12 +38,21 @@ export const matches = (file, globs = []) => globs.some((g) => globToRegExp(g).t
 /** The part of a glob before its first wildcard, up to a folder boundary: "web/**\/*.ts" gives "web/". */
 const staticPrefix = (g) => { const i = g.search(/[*?]/); const head = i < 0 ? g : g.slice(0, i); return i < 0 ? head : head.slice(0, head.lastIndexOf('/') + 1); };
 
-/** A queried path or glob governs where its files and a card's scope can overlap. */
+/**
+ * A queried path or glob governs where its files and a card's scope can overlap. A literal on either side is
+ * tested exactly; two globs are compared by their fixed prefixes, which may list a card that cannot apply but
+ * never misses one that can.
+ */
 function touches(p, globs) {
   const q = p.replace(/\/+$/, '');
-  if (matches(q, globs)) return true;
-  const qp = /[*?]/.test(q) ? staticPrefix(q) : `${q}/`;
-  return globs.some((g) => { const gp = staticPrefix(g); return gp.startsWith(qp) || qp.startsWith(gp); });
+  const qGlob = /[*?]/.test(q);
+  return globs.some((g) => {
+    const gGlob = /[*?]/.test(g);
+    if (!qGlob) return matches(q, [g]) || (gGlob ? staticPrefix(g).startsWith(`${q}/`) || matches(`${q}/x`, [g]) : g.startsWith(`${q}/`));
+    if (!gGlob) return globToRegExp(q).test(g);
+    const qp = staticPrefix(q); const gp = staticPrefix(g);
+    return gp.startsWith(qp) || qp.startsWith(gp);
+  });
 }
 
 export function load(root) {
@@ -116,6 +125,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     console.log(found.length ? found.map(line).join('\n') : 'no accepted decision governs these paths');
   } else if (args.includes('--check')) {
     const i = args.indexOf('--base');
+    if (i >= 0 && (!args[i + 1] || args[i + 1].startsWith('--'))) { console.error('--base needs a ref'); process.exit(2); }
     const explicit = i >= 0 ? args[i + 1] : null;
     const named = after('--check').filter((a) => a !== explicit);
     const files = named.length ? named : changed(root, explicit ?? defaultBase(root));

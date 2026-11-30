@@ -115,7 +115,7 @@ export function mountsIn(dir) {
   const v = spawnSync('docker', ['--version'], { encoding: 'utf8' });
   // Not installed only if the command is missing AND no docker socket exists; anything else is a failed check.
   const socket = ['/var/run/docker.sock', path.join(process.env.HOME ?? '', '.docker', 'run', 'docker.sock')].some((s) => fs.existsSync(s));
-  if (v.error) return { checked: false, absent: v.error.code === 'ENOENT' && !socket, found: [] };
+  if (v.error) return { checked: false, absent: v.error.code === 'ENOENT' && !socket && !process.env.DOCKER_HOST, found: [] };
   const ids = spawnSync('docker', ['ps', '-q'], { encoding: 'utf8' });
   if (ids.status !== 0) return { checked: false, absent: false, found: [] };
   const found = [];

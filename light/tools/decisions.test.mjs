@@ -112,3 +112,10 @@ test('folder and glob queries find every card whose scope overlaps them', () => 
   assert.deepEqual(governing(cards, ['docs']).map((x) => x.id), []);
   assert.ok(globToRegExp('web/**').test('web/a\nb.ts'), 'a newline in a path is still one path');
 });
+
+test('a glob query does not list a card whose literal scope it cannot match', () => {
+  const cards = [{ id: 'DEEP', status: 'accepted', scope: ['web/admin/login.ts'], rule: 'r' }, { id: 'TOP', status: 'accepted', scope: ['web/login.ts'], rule: 'r' }];
+  assert.deepEqual(governing(cards, ['web/*.ts']).map((x) => x.id), ['TOP']);
+  const r = spawnSync(process.execPath, [TOOL, '--check', '--base'], { cwd: project({}), encoding: 'utf8' });
+  assert.equal(r.status, 2);
+});

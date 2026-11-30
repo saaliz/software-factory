@@ -201,3 +201,11 @@ test('nothing from a status line is kept, results are redacted, and the ledger k
   assert.equal(line.result, undefined);
   assert.equal(line.usage.output, 2);
 });
+
+test('a long answer that mentions signing in is a result, even with no usage field', () => {
+  const answer = 'Review: the login screen should show "Please sign in" when the session has ended, and the button text must come from the screen contract. ' .repeat(2);
+  const rec = record({ name: 'r', cli: 'claude', model: 'm', started: 's', finished: 'f', exit: 0, stdout: JSON.stringify({ type: 'result', is_error: false, result: answer }), stderr: '' });
+  assert.equal(rec.exit, 0);
+  assert.equal(rec.authFailed, undefined);
+  assert.equal(redact('Logged in as Ann Smith (pro)'), 'Logged in as <account>');
+});

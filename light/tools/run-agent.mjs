@@ -141,7 +141,7 @@ export const AUTH_FAILURE = /OAuth session expired|not authenticated|not logged 
 export function redact(text) {
   return String(text ?? '')
     .replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, '<account>')
-    .replace(/(logged in (?:as|using)\s+)\S+/gi, '$1<account>')
+    .replace(/(logged in (?:as|using)\s+)[^\n]*/gi, '$1<account>')
     .replace(/("(?:account|user|username|email|login)"\s*:\s*")[^"]*/gi, '$1<account>')
     .replace(/\b(?:sk|gh[pousr]|xox[abp]|AKIA)[-_A-Za-z0-9]{8,}/g, '<secret>')
     .replace(/\b[A-Za-z0-9_-]{32,}\b/g, '<secret>');
@@ -170,8 +170,9 @@ export function record({ name, cli, model, started, finished, exit, stdout, stde
   if (!result && exit !== 0) result = String(stderr ?? '').trim().split(/\r?\n/).slice(-20).join('\n');
   // stderr is the CLI's own voice: a sign-in error there always fails the run. stdout carries the model's answer,
   // which may discuss authentication, so there it counts only when the CLI itself reports an error.
-  const ran = p.usage && p.usage.output !== null && p.usage.output > 0; // the model produced output: it was signed in
-  const authFailed = AUTH_FAILURE.test(String(stderr ?? '')) || (AUTH_FAILURE.test(String(stdout ?? '')) && (exit !== 0 || p.error || !ran));
+  // A sign-in prompt instead of an answer is short and is the whole answer; a long answer that mentions signing in is a result.
+  const promptOnly = !(p.usage && p.usage.output > 0) && String(result ?? '').length < 200 && AUTH_FAILURE.test(String(result ?? ''));
+  const authFailed = AUTH_FAILURE.test(String(stderr ?? '')) || (AUTH_FAILURE.test(String(stdout ?? '')) && (exit !== 0 || p.error || promptOnly));
   if (authFailed) result = `AUTH FAILED: ${cli} CLI not authenticated. ${String(result ?? '').slice(0, 300)}`;
   result = redact(result);
   const code = authFailed ? (exit || 3) : (exit === 0 && p.error ? 1 : exit);
