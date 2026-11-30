@@ -114,6 +114,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const root = process.cwd();
   const decisions = load(root);
   const after = (flag) => { const i = args.indexOf(flag); return i < 0 ? [] : args.slice(i + 1).filter((a) => !a.startsWith('--')); };
+  const bi = args.indexOf('--base');
+  if (bi >= 0 && (!args[bi + 1] || args[bi + 1].startsWith('--'))) { console.error('--base needs a ref'); process.exit(2); }
   if (!decisions.length) {
     console.log(`no ${RULES}: no decision is checked. Cards are added with the owner's word (see the product-manager skill).`);
     process.exit(0);
@@ -124,9 +126,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     const found = governing(decisions, after('--paths'));
     console.log(found.length ? found.map(line).join('\n') : 'no accepted decision governs these paths');
   } else if (args.includes('--check')) {
-    const i = args.indexOf('--base');
-    if (i >= 0 && (!args[i + 1] || args[i + 1].startsWith('--'))) { console.error('--base needs a ref'); process.exit(2); }
-    const explicit = i >= 0 ? args[i + 1] : null;
+    const explicit = bi >= 0 ? args[bi + 1] : null;
     const named = after('--check').filter((a) => a !== explicit);
     const files = named.length ? named : changed(root, explicit ?? defaultBase(root));
     const bad = check(root, decisions, files);

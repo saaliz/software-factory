@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { findings, removeWorktree } from './orphans.mjs';
+import { findings, removeWorktree, mountsIn } from './orphans.mjs';
 
 const sh = (cwd, ...args) => {
   const r = spawnSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } });
@@ -182,4 +182,28 @@ test('the branch is kept after its worktree is removed', () => {
   const { root, wt } = withWorktree('keepme', { merge: true });
   assert.equal(removeWorktree(root, wt, { probes: quiet }).removed, true);
   assert.equal(sh(root, 'branch', '--list', 'keepme').trim().replace(/^\*?\s*/, ''), 'keepme');
+});
+
+test('a file written after the archive was listed stops the removal', () => {
+  const { root, wt } = withWorktree('newfile', { merge: true });
+  const probes = { ...quiet, afterCopy: () => fs.writeFileSync(path.join(wt, 'late-notes.txt'), 'x') };
+  const r = removeWorktree(root, wt, { probes });
+  assert.equal(r.removed, false);
+  assert.match(r.refused.join(' '), /files appeared or changed while archiving \(late-notes\.txt\)/);
+  assert.ok(fs.existsSync(wt));
+});
+
+test('an older unprotected ledger entry for the same path does not hide a protected one', () => {
+  const { root, wt } = withWorktree('reused', { merge: true });
+  const book = JSON.parse(fs.readFileSync(path.join(root, 'factory', 'branches.json'), 'utf8'));
+  const rel = book.reused.worktree;
+  fs.writeFileSync(path.join(root, 'factory', 'branches.json'), JSON.stringify({ old: { worktree: rel, closed: '2026-11-01' }, ...book, now: { worktree: rel, protected: 'merge lane' } }));
+  assert.match(removeWorktree(root, wt, { probes: quiet }).refused.join(' '), /protected \(merge lane\)/);
+  assert.ok(fs.existsSync(wt));
+});
+
+test('a missing docker command refuses unless the caller says --no-docker', () => {
+  const real = mountsIn(os.tmpdir(), { noDocker: false });
+  if (real.checked) return; // docker is installed here: nothing to show
+  assert.equal(real.absent, false);
 });

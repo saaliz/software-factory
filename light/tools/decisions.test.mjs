@@ -119,3 +119,10 @@ test('a glob query does not list a card whose literal scope it cannot match', ()
   const r = spawnSync(process.execPath, [TOOL, '--check', '--base'], { cwd: project({}), encoding: 'utf8' });
   assert.equal(r.status, 2);
 });
+
+test('--base with no value exits 2 even when there is no rules file', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'decisions-'));
+  const r = spawnSync(process.execPath, [TOOL, '--check', '--base'], { cwd: root, encoding: 'utf8' });
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /--base needs a ref/);
+});
