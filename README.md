@@ -107,6 +107,8 @@ A project's scripts write its status as JSON against `core/schemas/` (progress, 
 
 **Shared status for any factory (proposed, 25 November 2026).** A study of six factories on one machine and about twenty on GitHub found that none of the public ones publishes a status format another tool can write. `proposals/2026-11-25-shared-status.md` proposes one status writer with an adapter per shape of status, and three things to borrow from andon and dark-factory. Not yet run; it waits for the owner.
 
+**Fewer tokens, better code, cheaper tests (proposed, 25 November 2026).** Settle meaning before the build and let scripts check: examples and counterfactuals at the requirement, a requirements check, tests by risk tier, a sealed-suite score and a token budget per work item. `proposals/2026-11-25-token-quality-testing.md`. Not yet run.
+
 ## Other authors' skills
 
 The kit copies none. `core/methods/README.md` maps each job to one skill from Addy Osmani's agent-skills and from gstack, and says which to leave off. Eight of the kit's methods are adapted from Matt Pocock's skills; see `THIRD-PARTY.md`.
