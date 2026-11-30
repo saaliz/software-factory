@@ -30,7 +30,7 @@ Add a kind of test only for a defect class the others cannot catch.
 
 ## Running tests cheaply
 
-- **Repairs run the affected tests only**: changed-behaviour regressions and direct contracts (`factory/methods/affected-testing.md`). The full suite runs once at its checkpoint, at integration and before merge, never twice for the same commit.
+- **Repairs run the affected tests only**: changed-behaviour regressions and direct contracts (`factory/methods/affected-testing.md`). The full suite runs at its checkpoints only: once on the integration branch and once in the merge gate, never again for the same commit.
 - **Mutation testing** runs nightly, on critical code only.
 - **Every run writes its result with its commit** and the hashes of the files it covered. Evidence is PASS only while those files are unchanged; otherwise it is STALE. Something not run is NOT RUN. Neither is ever reported as PASS.
 

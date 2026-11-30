@@ -68,7 +68,7 @@ After each event: one worklist line, then `node factory/tools/monitor.mjs --writ
 ## Landing
 
 - **Into the integration branch**: first merge the integration branch into the work branch and run the touched tests there; never land on a red run.
-- **To main, only through the merge lane**, with one complete request: branch and head commit; ids; owner approval record or why none is needed; the review file, its verdict and both models; the checks that ran and those left to the merge gate; expected warnings; dependencies. The full suite runs once at integration, and again only in the merge gate.
+- **To main, only through the merge lane**, with one complete request: branch and head commit; ids; owner approval record or why none is needed; the review file, its verdict and both models; the checks that ran and those left to the merge gate; expected warnings; dependencies. The full suite runs once at integration, and once more in the merge gate, never again for the same commit (the `testing` skill).
 
 ## Answering a lane
 

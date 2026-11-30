@@ -15,7 +15,7 @@ A brief is the only context its reader has. Everything it lacks, it guesses, and
 4. **How to report.** The command and its last lines, not a claim. Where results go.
 5. **When to stop and ask.** A source is silent, two sources disagree, or a step fails twice. A brief that says "never invent" gets questions instead of guesses.
 
-Leave out: praise, "be careful", restated rules from AGENTS.md (name the skill instead), and anything the reader can find by search.
+Use names, not bare codes, in everything a person reads. Leave out: praise, "be careful", restated rules from AGENTS.md (name the skill instead), and anything the reader can find by search.
 
 ## By kind of reader
 

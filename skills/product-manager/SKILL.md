@@ -45,4 +45,4 @@ The card is what coders and reviewers read, so the ADR is opened only when neede
 
 ## When sources disagree
 
-The authority order in AGENTS.md decides: keep the higher source, and correct the lower one in the same change with a changelog row. Two sources of the same rank, or a correction that would change what the product promises, go to the owner.
+The authority order in AGENTS.md decides: keep the higher source, and correct the lower one in the same change with a changelog row. Two sources of the same rank, or a correction that would change what the product promises, go to the `council` skill at its smallest size, then to the owner with its recommendation.

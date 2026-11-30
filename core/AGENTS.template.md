@@ -23,12 +23,17 @@ A work item's steps have their own skills: `factory-spec`, `factory-sealed-tests
 
 ## 3. Rules no skill can change
 
-1. **Requirements come from one place:** `<where, for example docs/requirements/>`. Nothing in a test or in code adds one. When sources disagree, the higher one in this order wins: `<authority order, for example requirements > decisions > contracts > designs>`.
-2. **The owner decides** anything irreversible, legal, financial, or about safety or personal data; any change to this file, to `factory/` or to a skill; and whether work is accepted. Agents never mark anything accepted or verified. Record the owner's exact words in `factory/decisions/`.
-3. **A report is a claim.** Done means a command ran and printed it: give the command and its last lines. Not run is NOT RUN, never PASS.
-4. **Never edit a sealed test, an applied migration or an accepted decision** to make something pass.
-5. **One step, one context; scripts before models.** A step that needs no judgement is a script. A reviewer never runs on its author's model.
-6. **Off limits:** `<environments, accounts, ports or data no agent may touch. Replace this line.>`
+1. **Requirements come from one place:** `<where, for example docs/requirements/>`. Nothing in a test or in code adds one. A gap goes to the council (`.claude/skills/council/SKILL.md`). When sources disagree, the higher one in this order wins: `<authority order, for example requirements > decisions > contracts > designs>`.
+2. **One step, one context.** A fresh worker receives its step's brief and sources, without the whole orchestrator history. Keep the builder's context for fixes within that build step; the review and independent QA use fresh contexts that did not build. A session never runs on into the next step: its caller starts the next one.
+3. **Read what your step names, nothing more.** Search first; read ranges, not whole files; send long output to a file and search it.
+4. **The owner decides** anything irreversible, legal, financial, or about safety or personal data; any change to this file, to `factory/` or to a skill, except reviewed impact bindings in `factory/affected.json` for repairs already within the step's allowed scope (that exception changes no verification policy or gate); and whether work is accepted. Agents never mark anything accepted or verified. Record the owner's exact words in `factory/decisions/`. Everything else: decide, and write down what you decided in `factory/decisions/`.
+5. **A report is a claim.** Done means a command ran and printed it: give the command and its last lines. Not run is NOT RUN, never PASS.
+6. **Never edit a sealed test, an applied migration or an accepted decision** to make something pass. A sealed test that looks wrong is a question for the owner.
+7. **Scripts before models.** A step that needs no judgement is a script and costs no tokens. A reviewer never runs on its author's model.
+8. **No helpers** unless a brief or a skill allows one, and then only for what it names.
+9. **Names, not codes,** in everything a person reads.
+10. **Stop rules.** A step that fails twice moves up one model tier; a third failure stops and says so. Past its budget, a session writes one line with the spend and what remains, and asks.
+11. **Off limits:** `<environments, accounts, ports or data no agent may touch. Replace this line.>`
 
 ## 4. Where things are
 
