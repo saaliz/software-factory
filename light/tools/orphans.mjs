@@ -2,7 +2,7 @@
 // factory/methods/branch-lifecycle.md is the method. The ledger is factory/branches.json:
 //   { "<branch>": { item, session, opened, worktree?, closed? } }
 //   node factory/tools/orphans.mjs [--main main] [--idle 3] [--json]   one line per finding; exit 1 when there is any
-//   node factory/tools/orphans.mjs --remove <worktree> [--main main] [--dry-run]
+//   node factory/tools/orphans.mjs --remove <worktree> [--main main] [--dry-run] [--no-docker]
 //       removes ONE worktree, only when all hold: its branch has ended (merged; closed in the ledger; or archived by
 //       an archive/<branch> tag that holds its tip; or it is a detached review copy); no process uses it (lsof: open
 //       files and working directories; command lines); no container mounts it or a folder above it. A probe that
@@ -113,7 +113,7 @@ export function processesIn(dir) {
  * Containers mounting dir, a path inside it, or a folder above it: { checked, absent, found: [name] }.
  * absent: docker is not installed, so no container can use it. checked false: docker is there but did not answer.
  */
-export function mountsIn(dir) {
+export function mountsIn(dir, { noDocker = false } = {}) {
   const v = spawnSync('docker', ['--version'], { encoding: 'utf8' });
   // Not installed only if the command is missing AND no docker socket exists; anything else is a failed check.
   const uid = typeof process.getuid === 'function' ? process.getuid() : null;
@@ -125,7 +125,8 @@ export function mountsIn(dir) {
     process.env.XDG_RUNTIME_DIR && path.join(process.env.XDG_RUNTIME_DIR, 'docker.sock'),
     uid !== null && `/run/user/${uid}/docker.sock`,
   ].filter(Boolean).some((s) => fs.existsSync(s));
-  if (v.error) return { checked: false, absent: v.error.code === 'ENOENT' && !socket && !process.env.DOCKER_HOST, found: [] };
+  // A daemon can listen on a socket no list knows, so a missing command is "absent" only on the caller's word.
+  if (v.error) return { checked: false, absent: noDocker && v.error.code === 'ENOENT' && !socket && !process.env.DOCKER_HOST, found: [] };
   const ids = spawnSync('docker', ['ps', '-q'], { encoding: 'utf8' });
   if (ids.status !== 0) return { checked: false, absent: false, found: [] };
   const found = [];
@@ -155,9 +156,10 @@ function copyInto(src, dest) {
 
 /**
  * Remove one worktree after its checks: { removed, refused: [reason], archived: [path], archiveDir, notes: [note] }.
- * probes lets a test replace the process and container checks.
+ * probes lets a test replace the process and container checks, and act after the copy (afterCopy).
+ * noDocker: the caller says docker is not installed; without it a missing docker command refuses.
  */
-export function removeWorktree(root, wtPath, { main, dryRun = false, now = new Date(), probes = { processesIn, mountsIn } } = {}) {
+export function removeWorktree(root, wtPath, { main, dryRun = false, noDocker = false, now = new Date(), probes = { processesIn, mountsIn } } = {}) {
   const wt = path.resolve(wtPath);
   const top = path.resolve(git(root, ['rev-parse', '--show-toplevel']).out || root);
   const res = { removed: false, refused: [], archived: [], archiveDir: null, notes: [] };
@@ -186,9 +188,9 @@ export function removeWorktree(root, wtPath, { main, dryRun = false, now = new D
     const procs = probes.processesIn(wt);
     if (!procs.checked) out.push('the process check could not run (lsof or ps): nothing is known about who uses it');
     for (const p of procs.found) out.push(`process ${p.pid} uses it (${p.what})`);
-    const mounts = probes.mountsIn(wt);
-    if (mounts.absent) res.notes.push('containers not checked: docker is not installed, so none can mount it');
-    else if (!mounts.checked) out.push('the container check could not run: docker is installed but did not answer');
+    const mounts = probes.mountsIn(wt, { noDocker });
+    if (mounts.absent) res.notes.push('containers not checked: docker is not installed (--no-docker), so none can mount it');
+    else if (!mounts.checked) out.push('the container check could not run: docker did not answer, or is not installed and --no-docker was not given');
     for (const m of mounts.found) out.push(`container ${m} mounts it, a path inside it, or a folder above it`);
     return out;
   };
@@ -201,6 +203,7 @@ export function removeWorktree(root, wtPath, { main, dryRun = false, now = new D
   res.archiveDir = path.join(top, '.local', 'archive', 'worktrees', `${stampDay}-${path.basename(wt)}`);
   if (dryRun) return res;
   for (const f of files) copyInto(path.join(wt, f), path.join(res.archiveDir, f));
+  probes.afterCopy?.(); // a test acts here, between the copy and the read-back
   // Read the archive back before removing anything: every archived file must be there with the same size.
   const missing = [];
   const verify = (src, dest) => {
@@ -211,17 +214,18 @@ export function removeWorktree(root, wtPath, { main, dryRun = false, now = new D
   };
   for (const f of files) verify(path.join(wt, f), path.join(res.archiveDir, f));
   if (missing.length) { res.refused.push(`the archive does not read back (${missing.slice(0, 3).join(', ')}${missing.length > 3 ? ', ...' : ''}): nothing removed`); return res; }
-  // Something may have started using it while the archive was copied: check again just before removing.
-  const late = busy();
-  // A file that appeared after the first listing was never archived: list again and refuse on anything new.
+  // A file that appeared after the first listing was never archived: list again, read back again, refuse on change.
   const after = toArchive(wt);
-  if (after === null) late.push('could not list its files again before removing');
-  else {
-    const fresh = after.filter((f) => !files.some((g) => f === g || f.startsWith(g.endsWith('/') ? g : `${g}/`)));
-    if (fresh.length) late.push(`new files appeared while archiving (${fresh.slice(0, 3).join(', ')}${fresh.length > 3 ? ', ...' : ''})`);
-    for (const f of files) verify(path.join(wt, f), path.join(res.archiveDir, f));
-    if (missing.length) late.push(`files changed while archiving (${missing.slice(0, 3).join(', ')})`);
+  if (after === null) { res.refused.push(`could not list its files again before removing; nothing removed, the archive is at ${res.archiveDir}`); return res; }
+  const fresh = after.filter((f) => !files.some((g) => f === g || f.startsWith(g.endsWith('/') ? g : `${g}/`)));
+  for (const f of files) verify(path.join(wt, f), path.join(res.archiveDir, f));
+  if (fresh.length || missing.length) {
+    const what = [...fresh, ...missing];
+    res.refused.push(`files appeared or changed while archiving (${what.slice(0, 3).join(', ')}${what.length > 3 ? ', ...' : ''}); nothing removed, the archive is at ${res.archiveDir}`);
+    return res;
   }
+  // Last, just before removing: is anything using it now? Nothing else runs between this check and the removal.
+  const late = busy();
   if (late.length) { res.refused.push(...late, `nothing removed; the archive is at ${res.archiveDir}`); return res; }
   const rm = git(root, ['worktree', 'remove', '--force', wt]);
   if (!rm.ok) { res.refused.push(`git worktree remove failed; the archive is at ${res.archiveDir}`); return res; }
@@ -237,7 +241,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const args = process.argv.slice(2);
   const opt = (n) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : undefined; };
   if (args.includes('--remove')) {
-    const r = removeWorktree(process.cwd(), opt('--remove'), { main: opt('--main'), dryRun: args.includes('--dry-run') });
+    const r = removeWorktree(process.cwd(), opt('--remove'), { main: opt('--main'), dryRun: args.includes('--dry-run'), noDocker: args.includes('--no-docker') });
     r.notes.forEach((n) => console.log(`note: ${n}`));
     if (r.refused.length) { console.log('refused:'); r.refused.forEach((x) => console.log(`- ${x}`)); process.exit(1); }
     console.log(`${args.includes('--dry-run') ? 'would archive' : 'archived'} ${r.archived.length} file(s) to ${r.archiveDir}`);
