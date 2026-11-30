@@ -4,13 +4,36 @@ A small kit for building software with coding agents so that the work is checked
 
 It comes from one real build (a 20-module system, 17 days, 34,700 model calls) and keeps only what that build measured. What is proven and what is not is said plainly below.
 
+## Skills first (30 November 2026)
+
+A light harness and heavy skills. `AGENTS.md` is a short index that says which skill to use when, plus the few rules no skill can change. The skills hold how, and point to the methods only where needed:
+
+| Scenario | Skill |
+|---|---|
+| Writing a brief, ticket, prompt, skill or question | `writing-for-agents` |
+| Breaking work down | `planning` |
+| Writing code; backend and frontend in its references | `coding` |
+| Tests, seals and evidence | `testing` |
+| Reviews | `review` |
+| Running the line: slots, models, monitoring, landing, status | `project-manager` |
+| Requirements, release scope, done, owner decisions | `product-manager` |
+| A question no file answers | `council` |
+
+The project manager runs any model through one runner, `factory/tools/run-agent.mjs`. It drives Cursor, Codex, Claude Code and Gemini with the same record and token counts, appended to `.local/factory/usage.jsonl`. It watches the line with `factory/tools/monitor.mjs`: idle slots, died, stalled or failed runs, and token budgets, written as a `pulse` document for the viewer.
+
+What is proven, as of 30 November 2026:
+
+- **Proven:** the Cursor and Claude adapters, by one real run each; the Codex adapter's parsing, from a real run. The runner checks each CLI's sign-in first: a signed-out CLI is recorded as an auth failure and never started, and a sign-in error is never reported as a result.
+- **Written but not proven:** the Gemini adapter, which was not installed.
+- **New:** the scenario skills, with no project run yet.
+
 ## Two profiles on one core
 
 | | Light harness and strong skills | Harness |
 |---|---|---|
 | Who drives | One person, one session at a time | A super orchestrator over lane orchestrators; workers are subagents |
-| Where the process lives | Six skills that load only when called | A Claude Code plugin (six agents, three skills, five hooks), the super's rules, a brief per step, records |
-| Scripts | The gate, the seal, the token counter, a way to ask another maker's model, the criteria check, the journey check with its walkthrough and trace matrix, the orphan-branch report, and the owner-quote check | Those, plus machine slots for CI and heavy jobs, a runner for test suites side by side, a heartbeat judged by merges, a throughput measure, a measure of who waited on whom, a sources check, and the interfaces of a scaffold and contract tests |
+| Where the process lives | Eight scenario skills and five step skills, each loading only when called | A Claude Code plugin (six agents, three skills, five hooks), the super's rules, a brief per step, records |
+| Scripts | The gate, the seal, the token counter, a way to ask another maker's model, the criteria check, the journey check with its walkthrough and trace matrix, the orphan-branch report, and the owner-quote check | Those, plus machine slots for CI and heavy jobs, a runner for test suites side by side, a heartbeat judged by merges that nudges idle lanes, a throughput measure, a measure of who waited on whom, a sources check, the merge check, the super's merge and a lane's merge of the main branch, one package's sealed tests, a sweep before review, a lessons file, and the interfaces of a scaffold and contract tests |
 | Fits | One app or one module, a solo builder, starting today | Many modules, long unattended runs, two vendors, a team |
 | In this repository | **Yes: `light/`, installable now** | **Yes: `harness/`, installable now** with `--profile harness`; built, mostly not yet run outside its first project |
 
@@ -82,6 +105,10 @@ node factory/tools/tokens.mjs --by session
 
 A project's scripts write its status as JSON against `core/schemas/` (progress, lanes, pulse, walks, decisions; version 1), and `pm/` shows it: the swimlane board, the pulse with its alarms, progress by module with a burn-up, trends per cut and the decisions waiting on the owner. It is a small read-only Node app run with `docker compose -f pm/compose.yaml up -d --build`, on port 5190; see `pm/README.md`. New on 24 November 2026; its first project is the second project's School ERP.
 
+**Shared status for any factory (proposed, 25 November 2026).** A study of six factories on one machine and about twenty on GitHub found that none of the public ones publishes a status format another tool can write. `proposals/2026-11-25-shared-status.md` proposes one status writer with an adapter per shape of status, and three things to borrow from andon and dark-factory. Not yet run; it waits for the owner.
+
+**Fewer tokens, better code, cheaper tests (proposed, 25 November 2026).** Settle meaning before the build and let scripts check: examples and counterfactuals at the requirement, a requirements check, tests by risk tier, a sealed-suite score and a token budget per work item. `proposals/2026-11-25-token-quality-testing.md`. Not yet run.
+
 ## Other authors' skills
 
 The kit copies none. `core/methods/README.md` maps each job to one skill from Addy Osmani's agent-skills and from gstack, and says which to leave off. Eight of the kit's methods are adapted from Matt Pocock's skills; see `THIRD-PARTY.md`.
@@ -104,6 +131,8 @@ The kit copies none. `core/methods/README.md` maps each job to one skill from Ad
 | Who waits on whom, and hand-offs that do not wait (`core/methods/nobody-waits.md`, `waits.mjs`) | Measured once, on the first project, 14 and 15 November 2026: the day stopped on waiting, not on defects, and a contrarian council could not refute it. The six things that help are the council's order and **proposed, not yet run** there, except the slot script's one copy for every worktree |
 | Whether proven parts add up to something that runs (`core/methods/parts-not-whole.md`) | Measured once, on the second project, 22 November 2026, by a session that ran no test and with no council yet: one kind of request reached real code while 42 work items were recorded as built or accepted. Its five things that help are **proposed, not yet run** |
 | A second seal refused unless it says why (`seal.mjs --reseal`) | Built and tested here; **not yet run** on a project |
+| The gate proves a delivery itself (`gate.mjs --prove`): it runs the commands the seal names, keeps the exit codes with the commit and the seal, and refuses review and release without a green run that still fits | Built and tested here, 22 November 2026; **not yet run** on a project. It does not stop a session that edits `seal.json` or `proof.json` by hand: the harness's hook and the reviewer's reading of the reseals are the guards there |
+| The proof table and the thick cut (`core/methods/proof-table.md`, `thick-cut.md`) | Written 22 November 2026, the thick cut amended 23 November; **not yet run** on a project. The gate does not read the table |
 | The harness's plugin, hooks, durable heartbeat and install | **Built, not yet run** on a project; tested here (`harness/README.md`) |
 
 ## The kit's own trial

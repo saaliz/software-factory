@@ -1,0 +1,35 @@
+---
+name: review
+description: How independent reviews work in this factory - always on a model other than the author's, after the scripts have run, with a fixed scope and a stated bar, one full review then delta-only rounds. Use whenever you request, write the brief for, perform or act on a review of code, tests, a contract, a ticket set, a document or a merge request.
+---
+
+# Review
+
+A review is for meaning. Scripts check facts first, and the review reads what scripts cannot judge. Two lessons shaped this skill. Thirteen rounds on one set of tickets came from briefs that sent each round into new ground. And test batches passed a review by the same model that wrote them, then failed on another model.
+
+## Who reviews
+
+- **A model other than the author's**, for every review: builder, test writer and reviewer are three roles, and the reviewer never shares a model with the one it reviews. Where there is another vendor, use it.
+- **The same reviewer model for every round of one change**, so later rounds check the fixes, not a new opinion.
+
+## The brief
+
+1. Run the mechanical checks first (build, tests, linters, the gate, the requirements and evidence checks). The review is for meaning only.
+2. **One full review at the end of the work**, with its scope fixed in the brief: the riskiest files or items by name, every waiver, and the checks' stated blind spots.
+3. **The decisions in scope**: paste the output of `node factory/tools/decisions.mjs --paths <the changed files>`, and ask whether the change keeps each one. `--check` already caught the mechanical breaches, so the reviewer judges only what a pattern cannot.
+4. **Always include**: nothing marks itself accepted or verified; no sealed test, applied migration or accepted decision was edited; access is never granted by membership or role; for tests, each counterfactual changes one real input and the outcome flips.
+5. **State the bar**: must-fix only if a statement is false, a rule is broken, or it would be built wrong. Wording and improvements can follow.
+6. **No "anything else" question.** Name exactly what to check, where and why: focused, not short. There is no word limit.
+7. **Every later round is delta-only**: review only the diff since the reviewed commit, and say fixed or not fixed for each listed finding.
+
+The `factory-review` step skill holds the steps for a work item; `factory/methods/review.md` holds the method.
+
+## Acting on the verdict
+
+| Verdict | Next |
+|---|---|
+| Clear | Go on: land, release or ask the owner |
+| Not clear, findings in the work | Back to the author, naming only those findings; then a delta re-review |
+| A finding that needs a decision no source makes | The council skill, then the owner; never let the author guess |
+
+Quote the reviewer's evidence, not your summary, when you report. Every merge request names its review file and verdict, however small the change.
