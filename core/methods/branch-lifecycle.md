@@ -9,10 +9,10 @@ THE PROBLEM IT STOPS. On the kit's second project, one day's count found 160 loc
 Cutting a branch also writes one line to `factory/branches.json`:
 
 ```json
-{ "work/05-cited-answer": { "item": "work/05-cited-answer", "session": "<who works on it>", "opened": "2026-11-24" } }
+{ "work/05-cited-answer": { "item": "work/05-cited-answer", "session": "<who works on it>", "opened": "2026-11-24", "worktree": "<its worktree path, if any>" } }
 ```
 
-The key is the branch name. A branch for a process change names its decision instead of an item. A review gets a detached copy in a scratch folder, which is removed when the review ends, never left beside the project.
+The key is the branch name. A worktree cut for the branch is recorded with it: whoever creates a worktree owns it and removes it. A branch for a process change names its decision instead of an item. A review gets a detached copy in a scratch folder, which is removed when the review ends, never left beside the project.
 
 ## Every branch ends in one of three ways
 
@@ -24,11 +24,22 @@ The key is the branch name. A branch for a process change names its decision ins
 
 Deleting a branch or a worktree is the owner's word unless it is merged. The script only lists. It deletes nothing.
 
-## Before removing a worktree
+## Removing a worktree: when, and by whom
 
-1. List the ignored and untracked files in it (`git status --ignored --short`), and copy the ones that are not build output to a dated archive folder.
-2. Check that no running service mounts a path inside it.
-3. Then remove it.
+| Worktree | Removed when | By |
+|---|---|---|
+| A review's detached copy | the review ends | the review runner, at once |
+| A work item's or a batch's worktree | its branch has ended (merged, closed or archived) | whoever created it: the orchestrator for slot worktrees, in its follow-up after a merge; a session for its own |
+| A worktree whose branch has unmerged work | never by an agent alone | the owner first ends the branch (close or archive), then its creator removes it |
+
+Nobody removes a worktree they did not create: several sessions share one machine, and a sweep by one has deleted another's live files.
+
+Remove with `node factory/tools/orphans.mjs --remove <worktree>` (add `--dry-run` to see first). It refuses unless every check holds:
+1. its branch has ended (merged into main, closed or archived in the ledger), or it is a detached review copy;
+2. no process runs inside it (a working directory or a command line there);
+3. no container mounts a path inside it (without docker, it says this was not checked);
+
+and it first copies the ignored and untracked files that are not build output to `.local/archive/worktrees/<date>-<name>/`, then removes the worktree and notes it in the ledger.
 
 ## What the script flags
 

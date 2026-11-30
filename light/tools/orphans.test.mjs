@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { findings } from './orphans.mjs';
+import { findings, removeWorktree } from './orphans.mjs';
 
 const sh = (cwd, ...args) => {
   const r = spawnSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } });
@@ -61,4 +61,77 @@ test('a detached worktree is a review copy left behind; nothing is deleted', () 
   assert.ok(fs.existsSync(copy));
   assert.match(sh(root, 'branch', '--list', 'merged'), /merged/);
   sh(root, 'worktree', 'remove', '--force', copy);
+});
+
+
+// ---------------------------------------------------------------- removing a worktree
+
+const quiet = { processesIn: () => [], mountsIn: () => ({ checked: true, found: [] }) };
+
+function withWorktree(branch, { merge = false } = {}) {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'factory-wt-')));
+  sh(root, 'init', '-q', '-b', 'main');
+  fs.mkdirSync(path.join(root, 'factory'));
+  fs.writeFileSync(path.join(root, '.gitignore'), '.local/\nnode_modules/\n');
+  commit(root, 'a');
+  const wt = path.join(root, '..', `${path.basename(root)}-wt`);
+  sh(root, 'worktree', 'add', '-q', '-b', branch, wt, 'main');
+  commit(wt, 'work');
+  fs.mkdirSync(path.join(wt, '.local'), { recursive: true });
+  fs.writeFileSync(path.join(wt, '.local', 'journal.md'), 'notes a running service needs\n');
+  fs.mkdirSync(path.join(wt, 'node_modules', 'x'), { recursive: true });
+  fs.writeFileSync(path.join(wt, 'node_modules', 'x', 'big.js'), 'build output');
+  fs.writeFileSync(path.join(root, 'factory', 'branches.json'), JSON.stringify({ [branch]: { item: 'work/01', session: 's1', worktree: wt } }));
+  if (merge) sh(root, 'merge', '-q', '--no-edit', branch);
+  return { root, wt };
+}
+
+test('a worktree whose branch has merged is archived, then removed, and the ledger says so', () => {
+  const { root, wt } = withWorktree('done', { merge: true });
+  const r = removeWorktree(root, wt, { probes: quiet, now: new Date('2026-11-30T10:00:00Z') });
+  assert.deepEqual(r.refused, []);
+  assert.equal(r.removed, true);
+  assert.ok(!fs.existsSync(wt));
+  assert.equal(fs.readFileSync(path.join(r.archiveDir, '.local', 'journal.md'), 'utf8'), 'notes a running service needs\n');
+  assert.ok(!fs.existsSync(path.join(r.archiveDir, 'node_modules')), 'build output is not archived');
+  const book = JSON.parse(fs.readFileSync(path.join(root, 'factory', 'branches.json'), 'utf8'));
+  assert.equal(book.done.worktree_removed, '2026-11-30');
+});
+
+test('unmerged work with no end in the ledger is refused; closing it in the ledger lets it go', () => {
+  const { root, wt } = withWorktree('open');
+  const r = removeWorktree(root, wt, { probes: quiet });
+  assert.equal(r.removed, false);
+  assert.match(r.refused.join(' '), /has work not on main.*the owner's word/);
+  assert.ok(fs.existsSync(wt));
+  const book = JSON.parse(fs.readFileSync(path.join(root, 'factory', 'branches.json'), 'utf8'));
+  book.open.closed = 'redone elsewhere';
+  fs.writeFileSync(path.join(root, 'factory', 'branches.json'), JSON.stringify(book));
+  assert.equal(removeWorktree(root, wt, { probes: quiet }).removed, true);
+});
+
+test('a process or a container inside it refuses removal, whatever the branch', () => {
+  const { root, wt } = withWorktree('busy', { merge: true });
+  const r1 = removeWorktree(root, wt, { probes: { ...quiet, processesIn: () => [{ pid: 42, what: 'working directory ' + wt }] } });
+  assert.match(r1.refused.join(' '), /process 42 runs inside it/);
+  const r2 = removeWorktree(root, wt, { probes: { ...quiet, mountsIn: () => ({ checked: true, found: ['test-stack-postgres'] }) } });
+  assert.match(r2.refused.join(' '), /container test-stack-postgres mounts a path inside it/);
+  assert.ok(fs.existsSync(wt));
+});
+
+test('dry run changes nothing; the main checkout and unknown paths are refused', () => {
+  const { root, wt } = withWorktree('done2', { merge: true });
+  const r = removeWorktree(root, wt, { probes: quiet, dryRun: true });
+  assert.equal(r.removed, false);
+  assert.deepEqual(r.refused, []);
+  assert.ok(fs.existsSync(wt));
+  assert.ok(r.archived.includes('.local/journal.md'));
+  assert.match(removeWorktree(root, root, { probes: quiet }).refused[0], /main checkout/);
+  assert.match(removeWorktree(root, os.tmpdir(), { probes: quiet }).refused[0], /not a worktree/);
+});
+
+test('without docker, containers are noted as not checked, never silently passed', () => {
+  const { root, wt } = withWorktree('nodocker', { merge: true });
+  const r = removeWorktree(root, wt, { probes: { ...quiet, mountsIn: () => ({ checked: false, found: [] }) }, dryRun: true });
+  assert.match(r.notes.join(' '), /containers not checked/);
 });

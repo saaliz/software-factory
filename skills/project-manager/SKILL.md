@@ -67,6 +67,7 @@ After each event: one worklist line, then `node factory/tools/monitor.mjs --writ
 
 ## Landing
 
+- **After a merge**: remove the worktree you created for it (`orphans.mjs --remove`, below).
 - **Into the integration branch**: first merge the integration branch into the work branch and run the touched tests there; never land on a red run.
 - **To main, only through the merge lane**, with one complete request: branch and head commit; ids; owner approval record or why none is needed; the review file, its verdict and both models; the checks that ran and those left to the merge gate; expected warnings; dependencies. The full suite runs once at integration, and once more in the merge gate, never again for the same commit (the `testing` skill).
 
@@ -76,7 +77,7 @@ A fact the sources state: answer it, citing file and line. Two sources disagree:
 
 ## When the line slows
 
-The rate of proven criteria stalls: `factory/methods/throughput.md`. Everything is busy and little merges: `factory/methods/nobody-waits.md`. After each release: `factory/methods/retro.md`. Branches pile up: `node factory/tools/orphans.mjs` (`factory/methods/branch-lifecycle.md`). The harness profile adds lanes and a super orchestrator; its skills are `factory-super`, `factory-lane` and `factory-heartbeat`.
+The rate of proven criteria stalls: `factory/methods/throughput.md`. Everything is busy and little merges: `factory/methods/nobody-waits.md`. After each release: `factory/methods/retro.md`. Branches pile up: `node factory/tools/orphans.mjs` (`factory/methods/branch-lifecycle.md`). Worktrees: remove only the ones you created, with `node factory/tools/orphans.mjs --remove <worktree>`, in the follow-up after each merge and at the start of each day. It refuses while the branch has unmerged work, a process runs inside, or a container mounts it, and archives first; never sweep another session's worktrees. The harness profile adds lanes and a super orchestrator; its skills are `factory-super`, `factory-lane` and `factory-heartbeat`.
 
 ## Never
 
