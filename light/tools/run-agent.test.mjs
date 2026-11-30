@@ -95,7 +95,9 @@ test('--dry-run prints the command with <brief> and runs nothing', async () => {
   await runAgent({ cli: 'codex', model: 'm1', cwd, prompt: 'the secret brief', name: 'r', readOnly: true, dryRun: true },
     { spawnImpl: () => { spawned = true; }, log: (s) => said.push(s) });
   assert.equal(spawned, false);
-  assert.deepEqual(said, [`codex exec --json --skip-git-repo-check -m m1 -C ${cwd} -s read-only <brief>`]);
+  // A Windows path has backslashes, so the printed command quotes it; a POSIX temp path prints bare.
+  const shown = /^[\w@%+=:,./-]+$/.test(cwd) ? cwd : `'${cwd}'`;
+  assert.deepEqual(said, [`codex exec --json --skip-git-repo-check -m m1 -C ${shown} -s read-only <brief>`]);
   assert.equal(fs.existsSync(path.join(cwd, '.local')), false);
 });
 
