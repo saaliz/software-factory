@@ -100,7 +100,9 @@ export function processesIn(dir) {
     else if (line.startsWith('n') && pid !== process.pid && inside(dir, line.slice(1)) && !out.some((o) => o.pid === pid)) out.push({ pid, what: `has ${line.slice(1)} open` });
   }
   const ps = spawnSync('ps', ['-eo', 'pid=,args='], { encoding: 'utf8' });
-  for (const line of (ps.stdout ?? '').split('\n')) {
+  // Both halves must run: a process seen only by its command line is missed when ps fails.
+  if (ps.error || ps.status !== 0 || !ps.stdout) return { checked: false, found: out };
+  for (const line of ps.stdout.split('\n')) {
     const m = line.trim().match(/^(\d+)\s+(.*)$/);
     if (m && Number(m[1]) !== process.pid && m[2].includes(dir) && !m[2].includes('orphans.mjs') && !out.some((o) => o.pid === Number(m[1]))) out.push({ pid: Number(m[1]), what: m[2].slice(0, 120) });
   }
@@ -114,7 +116,15 @@ export function processesIn(dir) {
 export function mountsIn(dir) {
   const v = spawnSync('docker', ['--version'], { encoding: 'utf8' });
   // Not installed only if the command is missing AND no docker socket exists; anything else is a failed check.
-  const socket = ['/var/run/docker.sock', path.join(process.env.HOME ?? '', '.docker', 'run', 'docker.sock')].some((s) => fs.existsSync(s));
+  const uid = typeof process.getuid === 'function' ? process.getuid() : null;
+  const socket = [
+    '/var/run/docker.sock', '/run/docker.sock',
+    path.join(process.env.HOME ?? '', '.docker', 'run', 'docker.sock'),
+    path.join(process.env.HOME ?? '', '.docker', 'desktop', 'docker.sock'),
+    path.join(process.env.HOME ?? '', '.colima', 'default', 'docker.sock'),
+    process.env.XDG_RUNTIME_DIR && path.join(process.env.XDG_RUNTIME_DIR, 'docker.sock'),
+    uid !== null && `/run/user/${uid}/docker.sock`,
+  ].filter(Boolean).some((s) => fs.existsSync(s));
   if (v.error) return { checked: false, absent: v.error.code === 'ENOENT' && !socket && !process.env.DOCKER_HOST, found: [] };
   const ids = spawnSync('docker', ['ps', '-q'], { encoding: 'utf8' });
   if (ids.status !== 0) return { checked: false, absent: false, found: [] };
@@ -155,8 +165,9 @@ export function removeWorktree(root, wtPath, { main, dryRun = false, now = new D
   if (!w) { res.refused.push(`${wt} is not a worktree of this project`); return res; }
   if (wt === top) { res.refused.push('that is the main checkout'); return res; }
   if (fs.existsSync(wtPath) && fs.lstatSync(wtPath).isSymbolicLink()) { res.refused.push(`${wtPath} is a symbolic link: remove the worktree it points to, by its own path`); return res; }
-  const entry = Object.values(ledger(root)).find((e) => e && e.worktree && path.resolve(top, e.worktree) === wt);
-  if (entry?.protected) { res.refused.push(`the ledger marks this worktree protected (${entry.protected}): integration, merge and mirror checkouts are never removed`); return res; }
+  // Every ledger entry naming this path counts: an old unprotected entry must not hide a protected one.
+  const entry = Object.values(ledger(root)).find((e) => e && e.worktree && e.protected && path.resolve(top, e.worktree) === wt);
+  if (entry) { res.refused.push(`the ledger marks this worktree protected (${entry.protected}): integration, merge and mirror checkouts are never removed`); return res; }
   const trunk = mainBranch(root, main);
   const book = ledger(root);
   if (!w.detached && w.branch) {
@@ -173,7 +184,7 @@ export function removeWorktree(root, wtPath, { main, dryRun = false, now = new D
   const busy = () => {
     const out = [];
     const procs = probes.processesIn(wt);
-    if (!procs.checked) out.push('the process check could not run (lsof): nothing is known about who uses it');
+    if (!procs.checked) out.push('the process check could not run (lsof or ps): nothing is known about who uses it');
     for (const p of procs.found) out.push(`process ${p.pid} uses it (${p.what})`);
     const mounts = probes.mountsIn(wt);
     if (mounts.absent) res.notes.push('containers not checked: docker is not installed, so none can mount it');
@@ -193,7 +204,8 @@ export function removeWorktree(root, wtPath, { main, dryRun = false, now = new D
   // Read the archive back before removing anything: every archived file must be there with the same size.
   const missing = [];
   const verify = (src, dest) => {
-    const st = fs.statSync(src);
+    let st;
+    try { st = fs.statSync(src); } catch { missing.push(path.relative(wt, src)); return; }
     if (st.isDirectory()) { for (const e of fs.readdirSync(src)) if (!BUILD.test(e)) verify(path.join(src, e), path.join(dest, e)); }
     else if (st.isFile() && (!fs.existsSync(dest) || fs.statSync(dest).size !== st.size)) missing.push(path.relative(wt, src));
   };
@@ -201,6 +213,15 @@ export function removeWorktree(root, wtPath, { main, dryRun = false, now = new D
   if (missing.length) { res.refused.push(`the archive does not read back (${missing.slice(0, 3).join(', ')}${missing.length > 3 ? ', ...' : ''}): nothing removed`); return res; }
   // Something may have started using it while the archive was copied: check again just before removing.
   const late = busy();
+  // A file that appeared after the first listing was never archived: list again and refuse on anything new.
+  const after = toArchive(wt);
+  if (after === null) late.push('could not list its files again before removing');
+  else {
+    const fresh = after.filter((f) => !files.some((g) => f === g || f.startsWith(g.endsWith('/') ? g : `${g}/`)));
+    if (fresh.length) late.push(`new files appeared while archiving (${fresh.slice(0, 3).join(', ')}${fresh.length > 3 ? ', ...' : ''})`);
+    for (const f of files) verify(path.join(wt, f), path.join(res.archiveDir, f));
+    if (missing.length) late.push(`files changed while archiving (${missing.slice(0, 3).join(', ')})`);
+  }
   if (late.length) { res.refused.push(...late, `nothing removed; the archive is at ${res.archiveDir}`); return res; }
   const rm = git(root, ['worktree', 'remove', '--force', wt]);
   if (!rm.ok) { res.refused.push(`git worktree remove failed; the archive is at ${res.archiveDir}`); return res; }

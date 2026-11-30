@@ -183,3 +183,22 @@ test('the branch is kept after its worktree is removed', () => {
   assert.equal(removeWorktree(root, wt, { probes: quiet }).removed, true);
   assert.equal(sh(root, 'branch', '--list', 'keepme').trim().replace(/^\*?\s*/, ''), 'keepme');
 });
+
+test('a file written after the archive was listed stops the removal', () => {
+  const { root, wt } = withWorktree('newfile', { merge: true });
+  let calls = 0;
+  const probes = { ...quiet, processesIn: () => { if (calls++) fs.writeFileSync(path.join(wt, 'late-notes.txt'), 'x'); return { checked: true, found: [] }; } };
+  const r = removeWorktree(root, wt, { probes });
+  assert.equal(r.removed, false);
+  assert.match(r.refused.join(' '), /new files appeared while archiving \(late-notes\.txt\)/);
+  assert.ok(fs.existsSync(wt));
+});
+
+test('an older unprotected ledger entry for the same path does not hide a protected one', () => {
+  const { root, wt } = withWorktree('reused', { merge: true });
+  const book = JSON.parse(fs.readFileSync(path.join(root, 'factory', 'branches.json'), 'utf8'));
+  const rel = book.reused.worktree;
+  fs.writeFileSync(path.join(root, 'factory', 'branches.json'), JSON.stringify({ old: { worktree: rel, closed: '2026-11-01' }, ...book, now: { worktree: rel, protected: 'merge lane' } }));
+  assert.match(removeWorktree(root, wt, { probes: quiet }).refused.join(' '), /protected \(merge lane\)/);
+  assert.ok(fs.existsSync(wt));
+});
