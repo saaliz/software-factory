@@ -17,10 +17,19 @@ test('a fresh install writes the entry files, the skills, the methods and the to
   assert.equal(kept.length, 0);
   assert.equal(written.length, plan().length);
   for (const f of ['AGENTS.md', 'CLAUDE.md', 'factory/tools/gate.mjs', 'factory/tools/seal.mjs', 'factory/tools/tokens.mjs', 'factory/methods/every-step.md', 'factory/methods/throughput.md',
-    'factory/council/SEATS.md', 'factory/decisions/README.md', 'work/README.md', 'work/.gitignore', '.claude/skills/council/SKILL.md', '.claude/skills/factory-build/SKILL.md']) {
+    'factory/council/SEATS.md', 'factory/decisions/README.md', 'work/README.md', 'work/.gitignore', '.claude/skills/council/SKILL.md', '.claude/skills/factory-build/SKILL.md',
+    '.claude/skills/project-manager/SKILL.md', '.claude/skills/coding/references/backend.md', '.claude/skills/coding/references/frontend.md']) {
     assert.ok(fs.existsSync(path.join(target, f)), f);
   }
   assert.ok(!written.some((f) => f.endsWith('.test.mjs')), 'the kit keeps its own tests');
+});
+
+test('every skill AGENTS.md routes to is installed', () => {
+  const agents = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'core', 'AGENTS.template.md'), 'utf8');
+  const routed = [...agents.matchAll(/\| `([a-z-]+)` \|$/gm)].map((m) => m[1]);
+  assert.ok(routed.length >= 8);
+  const installed = new Set(plan().map(([to]) => to));
+  for (const name of routed) assert.ok(installed.has(`.claude/skills/${name}/SKILL.md`), `${name} is routed but not installed`);
 });
 
 test('a second install changes nothing, and an existing AGENTS.md is kept', () => {

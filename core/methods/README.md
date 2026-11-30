@@ -2,6 +2,8 @@
 
 Each file is one method a skill or a brief names by path. The method holds the steps once, so nothing repeats them.
 
+The scenario skills (`writing-for-agents`, `planning`, `coding`, `testing`, `review`, `project-manager`, `product-manager`, with `council`) are what `AGENTS.md` routes to; each names the methods below it needs, so a session reads a method only when its skill points there.
+
 | Method | Used by |
 |---|---|
 | `every-step.md` | every step skill |
