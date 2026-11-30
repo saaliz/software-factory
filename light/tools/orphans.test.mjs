@@ -158,3 +158,10 @@ test('a process that starts using it during the archive copy stops the removal',
   assert.match(r.refused.join(' '), /process 7 uses it.*nothing removed/);
   assert.ok(fs.existsSync(wt));
 });
+
+test('a stale archive tag is not shadowed into counting by another ref of the same name', () => {
+  const { root, wt } = withWorktree('shadow');
+  sh(root, 'tag', 'archive/shadow', 'main');            // a stale tag: it does not hold the branch tip
+  sh(root, 'update-ref', 'refs/archive/shadow', 'shadow'); // a decoy that does
+  assert.match(removeWorktree(root, wt, { probes: quiet, dryRun: true }).refused.join(' '), /has work not on main/);
+});

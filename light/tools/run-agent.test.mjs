@@ -124,7 +124,8 @@ test('a run writes its record and a usage line, and removes its running file', a
   assert.equal(rec.exit, 0);
   assert.equal(rec.readOnly, false);
   const lines = fs.readFileSync(path.join(cwd, '.local/factory/usage.jsonl'), 'utf8').trim().split('\n');
-  assert.deepEqual(JSON.parse(lines[0]), rec);
+  const { result: _answer, ...counted } = rec;
+  assert.deepEqual(JSON.parse(lines[0]), counted); // the ledger keeps the counts, never the answer
   assert.equal(fs.existsSync(path.join(cwd, '.local/factory/runs/r1.running.json')), false);
 });
 
@@ -180,4 +181,23 @@ test('stored text is redacted', () => {
   assert.equal(redact('Logged in as alice'), 'Logged in as <account>');
   assert.equal(redact('token ghp_abcdefghijklmnopqrstuvwxyz0123'), 'token <secret>');
   assert.equal(redact('mail a.b@c.io'), 'mail <account>');
+});
+
+test('a bare "please sign in" answer with exit 0 and no output tokens is an auth failure', () => {
+  const rec = record({ name: 'r', cli: 'cursor', model: 'm', started: 's', finished: 'f', exit: 0, stdout: '{"type":"result","result":"Please sign in"}', stderr: '' });
+  assert.equal(rec.authFailed, true);
+  assert.notEqual(rec.exit, 0);
+});
+
+test('nothing from a status line is kept, results are redacted, and the ledger keeps no answer', async () => {
+  assert.equal(checkAuth('codex', { spawnSyncImpl: () => ({ stdout: 'Not logged in {"account":"alice"}' }) }).detail, 'not signed in');
+  assert.equal(redact('{"account":"alice","user":"bob"}'), '{"account":"<account>","user":"<account>"}');
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'run-agent-'));
+  const out = '{"type":"result","result":"done, mail me at a.b@c.io","session_id":"s","usage":{"inputTokens":1,"outputTokens":2,"cacheReadTokens":0,"cacheWriteTokens":0}}';
+  const spawnImpl = () => { const c = new (EventEmitter)(); c.stdout = new (EventEmitter)(); c.stderr = new (EventEmitter)(); setTimeout(() => { c.stdout.emit('data', out); c.emit('close', 0); }, 1); return c; };
+  const { record: rec } = await runAgent({ cli: 'cursor', model: 'm', cwd, prompt: 'P', name: 'x' }, { spawnImpl, spawnSyncImpl: () => ({ stdout: 'Logged in as z' }) });
+  assert.match(rec.result, /<account>/);
+  const line = JSON.parse(fs.readFileSync(path.join(cwd, '.local/factory/usage.jsonl'), 'utf8').trim());
+  assert.equal(line.result, undefined);
+  assert.equal(line.usage.output, 2);
 });

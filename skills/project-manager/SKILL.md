@@ -51,7 +51,7 @@ When events arrive together, take a red main branch first, then an idle slot, th
 - **Roles by model**: the builder, the test writer and the reviewer each run on a different model. The reviewer is never the author's model.
 - **Model tier by step**: high for spec, seal and review; middle for build; low for release. A step that fails twice moves up one tier; a third failure stops and asks.
 - Write each brief with the `writing-for-agents` skill.
-- **Signed-out CLIs fail loudly.** The runner checks each CLI's sign-in before a run, and records an auth failure (`authFailed`, exit 3) instead of starting. A sign-in error in the output is never a result or a review verdict: rerun after signing in, or on another model.
+- **Signed-out CLIs fail loudly.** The runner checks the sign-in of each CLI that has a status command (Cursor, Codex, Claude) before a run; one without (Gemini) runs only with an explicit `--allow-unchecked-auth`, and its record says it was not checked. A signed-out CLI is recorded as an auth failure (`authFailed`, exit 3) and never started. A sign-in error in the output is never a result or a review verdict: rerun after signing in, or on another model.
 
 ## Keep the gates fast
 
@@ -77,7 +77,7 @@ A fact the sources state: answer it, citing file and line. Two sources disagree:
 
 ## When the line slows
 
-The rate of proven criteria stalls: `factory/methods/throughput.md`. Everything is busy and little merges: `factory/methods/nobody-waits.md`. After each release: `factory/methods/retro.md`. Branches pile up: `node factory/tools/orphans.mjs` (`factory/methods/branch-lifecycle.md`). Worktrees: remove only the ones you created, with `node factory/tools/orphans.mjs --remove <worktree>`, in the follow-up after each merge and at the start of each day. It refuses while the branch has unmerged work with no end in the ledger, a process uses it, or a container mounts it, and archives first; never sweep another session's worktrees. The harness profile adds lanes and a super orchestrator; its skills are `factory-super`, `factory-lane` and `factory-heartbeat`.
+The rate of proven criteria stalls: `factory/methods/throughput.md`. Everything is busy and little merges: `factory/methods/nobody-waits.md`. After each release: `factory/methods/retro.md`. Branches pile up: `node factory/tools/orphans.mjs` (`factory/methods/branch-lifecycle.md`). Worktrees: remove only the ones you created, with `node factory/tools/orphans.mjs --remove <worktree>`, in the follow-up after each merge and at the start of each day. It refuses while the branch has unmerged work and no end (closed in the ledger, or an archive tag holding its tip), a process uses it, or a container mounts it, and archives first; never sweep another session's worktrees. The harness profile adds lanes and a super orchestrator; its skills are `factory-super`, `factory-lane` and `factory-heartbeat`.
 
 ## Never
 

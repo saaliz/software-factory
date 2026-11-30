@@ -83,7 +83,7 @@ export function findings(root, { main, idleDays = 3, now = Date.now() } = {}) {
 /** Folders that are build output: not archived. */
 const BUILD = /(^|\/)(node_modules|\.venv|venv|__pycache__|bin|obj|dist|build|target|coverage|\.angular|\.next|\.pytest_cache|\.mypy_cache|\.gradle)(\/|$)/;
 
-const inside = (dir, p) => { const r = path.relative(dir, p); return r === '' || (!!r && !r.startsWith('..') && !path.isAbsolute(r)); };
+const inside = (dir, p) => { const r = path.relative(dir, p); return r === '' || (r !== '..' && !r.startsWith(`..${path.sep}`) && !path.isAbsolute(r)); };
 
 /**
  * Processes using dir: a working directory, an open file or a command line inside it.
@@ -112,7 +112,9 @@ export function processesIn(dir) {
  */
 export function mountsIn(dir) {
   const v = spawnSync('docker', ['--version'], { encoding: 'utf8' });
-  if (v.error) return { checked: false, absent: true, found: [] };
+  // Not installed only if the command is missing AND no docker socket exists; anything else is a failed check.
+  const socket = ['/var/run/docker.sock', path.join(process.env.HOME ?? '', '.docker', 'run', 'docker.sock')].some((s) => fs.existsSync(s));
+  if (v.error) return { checked: false, absent: v.error.code === 'ENOENT' && !socket, found: [] };
   const ids = spawnSync('docker', ['ps', '-q'], { encoding: 'utf8' });
   if (ids.status !== 0) return { checked: false, absent: false, found: [] };
   const found = [];
@@ -158,7 +160,7 @@ export function removeWorktree(root, wtPath, { main, dryRun = false, now = new D
     const merged = git(root, ['merge-base', '--is-ancestor', b, trunk]).ok;
     // An archive tag counts only if it holds the branch's current tip: newer commits are not archived.
     const archivedTag = git(root, ['rev-parse', '--verify', '--quiet', `refs/tags/archive/${b}`]).ok
-      && git(root, ['merge-base', '--is-ancestor', b, `archive/${b}`]).ok;
+      && git(root, ['merge-base', '--is-ancestor', b, `refs/tags/archive/${b}`]).ok;
     const closed = Boolean(book[b]?.closed);
     if (!merged && !closed && !archivedTag) {
       res.refused.push(`branch ${b} has work not on ${trunk} and no end in the ledger: merging, closing or archiving it is the owner's word, first`);

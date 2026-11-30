@@ -35,7 +35,7 @@ Deleting a branch or a worktree is the owner's word unless it is merged. Listing
 Nobody removes a worktree they did not create: several sessions share one machine, and a sweep by one has deleted another's live files.
 
 Remove with `node factory/tools/orphans.mjs --remove <worktree>` (add `--dry-run` to see first). It refuses unless every check holds:
-1. its branch has ended (merged into main, closed or archived in the ledger), or it is a detached review copy;
+1. its branch has ended: merged into main, closed in the ledger, or archived by an `archive/<branch>` tag that holds its tip; or it is a detached review copy;
 2. no process runs inside it (a working directory or a command line there);
 3. no container mounts a path inside it (without docker, it says this was not checked);
 

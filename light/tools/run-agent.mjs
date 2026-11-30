@@ -142,6 +142,7 @@ export function redact(text) {
   return String(text ?? '')
     .replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, '<account>')
     .replace(/(logged in (?:as|using)\s+)\S+/gi, '$1<account>')
+    .replace(/("(?:account|user|username|email|login)"\s*:\s*")[^"]*/gi, '$1<account>')
     .replace(/\b(?:sk|gh[pousr]|xox[abp]|AKIA)[-_A-Za-z0-9]{8,}/g, '<secret>')
     .replace(/\b[A-Za-z0-9_-]{32,}\b/g, '<secret>');
 }
@@ -153,7 +154,7 @@ export function checkAuth(cli, { spawnSyncImpl = spawnSync } = {}) {
   const r = spawnSyncImpl(a.bin, a.args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   const out = `${r.stdout ?? ''}${r.stderr ?? ''}`;
   if (r.error) return { ok: false, detail: `${cli}: ${r.error.message}` };
-  return { ok: a.ok(out), detail: redact(out.trim().split(/\r?\n/)[0]) };
+  return { ok: a.ok(out), detail: a.ok(out) ? 'signed in' : 'not signed in' }; // nothing from the status output is kept
 }
 
 /** The command as one line, with the prompt shown as <brief>. */
@@ -169,8 +170,10 @@ export function record({ name, cli, model, started, finished, exit, stdout, stde
   if (!result && exit !== 0) result = String(stderr ?? '').trim().split(/\r?\n/).slice(-20).join('\n');
   // stderr is the CLI's own voice: a sign-in error there always fails the run. stdout carries the model's answer,
   // which may discuss authentication, so there it counts only when the CLI itself reports an error.
-  const authFailed = AUTH_FAILURE.test(String(stderr ?? '')) || (AUTH_FAILURE.test(String(stdout ?? '')) && (exit !== 0 || p.error));
-  if (authFailed) result = `AUTH FAILED: ${cli} CLI not authenticated. ${redact(String(result ?? '').slice(0, 300))}`;
+  const ran = p.usage && p.usage.output !== null && p.usage.output > 0; // the model produced output: it was signed in
+  const authFailed = AUTH_FAILURE.test(String(stderr ?? '')) || (AUTH_FAILURE.test(String(stdout ?? '')) && (exit !== 0 || p.error || !ran));
+  if (authFailed) result = `AUTH FAILED: ${cli} CLI not authenticated. ${String(result ?? '').slice(0, 300)}`;
+  result = redact(result);
   const code = authFailed ? (exit || 3) : (exit === 0 && p.error ? 1 : exit);
   return { name, cli, model, session: p.session, started, finished, exit: code, result, usage: p.usage, readOnly: Boolean(readOnly), ...(authFailed ? { authFailed: true } : {}) };
 }
@@ -220,7 +223,9 @@ export async function runAgent(opts, { spawnImpl = spawn, spawnSyncImpl = spawnS
   const rec = { ...record({ name, cli, model, started, finished: now(), exit, stdout, stderr, readOnly }), ...(auth.ok === null ? { authChecked: false } : {}) };
   const file = path.join(dir, `${name}-${stamp(started)}.json`);
   fs.writeFileSync(file, `${JSON.stringify(rec, null, 2)}\n`);
-  fs.appendFileSync(path.join(cwd, '.local', 'factory', 'usage.jsonl'), `${JSON.stringify(rec)}\n`);
+  // The ledger counts tokens; it never keeps the answer.
+  const { result: _answer, ...line } = rec;
+  fs.appendFileSync(path.join(cwd, '.local', 'factory', 'usage.jsonl'), `${JSON.stringify(line)}\n`);
   fs.rmSync(runningFile, { force: true });
   return { record: rec, file };
 }

@@ -104,3 +104,11 @@ test('changed files are read NUL-separated, so an odd file name is checked, and 
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.match(r.stdout, /ADR-12 web\/log in\t"x"\.ts:1/);
 });
+
+test('folder and glob queries find every card whose scope overlaps them', () => {
+  const cards = [{ id: 'TS', status: 'accepted', scope: ['web/**/*.ts'], rule: 'r' }, { id: 'ONE', status: 'accepted', scope: ['web/login.ts'], rule: 'r' }, { id: 'API', status: 'accepted', scope: ['api/**'], rule: 'r' }];
+  assert.deepEqual(governing(cards, ['web']).map((x) => x.id), ['TS', 'ONE']);
+  assert.deepEqual(governing(cards, ['web/**']).map((x) => x.id), ['TS', 'ONE']);
+  assert.deepEqual(governing(cards, ['docs']).map((x) => x.id), []);
+  assert.ok(globToRegExp('web/**').test('web/a\nb.ts'), 'a newline in a path is still one path');
+});

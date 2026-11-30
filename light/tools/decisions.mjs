@@ -30,13 +30,21 @@ export function globToRegExp(glob) {
     else if (c === '?') re += '[^/]';
     else re += c.replace(/[.+^${}()|[\]\\]/g, '\\$&');
   }
-  return new RegExp(`^${re}$`);
+  return new RegExp(`^${re}$`, 's'); // s: a path with a newline in it is still one path
 }
 
 export const matches = (file, globs = []) => globs.some((g) => globToRegExp(g).test(file.split(path.sep).join('/')));
 
-/** A queried path governs like the files under it: "web" is checked as "web" and as "web/<anything>". */
-const touches = (p, globs) => { const f = p.replace(/\/+$/, ''); return matches(f, globs) || matches(`${f}/x`, globs) || matches(`${f}/x/y`, globs); };
+/** The part of a glob before its first wildcard, up to a folder boundary: "web/**\/*.ts" gives "web/". */
+const staticPrefix = (g) => { const i = g.search(/[*?]/); const head = i < 0 ? g : g.slice(0, i); return i < 0 ? head : head.slice(0, head.lastIndexOf('/') + 1); };
+
+/** A queried path or glob governs where its files and a card's scope can overlap. */
+function touches(p, globs) {
+  const q = p.replace(/\/+$/, '');
+  if (matches(q, globs)) return true;
+  const qp = /[*?]/.test(q) ? staticPrefix(q) : `${q}/`;
+  return globs.some((g) => { const gp = staticPrefix(g); return gp.startsWith(qp) || qp.startsWith(gp); });
+}
 
 export function load(root) {
   const file = path.join(root, RULES);
@@ -82,12 +90,12 @@ export function changed(root, base) {
   return [...new Set([...run('diff', '-z', '--name-only', base), ...run('diff', '-z', '--name-only', '--cached'), ...run('ls-files', '-z', '--others', '--exclude-standard')])];
 }
 
-/** The default base: where this branch left main (or master), so committed work is checked too; else HEAD. */
+/** The default base: where this branch left main or master, local or remote, so committed work is checked too. */
 export function defaultBase(root) {
-  for (const trunk of ['main', 'master']) {
-    try { return execFileSync('git', ['-C', root, 'merge-base', 'HEAD', trunk], { encoding: 'utf8' }).trim(); } catch { /* no such branch */ }
+  for (const trunk of ['main', 'master', 'origin/main', 'origin/master']) {
+    try { return execFileSync('git', ['-C', root, 'merge-base', 'HEAD', trunk], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { /* not there */ }
   }
-  return 'HEAD';
+  throw new Error('no main or master branch to compare with: pass --base <ref>');
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -108,9 +116,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     console.log(found.length ? found.map(line).join('\n') : 'no accepted decision governs these paths');
   } else if (args.includes('--check')) {
     const i = args.indexOf('--base');
-    const base = i >= 0 ? args[i + 1] : defaultBase(root);
-    const named = after('--check').filter((a) => a !== base);
-    const files = named.length ? named : changed(root, base);
+    const explicit = i >= 0 ? args[i + 1] : null;
+    const named = after('--check').filter((a) => a !== explicit);
+    const files = named.length ? named : changed(root, explicit ?? defaultBase(root));
     const bad = check(root, decisions, files);
     for (const v of bad) console.log(`${v.id} ${v.file}${v.line ? `:${v.line}` : ''}: ${v.message}`);
     console.log(bad.length ? `${bad.length} violation(s) of accepted decisions` : `decisions hold (${files.length} file(s), ${inForce(decisions).length} decision(s) in force)`);
