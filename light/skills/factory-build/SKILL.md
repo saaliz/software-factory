@@ -1,6 +1,6 @@
 ---
 name: factory-build
-description: Build step of a work item. Turn its sealed tests green with the smallest code that does it, one criterion at a time, without editing a sealed file. Use after the gate says build may start, and again when a review sends the work item back.
+description: Implement a factory work item through seams, integration, data migrations and business logic, honoring its build order and sealed tests. Use after the gate permits build or when review requests repairs.
 ---
 
 # Build
@@ -9,7 +9,9 @@ Follow `factory/methods/every-step.md`, `factory/methods/test-first.md` and `fac
 
 ## Order
 
-`factory/build-order` decides. `layered` (the default): build the item's layer in the wave's current layer as `factory/methods/layered-build.md` sets it — contracts, then database, then seams (stubs refuse with "not built"), then logic — with unit tests only where the project already has them; no sealed tests exist yet, so "done" is the layer's check plus every existing test green. `tests-first`: the rest of this skill as written.
+`factory/build-order` decides acceptance timing. Implement through `factory/methods/layered-build.md`: seams and contracts, integration wiring, data migrations when needed, then business logic. Load the corresponding skill (`factory-seams`, `factory-integrate`, `factory-migrations`, `factory-business-logic`) only for the current layer; use `factory-backend` for relevant backend depth. Run unit/contract/integration checks during development. Repeat integration with real implementations after data and logic. Existing components can satisfy a layer after verification.
+
+In `layered` mode no acceptance seal is required before the initial build. Record each layer's evidence in `3-build.md`; once all applicable layers are verified, hand off to a fresh acceptance-test writer. The gate detects this note, not the completeness of its layer rows: the orchestrator checks that explicitly. In `tests-first` mode acceptance is sealed before build. Once a seal exists, all seal/proof requirements below apply in either mode.
 
 ## Start
 
@@ -17,8 +19,8 @@ Follow `factory/methods/every-step.md`, `factory/methods/test-first.md` and `fac
 
 ## Read, and nothing more
 
-- The work item's `item.md` and `2-sealed-tests.md`, and every decision file `item.md` names under `## Answers`. An answer there is built like a criterion, confirmed or not; confirming it is the owner's.
-- The sealed tests, read only.
+- The work item's `item.md`, existing layer evidence and every decision file it names under `## Answers`. Provisional answers may guide reversible work within authority; reserved decisions do not become authorized merely by appearing in a note.
+- `2-sealed-tests.md` and sealed tests when they exist, read only.
 - The code you will change, by search.
 
 ## Do
@@ -37,6 +39,8 @@ Follow `factory/methods/every-step.md`, `factory/methods/test-first.md` and `fac
 - Leave `## Review` as it is: the next review rewrites it. Add to `3-build.md` under the line `After the review:`.
 
 ## Done means
+
+For the initial layered build, every applicable layer has verified evidence and the real journey's configured checks pass. Record completion in `3-build.md` and hand off for independent acceptance. Do not claim a nonexistent seal or run proof before acceptance tests are sealed. The following requirements apply after a seal exists, including repairs in either mode:
 
 - At build delivery, the required sealed tests' command is green, counted from its output.
 - `node factory/tools/seal.mjs work/NN-words --check` prints `the seal holds`.

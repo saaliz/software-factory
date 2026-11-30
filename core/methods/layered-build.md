@@ -1,6 +1,6 @@
 # Layered build
 
-The default order for any session that writes code (`factory/build-order` holds `layered`). The other order, tests sealed before the build, is `tests-first`; the gate reads the file and enforces whichever it names.
+The default implementation order is **seams and contracts, integration wiring, data migrations, business logic**. `factory/build-order` selects `layered` (implementation before independent sealed acceptance) or `tests-first` (sealed acceptance before implementation). These implementation layers apply in either mode. Unit, contract and integration checks run during development; acceptance timing never postpones all verification.
 
 ## The wave is one work item by default
 
@@ -12,15 +12,23 @@ An item too thin to show anything (one table, one field, one rule with no caller
 
 Build a wave one layer at a time, across all the modules it touches, before the next layer starts:
 
-| Layer | What it holds | Layer check (a script, not a new test) |
+| Layer | What it holds | Exit evidence |
 |---|---|---|
-| 1. Contracts | API, event, screen and schema contracts for every item in the wave, corrected and complete | contracts validate; generated code matches (`--check`); every operation and event an item needs exists; each item traces to a requirement |
-| 2. Database | migrations, grants, row-level security, outbox and inbox, for all modules in one pass | migrations apply forward on a throwaway database; the schema equals the contract; every tenant table has forced row-level security; each role holds only what its contract grants |
-| 3. Seams | ports, value and error types, registrations, routes; a stub refuses with "not built", never succeeds | the whole system compiles; every port has a real or refusing implementation; registered routes equal the API contract |
-| 4. Logic | domain rules, workflows, adapters filled in | independent review, and the full existing test suite |
+| 1. Seams and contracts | Owned boundaries, inputs, outputs, errors, ports and refusing unfinished implementations (`factory-seams`) | contracts validate; compatibility and compile/type checks pass; operations trace to criteria |
+| 2. Integration wiring | Real entry points, registrations and consumer/provider connections (`factory-integrate`) | the real composition path runs with agreed results or explicit unfinished refusals; temporary doubles are named |
+| 3. Data migrations | Schema/data transitions and usable persistence where needed (`factory-migrations`) | fresh/upgrade rehearsal, data invariants, access checks and recovery/compatibility evidence |
+| 4. Business logic | Rules, state transitions and side effects behind those boundaries (`factory-business-logic`) | criterion checks and integration through the completed real journey; relevant existing checks pass |
 | 5. Tests | acceptance tests for every item, then the release steps | below |
 
-A layer starts when the previous layer's check passes for the wave. A gap found in a later layer goes back to the layer that owns it (a missing operation is a contract fix), never patched where it was found.
+A layer starts when the previous applicable layer's check passes for the wave. Existing components can satisfy a layer after verification; avoid rebuilding them for ceremony. Record a genuinely inapplicable layer with a reason. A missing dependency is blocked, not inapplicable. A gap found later returns to the layer that owns it, and affected downstream checks run again.
+
+Early integration proves wiring. Repeat integration after data and logic to prove behavior; a route that responds is not a completed feature. Persistence may be SQL, another store or absent. Tenancy, row policies, queues, outbox/inbox and a frontend apply only when the project needs them.
+
+## Layer evidence and enforcement
+
+In the item's `3-build.md`, keep a row per layer: status (pending, blocked, verified, not applicable), changed boundaries/files, command and revision, result, unresolved gaps and handoff. Distinguish intermediate progress from completed implementation. Do not send layered work to acceptance while an applicable layer is unverified.
+
+The current gate checks lifecycle order, seal integrity and recorded acceptance proof. It detects a build note; it does **not** parse layer rows or independently enforce this sequence. The orchestrator and reviewer inspect layer evidence. Machine-enforced layer receipts need a project adapter with tests; prose is not enforcement.
 
 ## Every merge, every layer
 
@@ -39,8 +47,8 @@ Build, lint, types, static analysis and secret scan pass. Every existing and sea
 
 - Before each layer of a wave: one read-only session checks every item against its contracts and requirements and lists what is missing. Each missing piece is decided before the layer starts.
 - Every builder's "stopped, question" goes to one gap log; the orchestrator decides it the same day or sends the owner's ones in one batch.
-- At each layer end: one session of a different vendor traces every requirement in scope to items, code and planned tests, and reports untraced requirements, untraced code and anything outside scope.
+- At each layer end: check the scoped requirements against items, code and planned tests. Use an independent context for material risk; a different vendor is optional. Report untraced requirements, untraced code and anything outside scope.
 
 ## Done means
 
-`node factory/tools/gate.mjs work/NN-words` prints `next: done`, after the layer checks above passed for the item's wave.
+The applicable layers are verified, required lifecycle checks pass and the journey is demonstrated. `node factory/tools/gate.mjs work/NN-words` prints `next: done` after those checks; that output is part of the evidence, not proof of all product meaning.

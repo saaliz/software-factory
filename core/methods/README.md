@@ -8,7 +8,7 @@ The scenario skills (`writing-for-agents`, `planning`, `coding`, `testing`, `rev
 |---|---|
 | `every-step.md` | every step skill |
 | `writing-for-agents.md` | anyone writing a brief, a skill or `AGENTS.md` |
-| `layered-build.md` | the default order for every coding session: contracts, database, seams, logic, then sealed tests, inside one thick work item by default; layer checks, gap pre-flight and requirement audits |
+| `layered-build.md` | seams and contracts, integration wiring, data migrations, business logic; one demonstrable item, then independent acceptance in layered mode; explicit limits of gate enforcement |
 | `objectives-and-criteria.md` | whoever writes a milestone, a work item or a requirement, and every review: one objective sentence, criteria a user can observe, each with its counterfactual (`criteria.mjs`) |
 | `user-journeys.md` | requirements writers, test writers and whoever signs a release: one journey file drives the end-to-end test, the walkthrough and the trace matrix (`journeys.mjs`) |
 | `factory-line.md` | the orchestrator, and any session that finds a defect made earlier: the stations, a defect goes back to where it was made, when to call the council, and the measures of output, economy and time |
@@ -31,6 +31,8 @@ The scenario skills (`writing-for-agents`, `planning`, `coding`, `testing`, `rev
 | `questionnaire.md` | questions for the owner or a human expert |
 
 ## Skills from other authors, one per job
+
+The factory ships its own entry, onboarding, process, orchestration and backend skills under `factory/skills/`. `factory-build` routes to seams, integration, migrations and business logic. External skills below are optional depth: if absent, use the installed factory workflow and project tools, not an invented dependency or an automatic installation.
 
 The kit copies none of these. Install the ones you want and enable only those: every enabled skill costs a line on every session's first call. **Precedence:** `AGENTS.md`, a brief and these methods win over any skill; a skill adds depth, never a second rule. Where two skills cover one job, pick one and leave the other off.
 

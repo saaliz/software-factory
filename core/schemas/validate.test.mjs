@@ -74,16 +74,15 @@ test('extra fields are allowed, so a project can write more than the viewer show
   assert.deepEqual(validate('lanes', { ...read('lanes.json'), ourOwnField: { anything: 1 } }), []);
 });
 
-// School ERP's real files, when this machine has them (tooling/ops/progress.mjs, lanes.mjs, pulse.mjs).
-const ERP = 'D:/Documents/Projects/school-lms';
-const erpFile = (name) => ['tmp/ci', '.claude/worktrees/tooling-progress-62e66a/tmp/ci'].map((d) => path.join(ERP, d, name)).find((f) => fs.existsSync(f));
-test('School ERP\'s files hold the schema as they are', { skip: !fs.existsSync(ERP) && 'School ERP is not on this machine' }, () => {
+// Optional integration against an explicitly selected project's status directory.
+const statusDir = process.env.FACTORY_STATUS_DIR;
+test('an explicitly selected project holds the status schemas', { skip: !statusDir && 'FACTORY_STATUS_DIR is not set' }, () => {
   let read = 0;
   for (const [k, f] of Object.entries(NAMES)) {
-    const file = erpFile(f);
-    if (!file) continue;
+    const file = path.join(statusDir, f);
+    if (!fs.existsSync(file)) continue;
     read += 1;
     assert.deepEqual(validate(k, JSON.parse(fs.readFileSync(file, 'utf8'))), [], file);
   }
-  assert.ok(read >= 1, 'no School ERP status file found');
+  assert.ok(read >= 1, 'no status file found in FACTORY_STATUS_DIR');
 });

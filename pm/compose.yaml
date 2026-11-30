@@ -13,7 +13,6 @@ services:
       - "${PM_BIND:-127.0.0.1}:${PM_PORT:-5190}:5190"
     volumes:
       - ./projects.json:/app/pm/projects.json:ro
-      - ${SCHOOL_ERP_DIR:-D:/Documents/Projects/school-lms}:/projects/school-erp:ro
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]

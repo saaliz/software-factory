@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { install, plan, PLUGIN } from './init.mjs';
+import { install, plan, skillPlan, PLUGIN } from './init.mjs';
 
 const fresh = () => fs.mkdtempSync(path.join(os.tmpdir(), 'factory-init-'));
 const run = (cwd, ...args) => spawnSync(process.execPath, args, { cwd, encoding: 'utf8' });
@@ -49,14 +49,65 @@ test('a dry run writes nothing', () => {
   assert.deepEqual(fs.readdirSync(target), []);
 });
 
+test('portable and selected host installs include complete skills and their references', t => {
+  for (const profile of ['light', 'harness']) {
+    for (const skillsDir of ['none', '.agents/skills', 'factory/skills']) {
+      const target = fresh();
+      t.after(() => fs.rmSync(target, { recursive: true, force: true }));
+      const result = install(target, { profile, skillsDir });
+      assert.equal(new Set(result.written).size, result.written.length, 'no duplicate destinations');
+      assert.ok(fs.existsSync(path.join(target, 'factory/project.md')));
+      for (const relative of ['factory/SKILL.md', 'council/SKILL.md', 'factory-process/SKILL.md', 'factory-orchestrate/SKILL.md',
+        'factory-onboard/references/interview.md', 'factory-onboard/references/council-selection.md',
+        'factory-seams/SKILL.md', 'factory-integrate/SKILL.md', 'factory-migrations/SKILL.md',
+        'factory-business-logic/SKILL.md', 'factory-backend/references/data-and-consistency.md']) {
+        const canonical = fs.readFileSync(path.join(target, 'factory/skills', relative));
+        if (skillsDir !== 'none') assert.deepEqual(fs.readFileSync(path.join(target, skillsDir, relative)), canonical);
+      }
+      assert.equal(fs.existsSync(path.join(target, '.claude/skills')), false);
+      const profileFile = path.join(target, 'factory/project.md');
+      fs.writeFileSync(profileFile, 'recipient answers\n');
+      assert.equal(install(target, { profile, skillsDir }).written.length, 0);
+      assert.equal(fs.readFileSync(profileFile, 'utf8'), 'recipient answers\n');
+      // Relative reference links must work from the installed folder, not just this checkout.
+      for (const [destination] of plan({ profile, skillsDir }).filter(([f]) => f.startsWith('factory/skills/') && f.endsWith('.md'))) {
+        const file = path.join(target, destination);
+        for (const match of fs.readFileSync(file, 'utf8').matchAll(/\]\((references\/[^)]+\.md)\)/g)) {
+          assert.ok(fs.existsSync(path.resolve(path.dirname(file), match[1])), `${destination} -> ${match[1]}`);
+        }
+      }
+    }
+  }
+});
+
+test('discovery destinations reject path traversal and malformed CLI options write nothing', t => {
+  for (const skillsDir of ['../skills', '/skills', 'C:/skills', 'x/../skills', '.', 'x\\skills', '']) {
+    assert.throws(() => skillPlan(skillsDir), /relative folder/);
+  }
+  const target = fresh();
+  t.after(() => fs.rmSync(target, { recursive: true, force: true }));
+  const cli = path.join(path.dirname(fileURLToPath(import.meta.url)), 'init.mjs');
+  for (const args of [['--skills-dir'], ['--skills-dir', '--dry-run'], ['--skills-dir', '../skills']]) {
+    assert.equal(run(target, cli, '.', ...args).status, 2);
+    assert.deepEqual(fs.readdirSync(target), []);
+  }
+  const r = run(target, cli, '.', '--skills-dir', 'none');
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /factory-onboard/);
+  assert.ok(fs.existsSync(path.join(target, 'factory/skills/factory/SKILL.md')));
+});
+
 test('every file a skill or the entry file points to is installed', () => {
   const target = fresh();
   install(target);
   const texts = plan().map(([to]) => to).filter((f) => f.endsWith('.md')).map((f) => [f, fs.readFileSync(path.join(target, f), 'utf8')]);
   const missing = [];
+  const lightFiles = new Set(plan().map(([f]) => f));
+  const harnessOnly = new Set(plan({ profile: 'harness' }).map(([f]) => f).filter(f => !lightFiles.has(f)));
   for (const [f, text] of texts) {
     for (const m of text.matchAll(/`((?:factory|\.claude)\/[A-Za-z0-9_./-]+\.(?:md|mjs))`/g)) {
-      if (!fs.existsSync(path.join(target, m[1]))) missing.push(`${f} -> ${m[1]}`);
+      // Portable skills also document a conditional harness path. Its actual files are checked by the harness install test.
+      if (!fs.existsSync(path.join(target, m[1])) && !harnessOnly.has(m[1])) missing.push(`${f} -> ${m[1]}`);
     }
   }
   assert.deepEqual(missing, []);

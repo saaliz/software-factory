@@ -1,6 +1,6 @@
 # A contrarian council on a change to the process
 
-For a change to how the line works: more speed, fewer readings, bigger packages, another machine. Three steps, in order, each its own session. A council skill sitting (`.claude/skills/council/SKILL.md`, a council) with the rule below added; the file's form is `factory/council/decision.md`, form 1, with the sections named here.
+For a change to how the line works: more speed, fewer readings, bigger packages, another machine. Three steps, in order, each its own session. A council skill sitting (`factory/skills/council/SKILL.md`, a council) with the rule below added; the file's form is `factory/council/decision.md`, form 1, with the sections named here.
 
 1. **The study.** One session measures before it proposes (`factory/methods/throughput.md`): every number names the record it was read from, or is marked estimate. Its report ranks proposals by the gain, each with its arithmetic, its cost and its risk to quality.
 2. **The council, contrarian.** Each seat first tries to refute each proposal: a number that does not hold, a rule it breaks, a cheaper half, a reason to do nothing. A proposal passes only if that fails. The quality bar is not voted on: sealed tests by the other vendor, test-first builds, fresh reviews, green CI.

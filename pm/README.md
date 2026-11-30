@@ -16,11 +16,11 @@ A project can publish `main-merge-queue.json` in a status directory. It contains
 
 ## Projects
 
-`pm/projects.json` lists them:
+`pm/projects.json` starts with the bundled demo; no other repository or host-specific folder is needed. A project entry looks like:
 
 ```json
-{ "projects": [ { "name": "School ERP", "folder": "D:/Documents/Projects/school-lms", "mount": "/projects/school-erp",
-                  "dataDirs": ["tmp/ci"], "owner": ["Ammar", "the owner"] } ] }
+{ "projects": [ { "name": "My product", "folder": "/path/to/product", "mount": "/projects/my-product",
+                  "dataDirs": ["tmp/ci"], "owner": ["product owner", "the owner"] } ] }
 ```
 
 - `folder`: the project on this machine. `mount`: where `compose.yaml` mounts it, read only, in the container.
@@ -47,4 +47,4 @@ Without Docker: `node pm/server.mjs` (port 5190 on 127.0.0.1; `PORT`, `HOST` and
 node --test "core/schemas/*.test.mjs" "pm/*.test.mjs"
 ```
 
-`pm/fixtures/demo` is a fixture project with one file of every kind. When School ERP is on the machine, its real files are checked against the schemas too.
+`pm/fixtures/demo` is a fixture project with one file of every kind. Set `FACTORY_STATUS_DIR` to an explicitly selected project's status directory to include its real files in schema validation. Tests never discover another checkout implicitly.
