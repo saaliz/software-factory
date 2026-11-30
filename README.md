@@ -4,12 +4,35 @@ A small kit for building software with coding agents so that the work is checked
 
 It comes from one real build (a 20-module system, 17 days, 34,700 model calls) and keeps only what that build measured. What is proven and what is not is said plainly below.
 
+## Skills first (30 November 2026)
+
+A light harness and heavy skills. `AGENTS.md` is a short index that says which skill to use when, plus the few rules no skill can change. The skills hold how, and point to the methods only where needed:
+
+| Scenario | Skill |
+|---|---|
+| Writing a brief, ticket, prompt, skill or question | `writing-for-agents` |
+| Breaking work down | `planning` |
+| Writing code; backend and frontend in its references | `coding` |
+| Tests, seals and evidence | `testing` |
+| Reviews | `review` |
+| Running the line: slots, models, monitoring, landing, status | `project-manager` |
+| Requirements, release scope, done, owner decisions | `product-manager` |
+| A question no file answers | `council` |
+
+The project manager runs any model through one runner, `factory/tools/run-agent.mjs`. It drives Cursor, Codex, Claude Code and Gemini with the same record and token counts, appended to `.local/factory/usage.jsonl`. It watches the line with `factory/tools/monitor.mjs`: idle slots, died, stalled or failed runs, and token budgets, written as a `pulse` document for the viewer.
+
+What is proven, as of 30 November 2026:
+
+- **Proven:** the Cursor adapter, by one real run; the Codex adapter's parsing, from a real run.
+- **Written but not proven:** the Claude adapter's success path, because the probe's login had expired, and the Gemini adapter, which was not installed.
+- **New:** the scenario skills, with no project run yet.
+
 ## Two profiles on one core
 
 | | Light harness and strong skills | Harness |
 |---|---|---|
 | Who drives | One person, one session at a time | A super orchestrator over lane orchestrators; workers are subagents |
-| Where the process lives | Six skills that load only when called | A Claude Code plugin (six agents, three skills, five hooks), the super's rules, a brief per step, records |
+| Where the process lives | Eight scenario skills and five step skills, each loading only when called | A Claude Code plugin (six agents, three skills, five hooks), the super's rules, a brief per step, records |
 | Scripts | The gate, the seal, the token counter, a way to ask another maker's model, the criteria check, the journey check with its walkthrough and trace matrix, the orphan-branch report, and the owner-quote check | Those, plus machine slots for CI and heavy jobs, a runner for test suites side by side, a heartbeat judged by merges, a throughput measure, a measure of who waited on whom, a sources check, and the interfaces of a scaffold and contract tests |
 | Fits | One app or one module, a solo builder, starting today | Many modules, long unattended runs, two vendors, a team |
 | In this repository | **Yes: `light/`, installable now** | **Yes: `harness/`, installable now** with `--profile harness`; built, mostly not yet run outside its first project |

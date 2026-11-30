@@ -6,7 +6,7 @@
 //       handover, the step briefs), the slot, side-by-side, heartbeat and claim scripts, factory/records/, and .claude/settings.json
 //       naming the factory-harness plugin (only if absent; otherwise it prints what to add)
 // What it writes: AGENTS.md and CLAUDE.md (if absent), factory/ (methods, tools, forms, council seats, decisions),
-// .claude/skills/ (the council and the five step skills), and work/ with a .gitignore for each item's tmp folder.
+// .claude/skills/ (the council, the scenario skills AGENTS.md routes to, and the five step skills), and work/ with a .gitignore for each item's tmp folder.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -52,6 +52,17 @@ export function harnessPlan({ marketplace } = {}) {
 export const PROFILES = ['light', 'harness'];
 
 /** Every file a profile installs: [where it goes, where it comes from, or its text]. */
+/** Every file under a folder, as paths relative to it, sorted. */
+function walkFiles(dir, prefix = '') {
+  const out = [];
+  for (const e of fs.readdirSync(dir, { withFileTypes: true }).sort((x, y) => x.name.localeCompare(y.name))) {
+    const rel = prefix ? `${prefix}/${e.name}` : e.name;
+    if (e.isDirectory()) out.push(...walkFiles(path.join(dir, e.name), rel));
+    else out.push(rel);
+  }
+  return out;
+}
+
 export function plan({ profile = 'light', marketplace } = {}) {
   if (!PROFILES.includes(profile)) throw new Error(`unknown profile "${profile}": ${PROFILES.join(' or ')}`);
   const out = [
@@ -77,6 +88,10 @@ export function plan({ profile = 'light', marketplace } = {}) {
   for (const f of files('council/seats')) out.push([`factory/council/seats/${f}`, { from: `council/seats/${f}` }]);
   for (const f of files('light/tools').filter((n) => !n.endsWith('.test.mjs'))) out.push([`factory/tools/${f}`, { from: `light/tools/${f}` }]);
   for (const d of fs.readdirSync(path.join(kit, 'light', 'skills'))) out.push([`.claude/skills/${d}/SKILL.md`, { from: `light/skills/${d}/SKILL.md` }]);
+  // The scenario skills, each with its references: AGENTS.md routes to them.
+  for (const d of fs.readdirSync(path.join(kit, 'skills'))) {
+    for (const f of walkFiles(path.join(kit, 'skills', d))) out.push([`.claude/skills/${d}/${f}`, { from: `skills/${d}/${f}` }]);
+  }
   if (profile === 'harness') out.push(...harnessPlan({ marketplace }));
   else {
     for (const name of ['config', 'handoffs', 'project-heartbeat', 'signals', 'supervise']) {
