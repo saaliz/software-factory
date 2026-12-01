@@ -161,11 +161,14 @@ function copyInto(src, dest) {
  */
 export function removeWorktree(root, wtPath, { main, dryRun = false, noDocker = false, now = new Date(), probes = { processesIn, mountsIn } } = {}) {
   const wt = path.resolve(wtPath);
-  const top = path.resolve(git(root, ['rev-parse', '--show-toplevel']).out || root);
+  // The primary checkout is the first worktree git lists, whichever checkout runs this; the ledger and archive live there.
+  const all = worktrees(root);
+  const top = all[0]?.path ?? path.resolve(git(root, ['rev-parse', '--show-toplevel']).out || root);
   const res = { removed: false, refused: [], archived: [], archiveDir: null, notes: [] };
-  const w = worktrees(root).find((x) => path.resolve(x.path) === wt);
+  const w = all.find((x) => path.resolve(x.path) === wt);
   if (!w) { res.refused.push(`${wt} is not a worktree of this project`); return res; }
   if (wt === top) { res.refused.push('that is the main checkout'); return res; }
+  if (w.branch && w.branch === mainBranch(root, main)) { res.refused.push(`it has ${w.branch} checked out: the trunk's checkout is never removed`); return res; }
   if (fs.existsSync(wtPath) && fs.lstatSync(wtPath).isSymbolicLink()) { res.refused.push(`${wtPath} is a symbolic link: remove the worktree it points to, by its own path`); return res; }
   // Every ledger entry naming this path counts: an old unprotected entry must not hide a protected one.
   const entry = Object.values(ledger(root)).find((e) => e && e.worktree && e.protected && path.resolve(top, e.worktree) === wt);
@@ -195,6 +198,10 @@ export function removeWorktree(root, wtPath, { main, dryRun = false, noDocker = 
     return out;
   };
   res.refused.push(...busy());
+  // Tracked changes, staged or not, are not archived and a forced removal would lose them: commit or discard first.
+  const dirty = spawnSync('git', ['status', '--porcelain', '-z', '--untracked-files=no'], { cwd: wt, encoding: 'utf8' });
+  if (dirty.status !== 0) res.refused.push('could not read its tracked changes');
+  else if (dirty.stdout) { const d = dirty.stdout.split('\0').filter(Boolean).map((l) => l.slice(3)); res.refused.push(`it has uncommitted changes to tracked files (${d.slice(0, 3).join(', ')}${d.length > 3 ? ', ...' : ''}): commit or discard them first`); }
   const files = toArchive(wt);
   if (files === null) res.refused.push('could not list its ignored and untracked files, so nothing could be archived');
   res.archived = files ?? [];
@@ -204,13 +211,13 @@ export function removeWorktree(root, wtPath, { main, dryRun = false, noDocker = 
   if (dryRun) return res;
   for (const f of files) copyInto(path.join(wt, f), path.join(res.archiveDir, f));
   probes.afterCopy?.(); // a test acts here, between the copy and the read-back
-  // Read the archive back before removing anything: every archived file must be there with the same size.
+  // Read the archive back before removing anything: every archived file must be there with the same bytes.
   const missing = [];
   const verify = (src, dest) => {
     let st;
     try { st = fs.statSync(src); } catch { missing.push(path.relative(wt, src)); return; }
     if (st.isDirectory()) { for (const e of fs.readdirSync(src)) if (!BUILD.test(e)) verify(path.join(src, e), path.join(dest, e)); }
-    else if (st.isFile() && (!fs.existsSync(dest) || fs.statSync(dest).size !== st.size)) missing.push(path.relative(wt, src));
+    else if (st.isFile() && (!fs.existsSync(dest) || !fs.statSync(dest).isFile() || !fs.readFileSync(dest).equals(fs.readFileSync(src)))) missing.push(path.relative(wt, src));
   };
   for (const f of files) verify(path.join(wt, f), path.join(res.archiveDir, f));
   if (missing.length) { res.refused.push(`the archive does not read back (${missing.slice(0, 3).join(', ')}${missing.length > 3 ? ', ...' : ''}): nothing removed`); return res; }
