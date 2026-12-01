@@ -207,3 +207,35 @@ test('a missing docker command refuses unless the caller says --no-docker', () =
   if (real.checked) return; // docker is installed here: nothing to show
   assert.equal(real.absent, false);
 });
+
+test('uncommitted changes to tracked files refuse removal', () => {
+  const { root, wt } = withWorktree('dirty', { merge: true });
+  const f = fs.readdirSync(wt).find((n) => !n.startsWith('.') && fs.statSync(path.join(wt, n)).isFile());
+  fs.appendFileSync(path.join(wt, f), 'edit');
+  const r = removeWorktree(root, wt, { probes: quiet });
+  assert.equal(r.removed, false);
+  assert.match(r.refused.join(' '), /uncommitted changes to tracked files/);
+  assert.ok(fs.existsSync(wt));
+});
+
+test('a same-size change during the archive is caught by content, and the trunk checkout is never removed', () => {
+  const { root, wt } = withWorktree('samesize', { merge: true });
+  fs.writeFileSync(path.join(wt, 'notes.txt'), 'aaaa');
+  const probes = { ...quiet, afterCopy: () => fs.writeFileSync(path.join(wt, 'notes.txt'), 'bbbb') };
+  const r = removeWorktree(root, wt, { probes });
+  assert.equal(r.removed, false);
+  assert.match(r.refused.join(' '), /notes\.txt/);
+  const side = path.join(path.dirname(root), `${path.basename(root)}-trunk`);
+  sh(root, 'switch', '-q', '--detach');
+  sh(root, 'worktree', 'add', '-q', side, 'main');
+  assert.match(removeWorktree(wt, side, { probes: quiet }).refused.join(' '), /trunk's checkout|main checkout/);
+});
+
+test('a tracked file edited during the archive copy stops the removal', () => {
+  const { root, wt } = withWorktree('trackedlate', { merge: true });
+  const f = fs.readdirSync(wt).find((n) => !n.startsWith('.') && fs.statSync(path.join(wt, n)).isFile());
+  const r = removeWorktree(root, wt, { probes: { ...quiet, afterCopy: () => fs.appendFileSync(path.join(wt, f), 'late edit') } });
+  assert.equal(r.removed, false);
+  assert.match(r.refused.join(' '), new RegExp(f.replace('.', '\\.')));
+  assert.ok(fs.existsSync(wt));
+});

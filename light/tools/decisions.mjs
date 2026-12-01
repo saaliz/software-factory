@@ -117,7 +117,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const bi = args.indexOf('--base');
   if (bi >= 0 && (!args[bi + 1] || args[bi + 1].startsWith('--'))) { console.error('--base needs a ref'); process.exit(2); }
   if (!decisions.length) {
-    console.log(`no ${RULES}: no decision is checked. Cards are added with the owner's word (see the product-manager skill).`);
+    const why = fs.existsSync(path.join(root, RULES)) ? `${RULES} has no cards` : `no ${RULES}`;
+    console.log(`${why}: no decision is checked. Cards are added with the owner's word (see the product-manager skill).`);
     process.exit(0);
   }
   if (args.includes('--list')) {
