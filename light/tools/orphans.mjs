@@ -171,10 +171,10 @@ export function removeWorktree(root, wtPath, { main, dryRun = false, noDocker = 
   if (w.branch && w.branch === mainBranch(root, main)) { res.refused.push(`it has ${w.branch} checked out: the trunk's checkout is never removed`); return res; }
   if (fs.existsSync(wtPath) && fs.lstatSync(wtPath).isSymbolicLink()) { res.refused.push(`${wtPath} is a symbolic link: remove the worktree it points to, by its own path`); return res; }
   // Every ledger entry naming this path counts: an old unprotected entry must not hide a protected one.
-  const entry = Object.values(ledger(root)).find((e) => e && e.worktree && e.protected && path.resolve(top, e.worktree) === wt);
+  const book = ledger(top); // the primary checkout's ledger: the one this removal reads and updates
+  const entry = Object.values(book).find((e) => e && e.worktree && e.protected && path.resolve(top, e.worktree) === wt);
   if (entry) { res.refused.push(`the ledger marks this worktree protected (${entry.protected}): integration, merge and mirror checkouts are never removed`); return res; }
   const trunk = mainBranch(root, main);
-  const book = ledger(root);
   if (!w.detached && w.branch) {
     const b = w.branch;
     const merged = git(root, ['merge-base', '--is-ancestor', b, trunk]).ok;
@@ -230,6 +230,9 @@ export function removeWorktree(root, wtPath, { main, dryRun = false, noDocker = 
   if (after === null) { res.refused.push(`could not list its files again before removing; nothing removed, the archive is at ${res.archiveDir}`); return res; }
   const fresh = after.filter((f) => !files.some((g) => f === g || f.startsWith(g.endsWith('/') ? g : `${g}/`)));
   for (const f of files) verify(path.join(wt, f), path.join(res.archiveDir, f));
+  // A tracked file edited during the copy is not in the archive either.
+  const tracked = spawnSync('git', ['status', '--porcelain', '-z', '--untracked-files=no'], { cwd: wt, encoding: 'utf8' });
+  if (tracked.status !== 0 || tracked.stdout) missing.push(...(tracked.status !== 0 ? ['(tracked changes could not be read)'] : tracked.stdout.split('\0').filter(Boolean).map((l) => l.slice(3))));
   if (fresh.length || missing.length) {
     const what = [...fresh, ...missing];
     res.refused.push(`files appeared or changed while archiving (${what.slice(0, 3).join(', ')}${what.length > 3 ? ', ...' : ''}); nothing removed, the archive is at ${res.archiveDir}`);

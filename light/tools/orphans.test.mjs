@@ -230,3 +230,12 @@ test('a same-size change during the archive is caught by content, and the trunk 
   sh(root, 'worktree', 'add', '-q', side, 'main');
   assert.match(removeWorktree(wt, side, { probes: quiet }).refused.join(' '), /trunk's checkout|main checkout/);
 });
+
+test('a tracked file edited during the archive copy stops the removal', () => {
+  const { root, wt } = withWorktree('trackedlate', { merge: true });
+  const f = fs.readdirSync(wt).find((n) => !n.startsWith('.') && fs.statSync(path.join(wt, n)).isFile());
+  const r = removeWorktree(root, wt, { probes: { ...quiet, afterCopy: () => fs.appendFileSync(path.join(wt, f), 'late edit') } });
+  assert.equal(r.removed, false);
+  assert.match(r.refused.join(' '), new RegExp(f.replace('.', '\\.')));
+  assert.ok(fs.existsSync(wt));
+});
