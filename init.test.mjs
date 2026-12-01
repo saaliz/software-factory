@@ -16,7 +16,7 @@ test('a fresh install writes the entry files, the skills, the methods and the to
   const { written, kept } = install(target);
   assert.equal(kept.length, 0);
   assert.equal(written.length, plan().length);
-  for (const f of ['AGENTS.md', 'CLAUDE.md', 'factory/tools/gate.mjs', 'factory/tools/seal.mjs', 'factory/tools/tokens.mjs', 'factory/methods/every-step.md', 'factory/methods/throughput.md',
+  for (const f of ['AGENTS.md', 'CLAUDE.md', 'factory/tools/gate.mjs', 'factory/tools/seal.mjs', 'factory/tools/preflight.mjs', 'factory/methods/slice-tickets.md', 'factory/tools/tokens.mjs', 'factory/methods/every-step.md', 'factory/methods/throughput.md',
     'factory/council/SEATS.md', 'factory/decisions/README.md', 'work/README.md', 'work/.gitignore', '.claude/skills/council/SKILL.md', '.claude/skills/factory-build/SKILL.md',
     '.claude/skills/project-manager/SKILL.md', '.claude/skills/coding/references/backend.md', '.claude/skills/coding/references/frontend.md']) {
     assert.ok(fs.existsSync(path.join(target, f)), f);
@@ -59,7 +59,7 @@ test('portable and selected host installs include complete skills and their refe
       assert.ok(fs.existsSync(path.join(target, 'factory/project.md')));
       for (const relative of ['factory/SKILL.md', 'council/SKILL.md', 'factory-process/SKILL.md', 'factory-orchestrate/SKILL.md',
         'factory-onboard/references/interview.md', 'factory-onboard/references/council-selection.md',
-        'factory-seams/SKILL.md', 'factory-integrate/SKILL.md', 'factory-migrations/SKILL.md',
+        'factory-seams/SKILL.md', 'factory-integrate/SKILL.md', 'factory-migrations/SKILL.md', 'factory-slice-tickets/SKILL.md',
         'factory-business-logic/SKILL.md', 'factory-backend/references/data-and-consistency.md']) {
         const canonical = fs.readFileSync(path.join(target, 'factory/skills', relative));
         if (skillsDir !== 'none') assert.deepEqual(fs.readFileSync(path.join(target, skillsDir, relative)), canonical);
