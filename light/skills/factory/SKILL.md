@@ -19,6 +19,7 @@ Read the project's AGENTS.md. If its profile is unfilled, use `factory-onboard` 
 | How does the process work; what comes next? | `factory-process` | Next station, inputs and exit evidence |
 | Run or resume the work | `factory-orchestrate` | Ready work dispatched within authority and resources |
 | Turn a requirement into a work item | `factory-spec` | Observable criteria with counterfactuals |
+| Cut an approved design into a milestone's tickets | `factory-slice-tickets` | A pre-flight fact sheet, then tickets one review can pass |
 | Resolve a material requirement or design gap | `council` | Recorded, bounded decision |
 | Implement a work item | `factory-build` | The applicable layers and build evidence |
 | Design boundaries and contracts | `factory-seams` | Owned, compatible interfaces |

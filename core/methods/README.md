@@ -10,6 +10,7 @@ The scenario skills (`writing-for-agents`, `planning`, `coding`, `testing`, `rev
 | `writing-for-agents.md` | anyone writing a brief, a skill or `AGENTS.md` |
 | `layered-build.md` | seams and contracts, integration wiring, data migrations, business logic; one demonstrable item, then independent acceptance in layered mode; explicit limits of gate enforcement |
 | `objectives-and-criteria.md` | whoever writes a milestone, a work item or a requirement, and every review: one objective sentence, criteria a user can observe, each with its counterfactual (`criteria.mjs`) |
+| `slice-tickets.md` | whoever cuts an approved design into a milestone's work items, and their reviewer: a pre-flight fact sheet first (facts as `ref:path:line`, branch and migration collisions, locks and pins, live or frozen tests, what already exists, start-up dependencies), then the tickets (`preflight.mjs`) |
 | `user-journeys.md` | requirements writers, test writers and whoever signs a release: one journey file drives the end-to-end test, the walkthrough and the trace matrix (`journeys.mjs`) |
 | `factory-line.md` | the orchestrator, and any session that finds a defect made earlier: the stations, a defect goes back to where it was made, when to call the council, and the measures of output, economy and time |
 | `branch-lifecycle.md` | whoever cuts or merges a branch: the ledger, the three ends, and removing a worktree safely (`orphans.mjs`) |
@@ -40,6 +41,7 @@ The kit copies none of these. Install the ones you want and enable only those: e
 |---|---|---|---|
 | Starting a session well | `writing-for-agents.md` | `context-engineering` | |
 | Writing the spec | `factory-spec` | `spec-driven-development` | `spec` |
+| Cutting a milestone into tickets | `factory-slice-tickets`, `slice-tickets.md` | `planning-and-task-breakdown` | |
 | Weighing a plan or a design | `council` | `api-and-interface-design` | `plan-eng-review`, `plan-ceo-review` |
 | Writing tests | `factory-sealed-tests`, `test-first.md` | `test-driven-development` | |
 | Building | `factory-build` | `incremental-implementation`, `source-driven-development` | |

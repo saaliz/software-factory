@@ -16,7 +16,7 @@ Plans in the first two projects failed the same ways: criteria that described bu
 5. **Size.** Within the spec step's limit of criteria (`factory-spec`); one item may cross every module its journey steps touch (`factory/methods/layered-build.md`). Split by journey step, not by module.
 6. **Register the branch** when it is cut, and end it merged, closed or archived (`factory/methods/branch-lifecycle.md`, `node factory/tools/orphans.mjs`).
 
-The `factory-spec` step skill turns an approved plan record into a work item; the gate says what is next. The spec's gaps go to the `council` skill as a panel before the build (layered) or before the tests are sealed (tests-first).
+Cutting a milestone into several tickets on a repository with other branches or lanes: the `factory-slice-tickets` skill, a pre-flight fact sheet first (`factory/methods/slice-tickets.md`, `node factory/tools/preflight.mjs`). The `factory-spec` step skill turns an approved plan record into a work item; the gate says what is next. The spec's gaps go to the `council` skill as a panel before the build (layered) or before the tests are sealed (tests-first).
 
 ## When the plan is wrong
 

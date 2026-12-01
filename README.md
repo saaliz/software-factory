@@ -90,6 +90,7 @@ Existing installs keep their files. Re-running the installer adds missing skills
 | Ask questions and form the council | `factory-onboard`, `council` |
 | How coordination and process work | `factory-orchestrate`, `factory-process` |
 | Define and implement an item | `factory-spec`, `factory-build` |
+| Cut a milestone into tickets, facts checked first | `factory-slice-tickets` |
 | Four implementation layers | `factory-seams`, `factory-integrate`, `factory-migrations`, `factory-business-logic` |
 | Backend depth | `factory-backend`: interfaces/jobs, security/privacy, data/consistency, operations/performance, verification/delivery |
 | Independently prove, review and release | `factory-sealed-tests`, `factory-review`, `factory-release` |

@@ -19,7 +19,7 @@ The entry point for every agent and tool. `CLAUDE.md` only points here. This fil
 | Decide what is built and when it is done: requirements, release scope, the owner's decisions | `product-manager` |
 | Answer a question no file answers | `council` |
 
-A work item's steps have their own skills: `factory-spec`, `factory-sealed-tests`, `factory-build`, `factory-review` and `factory-release`. The gate says which is next: `node factory/tools/gate.mjs work/<item>`. The harness profile adds `factory-super`, `factory-lane` and `factory-heartbeat`.
+A milestone is cut into work items by `factory-slice-tickets`, facts checked first. A work item's steps have their own skills: `factory-spec`, `factory-sealed-tests`, `factory-build`, `factory-review` and `factory-release`. The gate says which is next: `node factory/tools/gate.mjs work/<item>`. The harness profile adds `factory-super`, `factory-lane` and `factory-heartbeat`.
 
 A build runs in layers, each with its skill: `factory-seams` (seams and contracts), `factory-integrate` (integration wiring, and again once behaviour is complete), `factory-migrations` (data migrations when needed) and `factory-business-logic`, with `factory-backend` for backend depth (`factory/methods/layered-build.md`). `factory` explains the whole, `factory-onboard` starts a new project, and `factory-orchestrate` and `factory-process` run and explain the stages.
 
