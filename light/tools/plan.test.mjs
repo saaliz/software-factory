@@ -156,6 +156,21 @@ test('a step may start only on a held form, a clear check for a major plan, no o
   assert.equal(canStart(medium.replace('| 3 | pending |', '| 3 | factory/decisions/2026-12-04-store.md |'), '3a', dir).ok, true);
 });
 
+test('the plan check step may start before any check exists, and a step waits for the steps it names', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'factory-plan-'));
+  const stepsText = '- [ ] 1. Independent plan check - another model, read-only - done when Updates reads CLEAR\n- [ ] 2. Build - done when green\n- [ ] 3. Land it. Input: steps 1, 2 and 9 checked off - done when it is on main\n- [ ] 4. Tidy, after step 2 - done when clean';
+  const unchecked = MAJOR({ stepsText, updates: '- 2026-12-03: plan written.', decisions: 'none' }).replace(/\| # \|[^\n]*\n\| --- [^\n]*\n/, '');
+  assert.equal(canStart(unchecked, '1', dir).ok, true);
+  assert.match(canStart(unchecked, '2', dir).reasons[0], /needs an independent check/);
+  const checked = unchecked.replace('- 2026-12-03: plan written.', '- 2026-12-03: plan written.\n- 2026-12-03: independent plan check: CLEAR.');
+  assert.equal(canStart(checked, '2', dir).ok, true);
+  assert.deepEqual(canStart(checked, '3', dir).reasons, ['step 3 comes after step 1, which is not checked off', 'step 3 comes after step 2, which is not checked off']);
+  assert.match(canStart(checked, '4', dir).reasons[0], /step 4 comes after step 2/);
+  const done = checked.replace('- [ ] 1.', '- [x] 1.').replace('- [ ] 2.', '- [x] 2.');
+  assert.equal(canStart(done, '3', dir).ok, true);
+  assert.equal(canStart(done, '4', dir).ok, true);
+});
+
 test('the command line prints the verdict and exits 1 on a problem, 2 on bad usage', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'factory-plan-'));
   const file = path.join(dir, 'plan.md');

@@ -3,7 +3,9 @@
 //   node factory/tools/plan.mjs <plan.md> --verify         also runs every premise's own check command and compares its output
 //   node factory/tools/plan.mjs <plan.md> --can-start <n>  may step n be dispatched: the form holds, a major plan has a clear
 //                                                          independent check, no open owner decision blocks the step, and
-//                                                          every premise that names a command still holds
+//                                                          every premise that names a command still holds, and each
+//                                                          step it says it comes after is checked off. The step that
+//                                                          is the plan check itself needs no earlier check
 // The form and the reasons are in the planning skill (factory/skills/planning/SKILL.md and its references/plan-form.md).
 // It checks form and what a command can show, never whether the plan is wise: that is the independent check's job.
 // A premise's check is run through the shell, like the commands a seal names: run it only on plans your own project wrote.
@@ -194,7 +196,16 @@ export function canStart(text, n, cwd, run = spawnSync) {
   const step = r.list.find((x) => x.id === String(n));
   if (!reasons.length && !step) reasons.push(`no step ${n} in Steps`);
   if (step?.done) reasons.push(`step ${n} is already checked off`);
-  if (r.size === 'major') {
+  // The step that is the plan check itself may start before any check exists: it is what records one.
+  const isCheck = step && /\b(plan|independent|delta)\s+check\b/i.test(step.text.split('\n')[0]);
+  // A step that names the steps it comes after ("after steps 1 and 2", "Input: steps 1, 2 and 3") waits for them.
+  for (const m of step?.text.matchAll(/\b(?:after|input:)\s+steps?\s+((?:\d+[a-z]?(?:\s*,\s*|\s+and\s+)?)+)/gi) ?? []) {
+    for (const id of m[1].match(/\d+[a-z]?/g) ?? []) {
+      const before = r.list.find((x) => x.id === id);
+      if (before && !before.done) reasons.push(`step ${n} comes after step ${id}, which is not checked off`);
+    }
+  }
+  if (r.size === 'major' && !isCheck) {
     const last = r.checks.at(-1);
     if (!last) reasons.push('a major plan needs an independent check before anything is dispatched: none is recorded under Updates');
     else if (!last.clear) reasons.push(`the last independent check is not CLEAR: ${short(last.text, 90)}`);
