@@ -26,6 +26,7 @@ Either way: the `product-manager` skill fixes the release scope and the journeys
 ## 1. Read the state (cheap, every turn)
 
 1. `node factory/tools/monitor.mjs --slots <N>`: running runs, idle slots, died, stalled or failed runs, and token budgets.
+   Then `node factory/tools/blocked.mjs --plans <where the plans are>`: every work item and plan that cannot move, grouped by who unblocks it. Unblock before you dispatch: an idle slot beside a blocked item is the block's fault, not the slot's.
 2. The open items at the top of the worklist, and the owner's queue.
 3. The event that woke you. Do not reread the conversation to rebuild state.
 
@@ -38,6 +39,7 @@ Either way: the `product-manager` skill fixes the release scope and the journeys
 | The gate or the review failed | **Triage**: a code fault gets a fix round; a sealed test on a replaced contract gets an independent re-seal; a named, evidenced waiver only for a failure that is not about the work |
 | Clear | **Land** (below) |
 | A lane, a builder or the merge lane asks something | **Answer from sources** (below) |
+| The scan lists a block | **Unblock it by its kind**: yours (a plan that does not hold, a stale premise, an idle item) now; the council's (an open gap, a fix loop) as one sitting per work item, at the smallest size (`council` skill, Called by a block); the owner's in one batch; the builder's, the test writer's and the spec step's back to them. Then run the scan again |
 | A decision only the owner can make | **Ask the owner**: batched, a recommendation first, the exact answer recorded (`product-manager` skill) |
 | Someone asks for status | **Report** from code and git, not task records: what is landed (with the commit), what is running (with the slot and model), what waits and on what |
 

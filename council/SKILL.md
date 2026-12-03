@@ -17,6 +17,23 @@ A council answers; it builds nothing. Its one output is a decision file. Who sit
 
 A helper per seat buys independence at two to three times the cost: use it only when the decision is hard to undo. Every council, even with one voice, hears an outsider, who sees only a neutral summary. As a helper it cost 67,000 tokens and 9 seconds in the kit's trial sitting, nearly all of it the helper's own start. As another maker's free model through `factory/tools/outside.mjs` it cost 444 tokens sent and 758 answered in the same sitting, none of them from your allowance, and it raised a point no seat and no helper had. The gain is a second maker's eyes, not the tokens.
 
+## Called by a block
+
+`node factory/tools/blocked.mjs` lists everything that cannot move and who unblocks it. The orchestrator runs it at the start of each turn; what it lists "for the council" comes here, and nothing else does.
+
+| The scan says | What sits | It ends in |
+|---|---|---|
+| `gap, ruling`: one open gap on a work item | a ruling, by whoever runs the work, when a source nearly answers it; otherwise a panel | a decision file, and the gap's line under `## Answers` |
+| `gap, panel`: several open gaps on one work item | one panel for that item's gaps together | one decision file, one `## Answers` line per gap |
+| `fix-loop, panel`: a review still not clear after a fix round | a panel on the open findings: fix as named, split the item, or send it back to its plan | a decision file; the item's note says which |
+| `owner-gap`, `owner-decision`: only the owner can decide | nothing sits to decide it. A panel may prepare the recommendation; the question goes to the owner in one batch (`factory/methods/questionnaire.md`) | the owner's words in a decision file, then the `## Answers` line or the plan's Answer column |
+
+Rules of unblocking:
+- **One sitting per work item or per area per scan,** never one per block. A sitting has a time limit; one that does not converge goes to the owner with both positions, not to another sitting.
+- **The block is gone only when the scan says so.** Write the decision file, then the line that names it (`- G1: factory/decisions/<file>` under `## Answers`, or the plan's Answer column). Run the scan again; a block still listed was not unblocked.
+- **A council answers what the requirement or the design is. It never waives a check:** a red proof, a broken seal or a failing test is the builder's or the test writer's, and the scan sends it there.
+- **The same gap coming back is a defect in its source** (`factory/methods/factory-line.md`): the answer is written back into the requirement, the contract or the work item it settles.
+
 ## Before sitting
 
 1. **Batch.** One sitting per area per day. Write the questions as a numbered list, each with the working answer in use and the files that bear on it.

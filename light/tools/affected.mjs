@@ -141,6 +141,8 @@ export function runNode(root, target) {
   const r = spawnSync(process.execPath, ['--test', `--test-reporter=${reporterUrl.href}`, target.file], { cwd: root, env: process.env, shell: false, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
   return { code: r.status ?? 1, stdout: r.stdout ?? '', stderr: r.stderr ?? '', ...(r.error ? { error: r.error.message } : {}) };
 }
+// The runner reports a file by its real path; a temp folder behind a link (macOS /var) must still match.
+const realPath = p => { try { return fs.realpathSync.native(path.resolve(p)); } catch { return path.resolve(p); } };
 export function nodeResult(r, expectedFile) {
   const issues = [];
   let events = [];
@@ -151,7 +153,7 @@ export function nodeResult(r, expectedFile) {
   const countNames = ['tests', 'passed', 'failed', 'cancelled', 'skipped', 'todo', 'suites'];
   const validCounts = c => c && countNames.every(k => Number.isSafeInteger(c[k]) && c[k] >= 0);
   const discovered = files.length === 1 && aggregate.length === 1 && validCounts(files[0].counts) && validCounts(aggregate[0].counts)
-    && (!expectedFile || path.resolve(files[0].file) === path.resolve(expectedFile));
+    && (!expectedFile || realPath(files[0].file) === realPath(expectedFile));
   // Node's successful empty-file placeholder has tests/pass 1 in the aggregate, but no
   // per-file registration summary. An empty describe has a summary with tests 0.
   const total = discovered ? files[0].counts.tests : 0, passed = discovered ? files[0].counts.passed : 0;
@@ -192,7 +194,7 @@ export function parseArgs(args) {
   if (mode === 'plan' ? !options.base : !options.plan) throw new Error(`missing ${mode === 'plan' ? '--base' : '--plan'}`);
   return { mode, ...options };
 }
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     const { mode, ...options } = parseArgs(process.argv.slice(2)), root = process.cwd();
     const result = mode === 'plan' ? affectedPlan(root, options) : executeAffected(root, JSON.parse(fs.readFileSync(options.plan, 'utf8')));

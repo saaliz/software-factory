@@ -80,7 +80,7 @@ export function check(root, item) {
   return { sealed: true, sealedAt: record.sealedAt, count: Object.keys(record.files).length, reseals: record.reseals ?? [], problems, command: record.command ?? null, whole: record.whole ?? null, stamp: stamp(record) };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [item, ...rest] = process.argv.slice(2);
   const root = process.cwd();
   try {

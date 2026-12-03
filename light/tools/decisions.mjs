@@ -107,7 +107,7 @@ export function defaultBase(root) {
   throw new Error('no main or master branch to compare with: pass --base <ref>');
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   // A check that cannot run is not a breach: it exits 2, never 1, and says why.
   process.on('uncaughtException', (e) => { console.error(`decisions check could not run: ${e.message}`); process.exit(2); });
   const args = process.argv.slice(2);

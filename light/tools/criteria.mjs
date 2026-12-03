@@ -78,7 +78,7 @@ export function check(root, item) {
   return { checked: 'Objective' in s, problems: criteriaProblems(s) };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [item] = process.argv.slice(2);
   if (!item) { console.error('usage: criteria.mjs work/<item>'); process.exit(2); }
   const r = check(process.cwd(), item);

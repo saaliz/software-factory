@@ -72,7 +72,7 @@ function startProcess(job) {
   });
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [jobsFile, resultsFile] = process.argv.slice(2);
   if (!jobsFile || !resultsFile) { console.error('usage: side-by-side.mjs <jobs.json> <results.json>'); process.exit(2); }
   const jobs = longestFirst(JSON.parse(fs.readFileSync(jobsFile, 'utf8')), lastSeconds(resultsFile));

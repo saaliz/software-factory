@@ -102,7 +102,7 @@ export function report(all, by = 'model') {
   return by === 'day' ? rows.sort((a, b) => (a.day < b.day ? -1 : 1)) : rows.sort((a, b) => b['sent again'] + b['new plus output'] - (a['sent again'] + a['new plus output']));
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
   const opt = (name, fallback) => (args.includes(name) ? args[args.indexOf(name) + 1] : fallback);
   const by = opt('--by', 'model');

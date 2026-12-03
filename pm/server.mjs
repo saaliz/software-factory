@@ -44,7 +44,7 @@ export function createServer({ config = process.env.PM_CONFIG ?? path.join(HERE,
   });
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.PORT ?? 5190);
   const host = process.env.HOST ?? '127.0.0.1';
   createServer().listen(port, host, () => console.log(`factory pm on http://${host}:${port}`));

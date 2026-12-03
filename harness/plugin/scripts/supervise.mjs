@@ -84,7 +84,7 @@ export function nextActions(snapshot, {limit=3, ...options}={}) {
   return {...result, actions:result.actions.slice(0,limit), holds:result.holds.slice(0,limit)};
 }
 
-if(process.argv[1] && path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){
+if(process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)){
   try{
     const [op='next',a,b]=process.argv.slice(2);
     const {root,config}=loadConfig();

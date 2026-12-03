@@ -1,0 +1,76 @@
+{
+  "version": 1,
+  "about": "The process as data: each station names the skill to load, who may do it, the command that lets work in and the command that proves it is done. `node factory/tools/process.mjs` reads it. A project changes a station's skill here; it never drops a check. <item> is a work item folder, <plan> a plan file, <n> a step number.",
+  "stations": [
+    {
+      "id": "plan",
+      "does": "Size the activity, then write its plan: premises with their checks, the requirements, the owner's decisions up front, fixed steps.",
+      "skill": "planning",
+      "who": "the orchestrator; a major plan is checked by a session on another model",
+      "enter": null,
+      "exit": { "command": "node factory/tools/plan.mjs <plan>", "prints": "plan holds" },
+      "each": { "command": "node factory/tools/plan.mjs <plan> --can-start <n>", "prints": "may start" }
+    },
+    {
+      "id": "tickets",
+      "does": "Cut the plan into work items a person can see or do, each a thick slice with its blockers named.",
+      "skill": "planning",
+      "who": "the orchestrator; one review on another model",
+      "enter": { "command": "node factory/tools/plan.mjs <plan>", "prints": "plan holds" },
+      "exit": { "reading": "one full review of the set, then delta checks (factory/methods/review.md, Rounds); no script checks a set of work items yet" }
+    },
+    {
+      "id": "spec",
+      "gate": ["item"],
+      "does": "Write the work item: one objective, criteria a user can observe, a counterfactual for each.",
+      "skill": "factory-spec",
+      "who": "a fresh session on the high tier",
+      "enter": null,
+      "exit": { "command": "node factory/tools/criteria.mjs <item>", "prints": "criteria hold" }
+    },
+    {
+      "id": "seal",
+      "gate": ["tests"],
+      "does": "Write the acceptance tests from the criteria, show each fails for the right reason, and seal them.",
+      "skill": "factory-sealed-tests",
+      "who": "a session that does not build this item, on a model other than the builder's",
+      "enter": { "command": "node factory/tools/gate.mjs <item> --can-start tests", "prints": "tests may start" },
+      "exit": { "command": "node factory/tools/seal.mjs <item> --check", "prints": "the seal holds" }
+    },
+    {
+      "id": "build",
+      "gate": ["build", "prove"],
+      "does": "Build through seams, wiring, migrations and logic; then let the gate run the sealed commands itself.",
+      "skill": "factory-build",
+      "who": "the builder; never the session that sealed the tests",
+      "enter": { "command": "node factory/tools/gate.mjs <item> --can-start build", "prints": "build may start" },
+      "exit": { "command": "node factory/tools/gate.mjs <item> --prove", "prints": "proven at" }
+    },
+    {
+      "id": "review",
+      "gate": ["review"],
+      "does": "Read the diff against the standards and against the criteria; write clear, or the rule broken.",
+      "skill": "factory-review",
+      "who": "a fresh session that did not build, on a model other than the author's",
+      "enter": { "command": "node factory/tools/gate.mjs <item> --can-start review", "prints": "review may start" },
+      "exit": { "command": "node factory/tools/gate.mjs <item> --can-start release", "prints": "release may start" }
+    },
+    {
+      "id": "release",
+      "gate": ["release"],
+      "does": "Release under the project's authority and record what a person can now do.",
+      "skill": "factory-release",
+      "who": "whoever the project lets release; only the owner accepts",
+      "enter": { "command": "node factory/tools/gate.mjs <item> --can-start release", "prints": "release may start" },
+      "exit": { "command": "node factory/tools/gate.mjs <item>", "prints": "next: done" }
+    }
+  ],
+  "anytime": [
+    { "when": "something cannot move: `node factory/tools/blocked.mjs` lists it and who unblocks it", "skill": "project-manager" },
+    { "when": "a question no file answers, two sources that disagree, an open gap or a fix loop", "skill": "council" },
+    { "when": "a decision only the owner can make, or whether something is done", "skill": "product-manager" },
+    { "when": "running the line: what is ready, what is running, landing work, status", "skill": "project-manager" },
+    { "when": "choosing which tests a requirement needs, or judging a test", "skill": "testing" },
+    { "when": "writing a brief, a ticket, a prompt or a skill", "skill": "writing-for-agents" }
+  ]
+}

@@ -46,6 +46,25 @@ export function sections(text) {
 const body = (lines = []) => lines.map((l) => l.trim()).filter((l) => l && !/^<!--.*-->$/.test(l));
 export const criteria = (s) => body(s.Criteria).filter((l) => /^[-*]\s+\S/.test(l)).map((l) => l.replace(/^[-*]\s+/, ''));
 
+/**
+ * The gaps a work item lists under "## Gaps" ("- G1: ..." or "- G2 (owner): ..."), each answered only by a line
+ * under "## Answers" that starts with its id and names a decision file that exists. [] where the item lists none.
+ */
+export function gaps(root, s) {
+  const answers = new Map();
+  for (const l of body(s.Answers)) { const m = l.match(/^[-*]\s+(G\d+)\s*:\s*(.+)$/); if (m) answers.set(m[1], m[2].trim()); }
+  return body(s.Gaps).map((l) => l.match(/^[-*]\s+(G\d+)\s*(\(owner\))?\s*:\s*(.+)$/i)).filter(Boolean).map((m) => {
+    const id = m[1], said = answers.get(id);
+    const file = said?.match(/[\w./-]+\.(md|json)\b/)?.[0];
+    const there = file ? fs.existsSync(path.resolve(root, file)) : false;
+    return { id, owner: Boolean(m[2]), text: m[3].trim(), answered: there,
+      why: !said ? 'no answer' : !file ? 'its answer names no decision file' : there ? null : `its answer names ${file}, which is not there` };
+  });
+}
+/** Why the open gaps hold the first step; empty when every gap has its decision. */
+export const gapProblems = (root, s) => gaps(root, s).filter((g) => !g.answered)
+  .map((g) => `gap ${g.id} is open (${g.why}): ${g.text.length > 70 ? `${g.text.slice(0, 67)}...` : g.text}${g.owner ? ' - the owner decides it' : ' - the council skill answers it'}`);
+
 /** What the item file itself must hold before any test is written. */
 export function itemProblems(root, item) {
   const file = path.join(path.resolve(root, item), 'item.md');
@@ -86,8 +105,11 @@ export function prove(root, item, now = new Date()) {
   if (!seal.command) return { ok: false, reasons: ['the seal names no command to run: seal with --command "<the sealed tests\' command>", or reseal with --reseal "<why>" --command "<it>"'] };
   const at = gitState(root, item);
   const minutes = Number(process.env.FACTORY_PROVE_MINUTES ?? 60);
+  // A test runner that starts the gate marks its children as its own (Node sets NODE_TEST_CONTEXT), and a marked
+  // `node --test` reports to its parent and exits 0 even when a test fails. The proof must never inherit that.
+  const { NODE_TEST_CONTEXT: _, ...env } = process.env;
   const runs = [['sealed', seal.command], ...(seal.whole ? [['whole', seal.whole]] : [])].map(([name, command]) => {
-    const r = spawnSync(command, { cwd: root, shell: true, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: minutes * 60000 });
+    const r = spawnSync(command, { cwd: root, shell: true, env, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: minutes * 60000 });
     return { name, command, exitCode: r.status ?? -1, tail: lastLines(`${r.stdout ?? ''}\n${r.stderr ?? ''}`) };
   });
   const record = {
@@ -126,6 +148,8 @@ export function canStart(root, item, step) {
   const { problems, s } = itemProblems(root, item);
   const reasons = [...problems];
   const layered = buildOrder(root) === 'layered';
+  // Nothing is built or sealed on an open gap: the answer comes first (factory/skills/council/SKILL.md).
+  if ((step === 'tests' || step === 'build') && !reasons.length) reasons.push(...gapProblems(root, s));
   if (layered && step === 'tests' && !reasons.length && !built(root, item)) reasons.push('layered order: the build comes first; no 3-build.md yet');
   if (layered && step === 'build') {
     // Building before the seal is the layered order; once sealed, the seal must still hold.
@@ -160,7 +184,7 @@ export function state(root, item) {
   return { next: 'build', reasons: [] };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [item, flag, step] = process.argv.slice(2);
   const root = process.cwd();
   if (!item || (flag && !['--can-start', '--prove'].includes(flag))) { console.error('usage: gate.mjs work/<item> [--can-start tests|build|review|release | --prove]'); process.exit(2); }
