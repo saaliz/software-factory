@@ -78,6 +78,7 @@ export function plan({ profile = 'light', marketplace, skillsDir = '.claude/skil
     ['factory/build-order', { text: 'layered\n' }],
     ['factory/journeys.json', { text: '{\n  "requiredDenials": [],\n  "known": {},\n  "release": []\n}\n' }],
     ['factory/branches.json', { text: '{}\n' }],
+    ['factory/process.json', { from: 'core/process.template.json' }],
     ['factory/brief.md', { from: 'core/brief.template.md' }],
     ['factory/item.md', { from: 'core/item.template.md' }],
     ['factory/project.md', { from: 'core/project.template.md' }],
@@ -122,7 +123,7 @@ export function install(target, { dryRun = false, profile, marketplace, skillsDi
   return { written, kept };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
   const valued = ['--profile', '--marketplace', '--skills-dir'];
   const opt = (n) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : undefined; };

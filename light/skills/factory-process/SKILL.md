@@ -23,9 +23,20 @@ Read AGENTS.md, `factory/build-order`, the relevant work item and `factory/metho
 
 In `tests-first` mode, acceptance tests are written and sealed after specification and before implementation; implementation still uses the four layers. Unit, contract and integration checks run during development in both modes. “Acceptance later” never means “no verification until the end.”
 
+## The map a script follows
+
+`factory/process.json` holds the process as data: each station's skill, who may do it, the command that lets work in and the command that proves it is done. The skills hold the how; the map holds only the order and the checks.
+
+- `node factory/tools/process.mjs` prints the whole map.
+- `node factory/tools/process.mjs work/<item>` says where a work item stands, which skill to load and the next command.
+- `node factory/tools/process.mjs --plan <plan>` says whether a plan holds and names its next open step.
+- `node factory/tools/process.mjs --check` fails when the map names a skill or a tool that is not installed.
+
+A project that uses its own skill at a station changes that station's `skill` in the map; it never removes a station's check. The stations are plan, tickets, spec, seal, build, review and release. The table below says what each stage must leave behind; the build station holds the four implementation layers.
+
 ## Run the next stage
 
-1. Run `node factory/tools/gate.mjs work/<item>` and inspect actual files and commits. The gate handles lifecycle transitions, seals and recorded test proof. It does **not** inspect internal layer order or certify business meaning.
+1. Run `node factory/tools/process.mjs work/<item>` for the station and its skill, or `node factory/tools/gate.mjs work/<item>` for the gate's answer alone, and inspect actual files and commits. The gate handles lifecycle transitions, seals and recorded test proof. It does **not** inspect internal layer order or certify business meaning.
 2. Read the layer evidence in the build note. Select the earliest incomplete applicable layer, not whichever is easiest to code. Existing components can satisfy a layer when their fit is verified; avoid rebuilding them for ceremony.
 3. Give its worker the criteria, owning sources, permitted changes, relevant stage skill and concrete verification commands. A missing command is an owned setup gap, not a passing stage.
 4. Inspect exit evidence before moving on. A skipped layer needs a reason; a blocked dependency does not. Route a contract defect back to seams and recheck affected integration and later behavior.

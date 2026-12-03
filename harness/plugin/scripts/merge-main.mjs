@@ -70,7 +70,7 @@ export function mergeMain(repo, { dryRun = false, cfg = loadConfig(repo).config,
 
 const readFirst = (repo, f) => { try { return fs.readFileSync(path.join(repo, f), 'utf8').split(/\r?\n/)[0]; } catch { return ''; } };
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const { root } = loadConfig(process.cwd());
   const r = mergeMain(root, { dryRun: process.argv.includes('--dry-run') });
   process.exitCode = r.ok ? 0 : 1;

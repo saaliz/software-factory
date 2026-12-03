@@ -92,7 +92,9 @@ export function signals(root, { now = () => Date.now(), staleMinutes = 30 } = {}
     const expected = projectPath(root, info.checkout);
     reserve(info.lane);
     if (get(run, 'finished') && !get(run, 'started')) throw Error('Launch already ended before verification');
-    if (!path.isAbsolute(observed) || path.relative(expected, path.resolve(observed)) !== '') throw Error('Worker checkout mismatch');
+    // The expected path is real; a worker may report the same folder through a link (macOS /var), so compare real paths.
+    const seen = path.isAbsolute(observed) ? (() => { try { return fs.realpathSync.native(observed); } catch { return path.resolve(observed); } })() : null;
+    if (!seen || path.relative(expected, seen) !== '') throw Error('Worker checkout mismatch');
     put(run, 'started', {});
     touch(run);
   }
@@ -277,7 +279,7 @@ export function signals(root, { now = () => Date.now(), staleMinutes = 30 } = {}
     request, resumed, handoff, trimLogs, touch, finish, proof, reply, acknowledge, supervisor, refresh: guardedRefresh };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     const { root, config } = loadConfig();
     const service = signals(root, { staleMinutes: config.heartbeat?.supervisorStaleMinutes ?? 30 });

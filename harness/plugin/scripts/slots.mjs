@@ -242,10 +242,12 @@ export function mainCopy(script, cwd = path.dirname(script)) {
   const first = r.status === 0 ? r.stdout.split(/\r?\n/).find((l) => l.startsWith('worktree ')) : null;
   const top = spawnSync('git', ['rev-parse', '--show-toplevel'], { cwd, encoding: 'utf8' });
   if (!first || top.status !== 0) return null;
-  const mainRoot = path.resolve(first.slice('worktree '.length).trim());
-  const here = path.resolve(top.stdout.trim());
+  // Git prints real paths; the script may be named through a link (macOS /var), so compare and join real paths.
+  const real = (p) => { try { return fs.realpathSync.native(p); } catch { return path.resolve(p); } };
+  const mainRoot = real(first.slice('worktree '.length).trim());
+  const here = real(top.stdout.trim());
   if (here.toLowerCase() === mainRoot.toLowerCase()) return null;
-  const candidate = path.join(mainRoot, path.relative(here, path.resolve(script)));
+  const candidate = path.join(mainRoot, path.relative(here, real(script)));
   return fs.existsSync(candidate) ? candidate : null;
 }
 
@@ -315,7 +317,7 @@ export async function main(argv, env = process.env) {
   return code;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   // Run the main checkout's copy instead of this one, unless this is it (FACTORY_SLOTS_ANY_COPY=1 turns that off).
   const other = process.env.FACTORY_SLOTS_ANY_COPY === '1' ? null : mainCopy(fileURLToPath(import.meta.url), process.cwd());
   if (other) {

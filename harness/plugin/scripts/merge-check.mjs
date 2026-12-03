@@ -162,7 +162,7 @@ export function mergeRequest({ branch, tip, main = 'main', mainAncestor, run, se
   ];
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const argv = process.argv.slice(2);
   const unknown = argv.filter((a) => a.startsWith('--') && !['--build-first', '--stop'].includes(a));
   const pkgArg = argv.find((a) => !a.startsWith('--'));

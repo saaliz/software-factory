@@ -24,9 +24,13 @@
 
 <!-- One line per criterion, starting "- C<n>: ": what must not happen, or the broken copy that turns its test red. -->
 
+## Gaps
+
+<!-- One line each, "- G1: <what is missing, unclear or in conflict>"; write "- G2 (owner): ..." where only the owner can decide. The gate starts no build and no tests while one is open. Leave empty when there are none. -->
+
 ## Answers
 
-<!-- Optional. One line per decision file in factory/decisions/ that answers a gap of this work item. The council skill adds them. -->
+<!-- One line per answered gap, "- G1: factory/decisions/<date>-<words>.md", naming the decision file that answers it. The council skill adds them; a line with no file that exists answers nothing. -->
 
 ## Proof
 

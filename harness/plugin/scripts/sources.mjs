@@ -124,7 +124,7 @@ export function verdict(root, s, { touched = new Set() } = {}) {
   return { red, reported };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const root = process.cwd();
   let cfg = {};
   try { cfg = JSON.parse(fs.readFileSync(path.join(root, 'factory', 'harness.json'), 'utf8')); } catch { /* defaults */ }

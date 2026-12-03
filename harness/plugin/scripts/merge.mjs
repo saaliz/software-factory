@@ -191,7 +191,7 @@ export function buildMain(repo, cfg, { run = (args) => spawnSync(process.execPat
   return run([path.join(path.dirname(fileURLToPath(import.meta.url)), 'slots.mjs'), 'heavy', '--lane', 'super', '--label', 'main-merge-build', '--', cfg.commands.build]);
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const argv = process.argv.slice(2);
   const valued = ['--package', '--check-from'];
   const value = (flag) => { const i = argv.indexOf(flag); return i === -1 ? undefined : argv[i + 1]; };
