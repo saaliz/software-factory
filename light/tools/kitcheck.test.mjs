@@ -51,10 +51,10 @@ const cli = (cwd, ...a) => spawnSync(process.execPath, [TOOL, ...a], { cwd, enco
 test('a project synced from the kit\'s HEAD is current, and its own AGENTS.md is never compared', async () => {
   const k = kit();
   const dir = project(k.v2, { 'factory/tools/plan.mjs': 'plan v2\n' });
-  const r = await kitcheck(dir, { kit: k.dir });
+  const r = await kitcheck(dir, { kit: k.dir, ref: 'main' });
   assert.deepEqual(r.problems, []);
   assert.match(r.summary, /^4 kit files current with kit /);
-  const run = cli(dir, '--kit', k.dir);
+  const run = cli(dir, '--kit', k.dir, '--ref', 'main');
   assert.equal(run.status, 0);
   assert.match(run.stdout, /^current: 4 kit files current with kit .*; no skill is local to this checkout/);
 });
@@ -62,12 +62,12 @@ test('a project synced from the kit\'s HEAD is current, and its own AGENTS.md is
 test('a file the kit has changed since KIT_VERSION is behind, a file edited in the project is local, and either is exit 1', async () => {
   const k = kit();
   const dir = project(k.v1, { 'factory/methods/review.md': 'review, edited here\n' });
-  const r = await kitcheck(dir, { kit: k.dir });
+  const r = await kitcheck(dir, { kit: k.dir, ref: 'main' });
   assert.deepEqual(r.problems, [
     `behind: factory/tools/plan.mjs (the kit has changed it since ${k.v1.slice(0, 8)})`,
-    `local: factory/methods/review.md differs from the kit at ${k.v1.slice(0, 8)} and from its HEAD ${k.v2.slice(0, 8)}`,
+    `local: factory/methods/review.md differs from the kit at ${k.v1.slice(0, 8)} and from main ${k.v2.slice(0, 8)}`,
   ]);
-  const run = cli(dir, '--kit', k.dir);
+  const run = cli(dir, '--kit', k.dir, '--ref', 'main');
   assert.equal(run.status, 1);
   assert.match(run.stderr, /behind: factory\/tools\/plan\.mjs[\s\S]*local: factory\/methods\/review\.md[\s\S]*2 thing\(s\) behind or local/);
 });
@@ -75,19 +75,19 @@ test('a file the kit has changed since KIT_VERSION is behind, a file edited in t
 test('a file already at the kit\'s HEAD is current even when KIT_VERSION is old; a kit file the project lacks is missing, a host copy it never installed is not', async () => {
   const k = kit();
   const dir = project(k.v1, { 'factory/tools/plan.mjs': 'plan v2\n', 'factory/methods/review.md': null, '.claude/skills/planning/SKILL.md': null });
-  const r = await kitcheck(dir, { kit: k.dir });
+  const r = await kitcheck(dir, { kit: k.dir, ref: 'main' });
   assert.deepEqual(r.problems, ['missing: factory/methods/review.md (the kit installs it)']);
 });
 
 test('no KIT_VERSION, an unknown commit and a path that is no kit are each said plainly', async () => {
   const k = kit();
   const none = project('x', { 'factory/KIT_VERSION': null });
-  assert.match((await kitcheck(none, { kit: k.dir })).problems[0], /no factory\/KIT_VERSION/);
+  assert.match((await kitcheck(none, { kit: k.dir, ref: 'main' })).problems[0], /no factory\/KIT_VERSION/);
   assert.equal(cli(none).status, 1);
   const unknown = project('0123456789abcdef0123456789abcdef01234567');
-  await assert.rejects(kitcheck(unknown, { kit: k.dir }), /is not a commit in the kit checkout/);
-  assert.equal(cli(unknown, '--kit', k.dir).status, 2);
-  await assert.rejects(kitcheck(project(k.v1), { kit: tmp() }), /not a git repository|not a commit|is not a kit checkout/);
+  await assert.rejects(kitcheck(unknown, { kit: k.dir, ref: 'main' }), /is not a commit in the kit checkout/);
+  assert.equal(cli(unknown, '--kit', k.dir, '--ref', 'main').status, 2);
+  await assert.rejects(kitcheck(project(k.v1), { kit: tmp(), ref: 'main' }), /not a git repository|not a commit|is not a kit checkout|has no main/);
 });
 
 test('without a kit checkout the files are not compared, and it says so', async () => {
@@ -144,4 +144,28 @@ test('showAll reads many files at a commit in one go, and a file that is not the
 test('the command line refuses an unknown option (exit 2)', () => {
   assert.equal(cli(tmp(), '--frob', 'x').status, 2);
   assert.equal(cli(tmp(), '--kit').status, 2);
+});
+
+test('F10: the comparison is with the kit at --ref (default origin/master), not the checkout\'s HEAD, and a note says when they differ', async () => {
+  const k = kit();
+  // the kit checkout sits on a feature branch with a newer plan.mjs than master
+  sh(k.dir, 'checkout', '-q', '-b', 'feature');
+  write(k.dir, 'light/tools/plan.mjs', 'plan v3, on a feature branch\n');
+  sh(k.dir, 'add', '-A'); sh(k.dir, 'commit', '-q', '-m', 'v3');
+  const v3 = sh(k.dir, 'rev-parse', 'HEAD');
+  const dir = project(k.v1, { 'factory/tools/plan.mjs': 'plan v3, on a feature branch\n' });
+  const r = await kitcheck(dir, { kit: k.dir, ref: 'main' });
+  assert.deepEqual(r.problems, [`local: factory/tools/plan.mjs differs from the kit at ${k.v1.slice(0, 8)} and from main ${k.v2.slice(0, 8)}`], 'a file that matches the feature branch is not "current"');
+  assert.match(r.summary, new RegExp(`current with kit main ${k.v2.slice(0, 8)}`));
+  assert.match(r.notes[0], new RegExp(`the kit checkout is on feature at ${v3.slice(0, 8)}, not at main \\(${k.v2.slice(0, 8)}\\): the files were compared with main`));
+  const run = cli(dir, '--kit', k.dir, '--ref', 'main');
+  assert.equal(run.status, 1);
+  assert.match(run.stdout, /^note: the kit checkout is on feature/);
+  // on master itself there is no note
+  sh(k.dir, 'checkout', '-q', 'main');
+  assert.deepEqual((await kitcheck(project(k.v2, { 'factory/tools/plan.mjs': 'plan v2\n' }), { kit: k.dir, ref: 'main' })).notes.filter((n) => /kit checkout is on/.test(n)), []);
+  // the default ref is origin/master: a checkout that never fetched it is an error, not a guess
+  await assert.rejects(kitcheck(dir, { kit: k.dir }), /has no origin\/master: fetch the kit/);
+  assert.equal(cli(dir, '--kit', k.dir).status, 2);
+  assert.match(cli(dir, '--kit', k.dir).stderr, /has no origin\/master/);
 });
