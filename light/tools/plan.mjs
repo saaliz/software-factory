@@ -208,6 +208,16 @@ export function verifyPremises(premises, cwd, run = spawnSync) {
   return out;
 }
 
+/** Why step n is held after an unexpected FAIL, or null. A step that failed without the plan expecting it is not briefed again, and no later record of it counts, until a line that is not a record is added under Updates. */
+function failBlock(tl, n) {
+  const at = tl.findLastIndex((t) => t?.step === String(n));
+  const last = tl[at];
+  if (last && !last.pass && !last.expected && tl.slice(at + 1).every(Boolean)) {
+    return `step ${n}'s newest record is an unexpected FAIL (${short(last.text.replace(/^[-*]\s+/, ''), 90)}) and the plan has not changed since: add a line under Updates saying what changed, for example "- ${today()}: step ${n} re-briefed after the FAIL: <what changed in the plan or the brief>"`;
+  }
+  return null;
+}
+
 /** May step n be dispatched from this plan? */
 export function canStart(text, n, cwd, run = spawnSync) {
   const r = planProblems(text);
@@ -233,25 +243,23 @@ export function canStart(text, n, cwd, run = spawnSync) {
   for (const d of r.table.rows.filter((x) => x.open)) {
     if ((d.blocks.match(/\d+[a-z]?/g) ?? []).some((b) => b === String(n) || b === base)) reasons.push(`owner decision ${d.id} is open and blocks step ${n}: ${short(d.decision, 60)}`);
   }
-  // A step that failed without the plan expecting it is not briefed again until the plan says what changed.
-  const at = r.timeline.findLastIndex((t) => t?.step === String(n));
-  const last = r.timeline[at];
-  if (last && !last.pass && !last.expected && r.timeline.slice(at + 1).every(Boolean)) {
-    reasons.push(`step ${n}'s newest record is an unexpected FAIL (${short(last.text.replace(/^[-*]\s+/, ''), 90)}) and the plan has not changed since: add a line under Updates saying what changed, for example "- ${today()}: step ${n} re-briefed after the FAIL: <what changed in the plan or the brief>"`);
-  }
+  const blocked = failBlock(r.timeline, n);
+  if (blocked) reasons.push(blocked);
   if (!r.problems.length) reasons.push(...verifyPremises(r.premises, cwd, run));
   return { ok: reasons.length === 0, reasons, summary: r.summary };
 }
 
 const today = () => new Date().toISOString().slice(0, 10);
 
-/** The plan text with one record line appended to Updates. Throws when the step is not in Steps or the plan has no Updates section. */
+/** The plan text with one record line appended to Updates. Throws when the step is not in Steps, the plan has no Updates section, or the step is blocked by an unexpected FAIL (only a plan change unblocks it, not another record). */
 export function recordStep(text, n, verdict, resultFile, { expected = false, date = today() } = {}) {
   const { sections, ranges, lines } = parse(text);
   if (!steps(sections.steps).some((x) => x.id === String(n))) throw new Error(`no step ${n} in Steps`);
   if (!ranges.updates) throw new Error('the plan has no Updates section to record in');
   if (!['PASS', 'FAIL'].includes(verdict)) throw new Error('the verdict is PASS or FAIL');
   if (expected && verdict !== 'FAIL') throw new Error('--expected applies to a FAIL only');
+  const blocked = failBlock(timeline(sections.updates), n);
+  if (blocked) throw new Error(`refused to record: ${blocked}`);
   const [from, end] = ranges.updates;
   let at = end;
   while (at > from && !lines[at - 1].trim()) at--;
