@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { DEFAULTS, classify, configProblems, loadConfig, changedPaths, earlierReviews, reviewCap } from './reviewcap.mjs';
+import { DEFAULTS, classify, configProblems, loadConfig, loadConfigAt, changedPaths, executablePaths, earlierReviews, normBranch, sharedLedger, reviewCap } from './reviewcap.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const TOOL = path.join(here, 'reviewcap.mjs');
@@ -49,7 +49,7 @@ test('docs only when every path is under a docRoot and none is protected; anythi
   // One protected path among docs paths makes the whole branch code.
   assert.equal(classify(['docs/a.md', 'docs/b.md', 'docs/contracts/c.md']).changeKind, 'code');
   // Plain docs that merely sit near the words are not caught by a segment match.
-  assert.equal(classify(['docs/guide.md', 'docs/screens-notes.md', 'docs/adr-process.md']).changeKind, 'docs');
+  assert.equal(classify(['docs/guide.md', 'docs/screens-notes.md', 'docs/notes.txt', 'factory/plan.md']).changeKind, 'docs');
   // A project's own protected pattern, with * across a segment.
   const own = { docRoots: ['docs/'], protected: ['code/modules/*/contracts', 'docs/**/secret'] };
   assert.equal(classify(['docs/x.md'], own).changeKind, 'docs');
@@ -113,10 +113,11 @@ test('the repo\'s own config decides the roots: a project whose docs live elsewh
   const l = ledger(dir, [review('guide'), review('guide'), review('mod'), review('mod')]);
   assert.equal(reviewCap({ ledger: l, branch: 'guide', repo: dir }).changeKind, 'code', 'manual/ is not a docRoot by default');
   fs.mkdirSync(path.join(dir, 'factory'));
-  fs.writeFileSync(path.join(dir, 'factory/review-cap.json'), JSON.stringify({ docRoots: ['manual/'], protected: ['code/modules/*/contracts'] }));
+  const commitConfig = (text) => { fs.writeFileSync(path.join(dir, 'factory/review-cap.json'), text); sh(dir, 'add', '-A'); sh(dir, 'commit', '-q', '-m', 'cap config'); };
+  commitConfig(JSON.stringify({ docRoots: ['manual/'], protected: ['code/modules/*/contracts'] })); // read from the base ref, so it is committed on main
   assert.equal(reviewCap({ ledger: l, branch: 'guide', repo: dir }).refused, true);
   assert.equal(reviewCap({ ledger: l, branch: 'mod', repo: dir }).changeKind, 'code');
-  fs.writeFileSync(path.join(dir, 'factory/review-cap.json'), '{"docRoots":[]}');
+  commitConfig('{"docRoots":[]}');
   assert.throws(() => reviewCap({ ledger: l, branch: 'guide', repo: dir }), /review-cap\.json:/);
 });
 
@@ -149,4 +150,86 @@ test('the command line prints the class, exits 4 on a third docs review, 0 with 
   assert.equal(run().status, 2);
   assert.equal(run('--branch', 'nope').status, 2);
   assert.equal(run('--branch', 'docs-b', '--frob', 'x').status, 2);
+});
+
+test('F7: code, settings, hooks, yml contracts and ADRs under a docRoot are code (every example the review lists), and so is any executable', () => {
+  for (const p of ['factory/tools/plan.mjs', 'docs/scope_guard.py', '.claude/settings.json', '.claude/settings.local.json', '.claude/hooks/guard.sh', 'factory/review-cap.json',
+    'docs/api/openapi.yml', 'docs/api/events.yml', 'docs/api/screens.yml', 'docs/api/openapi-v2.yml', 'docs/adr-024-identity.md', 'docs/ADR-024-identity.md', 'docs/decisions/adr/0001.md',
+    'docs/run.js', 'docs/x.ts', 'docs/x.cs', 'docs/x.sql', 'docs/x.sh', 'docs/Makefile', 'docs/x.html', 'docs/diagram.png']) {
+    assert.equal(classify([p]).changeKind, 'code', p);
+  }
+  assert.equal(classify(['docs/a.md', 'docs/b.txt']).changeKind, 'docs');
+  // executable: a .md that is, or was, mode 100755 is code
+  assert.equal(classify(['docs/run.md'], DEFAULTS, new Set(['docs/run.md'])).changeKind, 'code');
+  assert.match(classify(['docs/run.md'], DEFAULTS, new Set(['docs/run.md'])).why, /executable/);
+  const dir = repo({});
+  sh(dir, 'checkout', '-q', '-b', 'exe', 'main');
+  fs.mkdirSync(path.join(dir, 'docs'));
+  fs.writeFileSync(path.join(dir, 'docs/run.md'), 'x\n', { mode: 0o755 });
+  fs.writeFileSync(path.join(dir, 'docs/plain.md'), 'x\n');
+  sh(dir, 'add', '-A'); sh(dir, 'commit', '-q', '-m', 'exe');
+  assert.deepEqual([...executablePaths(dir, 'exe', 'main')], ['docs/run.md']);
+  assert.equal(reviewCap({ ledger: ledger(dir, []), branch: 'exe', repo: dir }).changeKind, 'code');
+  // docExtensions can be narrowed by a config, never widened
+  assert.deepEqual(loadConfig(writeConfig(dir, { docRoots: ['docs/'], protected: [], docExtensions: ['.md', '.py'] })).docExtensions, ['.md']);
+  assert.match(configProblems({ docRoots: ['docs/'], protected: [], docExtensions: ['md'] }).join('\n'), /docExtensions\[0\] "md" must be an extension/);
+});
+
+const writeConfig = (dir, c, name = 'cfg.json') => { const f = path.join(dir, name); fs.writeFileSync(f, JSON.stringify(c)); return f; };
+
+test('F8: a config cannot empty the protected list, and the config is read from the base ref, not the branch under review', () => {
+  assert.equal(classify(['docs/contracts/a.md'], { docRoots: ['docs/'], protected: [] }).changeKind, 'code', 'the kit\'s protected list is merged in');
+  assert.ok(loadConfig(writeConfig(os.tmpdir(), { docRoots: ['docs/'], protected: [] }, `rc-${process.pid}.json`)).protected.includes('*contract*'));
+  const dir = repo({ 'weaken': ['docs/contracts/payments.md', 'factory/review-cap.json'], 'redirect': ['manual/intro.md', 'factory/review-cap.json'], 'edit-cap': ['factory/review-cap.json'], guide3: ['manual/intro.md'] });
+  // the branches carry their own review-cap.json (not on main): it is not read, and the file is itself code
+  for (const b of ['weaken', 'redirect', 'edit-cap']) {
+    sh(dir, 'checkout', '-q', b);
+    fs.writeFileSync(path.join(dir, 'factory/review-cap.json'), JSON.stringify(b === 'redirect' ? { docRoots: ['manual/'], protected: [] } : { docRoots: ['docs/', 'factory/'], protected: [] }));
+    sh(dir, 'commit', '-q', '-a', '--amend', '--no-edit');
+  }
+  sh(dir, 'checkout', '-q', 'main');
+  const l = ledger(dir, []);
+  // the branch's worktree holds a config of its own (not in the diff) naming manual/ as docs: the base has none, so it is code
+  sh(dir, 'checkout', '-q', 'guide3');
+  fs.mkdirSync(path.join(dir, 'factory'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'factory/review-cap.json'), JSON.stringify({ docRoots: ['manual/'], protected: [] }));
+  assert.equal(reviewCap({ ledger: l, branch: 'guide3', repo: dir, base: 'main' }).changeKind, 'code', 'the working tree\'s config is not read');
+  fs.rmSync(path.join(dir, 'factory'), { recursive: true, force: true });
+  sh(dir, 'checkout', '-q', 'main');
+  assert.equal(reviewCap({ ledger: l, branch: 'weaken', repo: dir }).changeKind, 'code');
+  assert.equal(reviewCap({ ledger: l, branch: 'redirect', repo: dir }).changeKind, 'code', 'manual/ is a docRoot only on the branch\'s own say-so');
+  assert.equal(reviewCap({ ledger: l, branch: 'edit-cap', repo: dir }).changeKind, 'code', 'a change to review-cap.json is code');
+  // the base ref's config does apply: committed on main, manual/ becomes a docRoot
+  fs.mkdirSync(path.join(dir, 'factory'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'factory/review-cap.json'), JSON.stringify({ docRoots: ['manual/'], protected: [] }));
+  sh(dir, 'add', '-A'); sh(dir, 'commit', '-q', '-m', 'cap config');
+  sh(dir, 'checkout', '-q', '-b', 'guide2', 'main');
+  fs.mkdirSync(path.join(dir, 'manual')); fs.writeFileSync(path.join(dir, 'manual/intro.md'), 'x\n');
+  sh(dir, 'add', '-A'); sh(dir, 'commit', '-q', '-m', 'guide2');
+  sh(dir, 'checkout', '-q', 'main');
+  assert.equal(reviewCap({ ledger: l, branch: 'guide2', repo: dir }).changeKind, 'docs');
+  assert.ok(loadConfigAt(dir, 'main').protected.includes('*tenant*'));
+  assert.deepEqual(loadConfigAt(dir, 'weaken').docRoots, ['docs/', 'factory/'], 'at a ref it reads that ref');
+});
+
+test('F9: branch spellings count as one branch, and the ledger is one per project, shared by worktrees', () => {
+  assert.equal(normBranch('origin/docs-b'), 'docs-b');
+  assert.equal(normBranch('refs/heads/docs-b'), 'docs-b');
+  assert.equal(normBranch('refs/remotes/origin/docs-b'), 'docs-b');
+  assert.equal(normBranch(' docs-b '), 'docs-b');
+  const dir = repo({ 'docs-b': ['docs/b.md'] });
+  const spelled = ledger(dir, [review('origin/docs-b'), review('refs/heads/docs-b')]);
+  assert.equal(earlierReviews(spelled, 'docs-b').length, 2);
+  assert.equal(earlierReviews(spelled, 'origin/docs-b').length, 2);
+  assert.equal(reviewCap({ ledger: spelled, branch: 'docs-b', repo: dir }).refused, true);
+  // a worktree sees the main checkout's ledger, so a delta review from a fresh worktree is counted
+  const wt = path.join(path.dirname(dir), `wt-${path.basename(dir)}`);
+  sh(dir, 'worktree', 'add', '-q', '-b', 'review-here', wt, 'main');
+  assert.equal(sharedLedger(wt), path.join(dir, '.local', 'factory', 'usage.jsonl'));
+  assert.equal(sharedLedger(dir), path.join(dir, '.local', 'factory', 'usage.jsonl'));
+  fs.mkdirSync(path.join(dir, '.local', 'factory'), { recursive: true });
+  fs.writeFileSync(sharedLedger(dir), `${JSON.stringify(review('docs-b'))}\n${JSON.stringify(review('docs-b'))}\n`);
+  const r = reviewCap({ branch: 'docs-b', repo: wt, base: 'main' });
+  assert.equal(r.earlier, 2, 'no --ledger: counted from the project ledger, not from the worktree');
+  assert.equal(r.refused, true);
 });
