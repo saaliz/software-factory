@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { planProblems, canStart, verifyPremises, premiseCheck, decisions, steps, parse } from './plan.mjs';
+import { planProblems, canStart, verifyPremises, premiseCheck, decisions, steps, parse, recordStep } from './plan.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const OK = 'node -e "console.log(\'head abc123\')"';
@@ -187,4 +187,68 @@ test('the command line prints the verdict and exits 1 on a problem, 2 on bad usa
   assert.equal(run().status, 2);
   assert.equal(run(file, '--can-start').status, 2);
   assert.equal(run(path.join(dir, 'none.md')).status, 2);
+});
+
+const NO_DECISIONS = (o = {}) => MAJOR({ decisions: 'none', ...o }).replace(/\| # \|[^\n]*\n\| --- [^\n]*\n/, '');
+
+test('a record lands at the end of Updates, dated, and a step that is not in Steps is refused', () => {
+  const text = recordStep(NO_DECISIONS(), '2', 'FAIL', 'runs/2.md', { date: '2026-12-06' });
+  assert.match(text, /independent plan check[^\n]*CLEAR\.\n- 2026-12-06: record step 2 FAIL: runs\/2\.md\n$/);
+  assert.deepEqual(planProblems(text).problems, []);
+  assert.match(recordStep(NO_DECISIONS(), '2', 'FAIL', 'r.md', { expected: true, date: '2026-12-06' }), /record step 2 FAIL \(expected\): r\.md\n$/);
+  assert.throws(() => recordStep(NO_DECISIONS(), '9', 'PASS', 'r.md'), /no step 9 in Steps/);
+  assert.throws(() => recordStep(NO_DECISIONS(), '2', 'PASS', 'r.md', { expected: true }), /--expected applies to a FAIL only/);
+  // An old plan whose steps carry no number has no step n to record against.
+  const old = NO_DECISIONS({ stepsText: '- [ ] Build it - done when green\n- [ ] Wire it - done when it answers' });
+  assert.throws(() => recordStep(old, '1', 'PASS', 'r.md'), /no step 1 in Steps/);
+  assert.match(canStart(old, '1', os.tmpdir()).reasons.join('\n'), /no step 1|Steps has no/);
+});
+
+test('after an unexpected FAIL the step is refused until a plan change is written; a PASS, an expected FAIL or a later record of that step clears it', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'factory-plan-'));
+  const failed = recordStep(NO_DECISIONS(), '2', 'FAIL', 'runs/2.md', { date: '2026-12-06' });
+  const refused = canStart(failed, '2', dir);
+  assert.equal(refused.ok, false);
+  assert.match(refused.reasons[0], /step 2's newest record is an unexpected FAIL .*runs\/2\.md\) and the plan has not changed since: add a line under Updates saying what changed, for example "- \d{4}-\d{2}-\d{2}: step 2 re-briefed after the FAIL: <what changed/);
+  // Another step still starts: the block is per step.
+  assert.equal(canStart(failed, '3', dir).ok, true);
+  // A record of another step is not a plan change.
+  assert.equal(canStart(recordStep(failed, '3', 'PASS', 'runs/3.md'), '2', dir).ok, false);
+  // One line that is not a record is.
+  const changed = `${failed.trimEnd()}\n- 2026-12-06: the brief for step 2 named the wrong branch; corrected.\n`;
+  assert.equal(canStart(changed, '2', dir).ok, true);
+  // The change must be newer than the FAIL: an older line does not unblock it.
+  const older = NO_DECISIONS({ updates: '- 2026-12-03: plan written.\n- 2026-12-03: independent plan check: CLEAR.\n- 2026-12-04: scope note.' });
+  assert.equal(canStart(recordStep(older, '2', 'FAIL', 'r.md'), '2', dir).ok, false);
+  // An expected FAIL (the environment, known in advance) and a later PASS do not block.
+  assert.equal(canStart(recordStep(NO_DECISIONS(), '2', 'FAIL', 'r.md', { expected: true }), '2', dir).ok, true);
+  assert.equal(canStart(recordStep(failed, '2', 'PASS', 'r2.md'), '2', dir).ok, true);
+  // A record line is not read as an independent check.
+  assert.equal(planProblems(failed).checks.length, 1);
+});
+
+test('the command line records a step, refuses an unknown step, and a refused re-brief names the line to add', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'factory-plan-'));
+  const file = path.join(dir, 'plan.md');
+  const result = path.join(dir, 'result.md');
+  const run = (...a) => spawnSync(process.execPath, [path.join(here, 'plan.mjs'), ...a], { cwd: dir, encoding: 'utf8' });
+  fs.writeFileSync(file, NO_DECISIONS());
+  fs.writeFileSync(result, 'RESULT: FAIL\n');
+  assert.equal(run(file, '--can-start', '2').status, 0);
+  const rec = run(file, '--record', '2', 'FAIL', result);
+  assert.equal(rec.status, 0);
+  assert.match(rec.stdout, /recorded step 2 FAIL in/);
+  assert.match(fs.readFileSync(file, 'utf8'), /record step 2 FAIL: .*result\.md\n$/);
+  const held = run(file, '--can-start', '2');
+  assert.equal(held.status, 1);
+  assert.match(held.stderr, /unexpected FAIL .* add a line under Updates/);
+  const missing = run(file, '--record', '9', 'FAIL', result);
+  assert.equal(missing.status, 1);
+  assert.match(missing.stderr, /no step 9 in Steps/);
+  assert.equal(run(file, '--record', '2', 'FAIL', path.join(dir, 'none.md')).status, 2);
+  assert.equal(run(file, '--record', '2', 'MAYBE', result).status, 2);
+  assert.equal(run(file, '--record', '2', 'PASS', result, '--expected', 'FAIL').status, 2);
+  assert.equal(run(file, '--record', '3', 'FAIL', result, '--expected', 'FAIL').status, 0);
+  assert.match(fs.readFileSync(file, 'utf8'), /record step 3 FAIL \(expected\)/);
+  assert.equal(run(file, '--can-start', '3').status, 0);
 });

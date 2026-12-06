@@ -5,7 +5,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
-import { cursor, codex, claude, gemini, display, record, runAgent, checkAuth, redact } from './run-agent.mjs';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { cursor, codex, claude, gemini, display, record, runAgent, checkAuth, redact, verdictOf } from './run-agent.mjs';
 
 // Real outputs, ids shortened. The claude success and the gemini outputs follow their documented shapes.
 const CURSOR_OK = '{"type":"result","subtype":"success","is_error":false,"duration_ms":3133,"result":"OK","session_id":"fa786376","usage":{"inputTokens":8078,"outputTokens":33,"cacheReadTokens":4416,"cacheWriteTokens":0}}';
@@ -210,4 +212,121 @@ test('a long answer that mentions signing in is a result, even with no usage fie
   assert.equal(rec.exit, 0);
   assert.equal(rec.authFailed, undefined);
   assert.equal(redact('Logged in as Ann Smith (pro)'), 'Logged in as <account>');
+});
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const PLAN = `# Small job (6 Dec 2026)
+Size: medium - one ticket. Status: in progress.
+
+## Goal and done
+Fix the label; done when the strings check passes.
+
+## Premises (each verified, with the check)
+- none
+
+## Requirements checklist (source per line)
+- [ ] The label reads Save - requirements.md FR-1
+
+## Owner decisions (asked before dispatch)
+none
+
+## Steps (fixed; at most one fix round each)
+- [ ] 1. Build - builder - done when green
+- [ ] 2. Review - reviewer - done when CLEAR
+
+## Updates
+- 2026-12-06: plan written.
+`;
+const okRun = (answer) => () => {
+  const c = new EventEmitter(); c.stdout = new EventEmitter(); c.stderr = new EventEmitter();
+  setTimeout(() => { c.stdout.emit('data', JSON.stringify({ type: 'result', result: answer, session_id: 's', usage: { inputTokens: 1, outputTokens: 2, cacheReadTokens: 0, cacheWriteTokens: 0 } })); c.emit('close', 0); }, 1);
+  return c;
+};
+const signedIn = () => ({ stdout: 'Logged in as z' });
+
+test('the first line of a result is its verdict', () => {
+  assert.equal(verdictOf('RESULT: PASS\nthe rest'), 'PASS');
+  assert.equal(verdictOf('\n**RESULT: FAIL**\nwhy'), 'FAIL');
+  assert.equal(verdictOf('I think it passed\nRESULT: PASS'), null);
+  assert.equal(verdictOf(''), null);
+});
+
+test('a run for a plan step records its PASS or FAIL from the result file, and a fail blocks the re-brief until the plan changes', async () => {
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'run-agent-'));
+  const plan = path.join(cwd, 'plan.md');
+  const result = path.join(cwd, 'result.md');
+  fs.writeFileSync(plan, PLAN);
+  const go = (name, answer, extra = {}) => runAgent({ cli: 'cursor', model: 'm', cwd, prompt: 'P', name, plan, step: '1', ...extra }, { spawnImpl: okRun(answer), spawnSyncImpl: signedIn });
+  fs.writeFileSync(result, 'RESULT: FAIL\nthe build is red\n');
+  const failed = await go('s1', 'done', { result });
+  assert.deepEqual(failed.recorded, { step: '1', verdict: 'FAIL', expected: false, resultFile: result });
+  assert.match(fs.readFileSync(plan, 'utf8'), /record step 1 FAIL: .*result\.md\n$/);
+  assert.equal(failed.record.plan, plan);
+  const line = JSON.parse(fs.readFileSync(path.join(cwd, '.local/factory/usage.jsonl'), 'utf8').trim());
+  assert.equal(line.step, '1');
+  // The re-brief of the same step is refused with exit 4, and no process starts.
+  await assert.rejects(go('s2', 'done', { result }), (e) => e.exitCode === 4 && /step 1 may not start:\n {2}step 1's newest record is an unexpected FAIL/.test(e.message) && /--no-plan/.test(e.message));
+  // The next step is not blocked; a plan change unblocks the failed one.
+  fs.appendFileSync(plan, '- 2026-12-06: the brief named the wrong path; corrected.\n');
+  fs.writeFileSync(result, 'RESULT: PASS\n');
+  const passed = await go('s3', 'done', { result });
+  assert.equal(passed.recorded.verdict, 'PASS');
+  assert.match(fs.readFileSync(plan, 'utf8'), /record step 1 PASS: .*result\.md\n$/);
+});
+
+test('with no result file the answer\'s first line is the verdict; a failed run or a missing line records FAIL; a sign-in failure an expected FAIL', async () => {
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'run-agent-'));
+  const plan = path.join(cwd, 'plan.md');
+  const run = (step, answer, spawnSyncImpl = signedIn) => runAgent({ cli: 'cursor', model: 'm', cwd, prompt: 'P', name: `n${step}`, plan, step }, { spawnImpl: okRun(answer), spawnSyncImpl });
+  fs.writeFileSync(plan, PLAN);
+  const pass = await run('1', 'RESULT: PASS\nall green');
+  assert.equal(pass.recorded.verdict, 'PASS');
+  assert.equal(pass.recorded.resultFile, pass.file); // the run's own record stands in for the result file
+  const silent = await run('2', 'all green, I think');
+  assert.equal(silent.recorded.verdict, 'FAIL');
+  assert.equal(silent.recorded.expected, false);
+  fs.writeFileSync(plan, PLAN);
+  const out = await run('1', 'x', () => ({ stdout: 'Not logged in' }));
+  assert.deepEqual([out.record.authFailed, out.recorded.verdict, out.recorded.expected], [true, 'FAIL', true]);
+  assert.match(fs.readFileSync(plan, 'utf8'), /record step 1 FAIL \(expected\)/);
+  assert.equal((await run('1', 'RESULT: PASS')).recorded.verdict, 'PASS'); // an expected FAIL never blocks
+});
+
+test('a step that is not in the plan is refused before anything runs, and a plan with no step is a usage error', async () => {
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'run-agent-'));
+  const plan = path.join(cwd, 'plan.md');
+  fs.writeFileSync(plan, PLAN);
+  const never = () => { throw new Error('must not start'); };
+  await assert.rejects(runAgent({ cli: 'cursor', model: 'm', cwd, prompt: 'P', name: 'x', plan, step: '9' }, { spawnImpl: never, spawnSyncImpl: signedIn }), (e) => e.exitCode === 4 && /no step 9 in Steps/.test(e.message));
+  await assert.rejects(runAgent({ cli: 'cursor', model: 'm', cwd, prompt: 'P', name: 'x', plan }, { spawnImpl: never }), /--plan needs --step/);
+  await assert.rejects(runAgent({ cli: 'cursor', model: 'm', cwd, prompt: 'P', name: 'x', plan, step: '1', noPlan: 'why' }, { spawnImpl: never }), /not both/);
+  assert.equal(fs.existsSync(path.join(cwd, '.local')), false);
+});
+
+test('--no-plan runs without a plan and keeps its reason in the record and the ledger; an empty reason is refused', async () => {
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'run-agent-'));
+  const r = await runAgent({ cli: 'cursor', model: 'm', cwd, prompt: 'P', name: 'np', noPlan: 'a one-off question, no plan exists' }, { spawnImpl: okRun('ok'), spawnSyncImpl: signedIn });
+  assert.equal(r.record.noPlan, 'a one-off question, no plan exists');
+  assert.equal(r.recorded, undefined);
+  const line = JSON.parse(fs.readFileSync(path.join(cwd, '.local/factory/usage.jsonl'), 'utf8').trim());
+  assert.equal(line.noPlan, 'a one-off question, no plan exists');
+  await assert.rejects(runAgent({ cli: 'cursor', model: 'm', cwd, prompt: 'P', name: 'np2', noPlan: '  ' }), /says why/);
+});
+
+test('the command line refuses a run that names neither a plan step nor a reason (exit 4), and a refused step (exit 4)', () => {
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'run-agent-'));
+  const brief = path.join(cwd, 'brief.md');
+  const plan = path.join(cwd, 'plan.md');
+  fs.writeFileSync(brief, 'P');
+  fs.writeFileSync(plan, `${PLAN}- 2026-12-06: record step 1 FAIL: r.md\n`);
+  const run = (...a) => spawnSync(process.execPath, [path.join(here, 'run-agent.mjs'), '--cli', 'cursor', '--model', 'm', '--cwd', cwd, '--brief', brief, '--name', 'x', '--dry-run', ...a], { encoding: 'utf8' });
+  const bare = run();
+  assert.equal(bare.status, 4);
+  assert.match(bare.stderr, /no plan step named/);
+  const refused = run('--plan', plan, '--step', '1');
+  assert.equal(refused.status, 4);
+  assert.match(refused.stderr, /unexpected FAIL/);
+  assert.equal(run('--plan', plan, '--step', '2').status, 0);
+  assert.equal(run('--no-plan', 'a one-off').status, 0);
+  assert.equal(run('--no-plan', '').status, 2);
 });
