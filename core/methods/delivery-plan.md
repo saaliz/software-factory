@@ -14,7 +14,7 @@ WHY. On the second project, the project manager routed each event alone: a run f
 
 ## The plan file
 
-Write `delivery/<date>.md` beside the folder of activity plans, not inside it: the plan check (`plan.mjs`) reads every file in that folder as an activity plan. Write it once a day, before the first window. Update it after each window. It holds:
+Write `delivery/<date>.md` beside the folder of activity plans, not inside it: the blocked-work scan (`blocked.mjs --plans`) reads every file in that folder as an activity plan. Write it once a day, before the first window. Update it after each window. It holds:
 
 | Part | What it says |
 |---|---|
