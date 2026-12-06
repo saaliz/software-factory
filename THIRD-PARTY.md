@@ -4,8 +4,10 @@
 
 `skills/coding/references/backend.md` and `frontend.md` take ideas, in this kit's own words, from Addy Osmani's agent-skills (`github.com/addyosmani/agent-skills`), `api-and-interface-design` and `frontend-ui-engineering`: everything observable is a commitment, change by addition, one error shape, input and output types kept apart, the least powerful state, design-system adherence, and the red-flags and verification lists. No text is copied. Check that repository's licence before copying any of it.
 
+`skills/builder/SKILL.md` and `skills/coding/references/contracts.md` also take ideas from that repository's `api-and-interface-design` (Hyrum's law, prefer addition over modification, contract first, one error-meaning scheme, validate at the boundaries), `incremental-implementation` (small increments that each stay compilable, no rerun of a check on unchanged code) and `test-driven-development` (reproduce a bug as a failing test before the fix). No text is copied.
 
-`core/methods/writing-for-agents.md`, `test-first.md`, `diagnosing.md`, `review.md`, `handoff.md`, `retro.md`, `deep-modules.md` and `questionnaire.md` are adapted, in this kit's own words, from Matt Pocock's skills, `github.com/mattpocock/skills`. One idea in `proof-table.md` (agreeing where the tests go before writing them, with what each catches and misses) is adapted from his `tdd` skill.
+
+`core/methods/writing-for-agents.md`, `test-first.md`, `diagnosing.md`, `review.md`, `handoff.md`, `retro.md`, `deep-modules.md` and `questionnaire.md` are adapted, in this kit's own words, from Matt Pocock's skills, `github.com/mattpocock/skills`. One idea in `proof-table.md` (agreeing where the tests go before writing them, with what each catches and misses) is adapted from his `tdd` skill. `skills/coding/references/deep-modules-and-ports.md` adapts his `codebase-design` skill (its `DEEPENING.md` dependency categories, replace-don't-layer testing and design-it-twice) and the `tdd` skill's `mocking.md` (mock only at system boundaries); `skills/coding/references/domain-glossary.md` adapts his `domain-modeling` skill (a glossary free of implementation detail, challenging fuzzy terms, and the three tests for writing a decision record).
 
 ```
 MIT License

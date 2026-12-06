@@ -14,6 +14,7 @@ A light harness and heavy skills. `AGENTS.md` is a short index that says which s
 | Breaking work down | `planning` |
 | Writing code; backend and frontend in its references | `coding` |
 | Tests, seals and evidence | `testing` |
+| Building one work item as its builder session | `builder` |
 | Reviews | `review` |
 | Running the line: slots, models, monitoring, landing, status | `project-manager` |
 | Requirements, release scope, done, owner decisions | `product-manager` |

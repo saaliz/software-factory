@@ -14,6 +14,7 @@ The entry point for every agent and tool. `CLAUDE.md` only points here. This fil
 | Break work down: milestones, journeys, work items, criteria, branches | `planning` |
 | Write or change any code: backend (APIs, data, workers, models) or frontend (screens, clients, i18n, accessibility) | `coding` |
 | Write, seal, run or judge tests, or record results | `testing` |
+| Build one work item as its builder session | `builder` |
 | Request, brief, do or act on a review | `review` |
 | Run the line: slots, models, monitoring, heartbeat, landing, status, lanes | `project-manager` |
 | Decide what is built and when it is done: requirements, release scope, the owner's decisions | `product-manager` |

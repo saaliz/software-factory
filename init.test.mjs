@@ -18,7 +18,8 @@ test('a fresh install writes the entry files, the skills, the methods and the to
   assert.equal(written.length, plan().length);
   for (const f of ['AGENTS.md', 'CLAUDE.md', 'factory/tools/gate.mjs', 'factory/tools/seal.mjs', 'factory/tools/preflight.mjs', 'factory/methods/slice-tickets.md', 'factory/tools/tokens.mjs', 'factory/methods/every-step.md', 'factory/methods/throughput.md',
     'factory/council/SEATS.md', 'factory/decisions/README.md', 'work/README.md', 'work/.gitignore', '.claude/skills/council/SKILL.md', '.claude/skills/factory-build/SKILL.md',
-    '.claude/skills/project-manager/SKILL.md', '.claude/skills/coding/references/backend.md', '.claude/skills/coding/references/frontend.md']) {
+    '.claude/skills/project-manager/SKILL.md', '.claude/skills/coding/references/backend.md', '.claude/skills/coding/references/frontend.md',
+    '.claude/skills/builder/SKILL.md', 'factory/skills/builder/SKILL.md', 'factory/skills/coding/references/deep-modules-and-ports.md', 'factory/skills/coding/references/contracts.md', 'factory/skills/coding/references/domain-glossary.md']) {
     assert.ok(fs.existsSync(path.join(target, f)), f);
   }
   assert.ok(!written.some((f) => f.endsWith('.test.mjs')), 'the kit keeps its own tests');

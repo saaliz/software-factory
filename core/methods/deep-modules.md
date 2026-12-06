@@ -8,4 +8,6 @@ For anyone designing or judging an interface between two parts.
 4. **Tests cross the interface callers cross.** If a test must reach past it, the interface has the wrong shape: change the shape, not the test.
 5. **Three questions for every interface:** can it have fewer methods? simpler parameters? can more be hidden inside?
 
+Which dependencies get a port, what a test may replace, and which tests to delete: `factory/skills/coding/references/deep-modules-and-ports.md`.
+
 Check: every seam kept passes the deletion test in one line of the note; every seam removed names the rule that removed it.
