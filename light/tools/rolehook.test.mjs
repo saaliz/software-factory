@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { violations, install, remove, checkRange, checkStaged } from './rolehook.mjs';
+import { violations, install, remove, checkRange, checkStaged, normItem } from './rolehook.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const TOOL = path.join(here, 'rolehook.mjs');
@@ -143,7 +143,8 @@ test('check runs the same rule over a commit range, finds a commit made past the
   assert.match(cli.stderr, /T-14 sealed, past the hook\n {2}tests\/sealed\/a\.test\.js/);
   assert.match(cli.stderr, /rule: a builder does not commit/);
   const dflt = spawnSync(process.execPath, [TOOL, 'check', '--role', 'builder', '--item', ITEM], { cwd: wt, encoding: 'utf8' });
-  assert.equal(dflt.status, 1, 'the base defaults to the merge base with main');
+  assert.equal(dflt.status, 2, 'F5: check without --base is a usage error, not a guess at the base');
+  assert.match(dflt.stderr, /check needs --base/);
   const clean = spawnSync(process.execPath, [TOOL, 'check', '--role', 'builder', '--item', ITEM, '--base', 'HEAD'], { cwd: wt, encoding: 'utf8' });
   assert.equal(clean.status, 0);
   assert.match(clean.stdout, /no commit in .*touches the other role's paths/);
@@ -169,4 +170,81 @@ test('the command line installs and removes, and a bad command or role is a usag
   assert.equal(run('install', '--role', 'builder').status, 2);
   assert.equal(run('frobnicate').status, 2);
   assert.equal(run('check', '--role', 'builder', '--item', ITEM, '--base').status, 2);
+});
+
+test('F1: a sealed test changed inside a merge commit made past the hook is found by check', () => {
+  const { main, wt } = repo();
+  sh(main, 'branch', 'other');
+  sh(main, 'checkout', '-q', 'other');
+  assert.equal(commit(main, 'T-20 other work', 'src/other.js').status, 0);
+  sh(main, 'checkout', '-q', 'main');
+  assert.equal(commit(wt, 'T-21 code', 'src/app.js').status, 0);
+  assert.equal(sh(wt, 'merge', '--no-commit', '--no-ff', 'other').status, 0);
+  write(wt, 'tests/sealed/a.test.js', 'edited inside the merge\n');
+  sh(wt, 'add', '-A');
+  assert.equal(sh(wt, 'commit', '-q', '--no-verify', '-m', 'T-22 evil merge').status, 0);
+  const r = checkRange(wt, 'builder', ITEM, 'main');
+  assert.deepEqual(r.commits.map((c) => [c.subject, c.paths]), [['T-22 evil merge', ['tests/sealed/a.test.js']]]);
+  const cli = spawnSync(process.execPath, [TOOL, 'check', '--role', 'builder', '--item', ITEM, '--base', 'main'], { cwd: wt, encoding: 'utf8' });
+  assert.equal(cli.status, 1);
+});
+
+test('F2: a builder whose seal cannot be found is an error (exit 2), and --item is normalised', () => {
+  const { wt } = repo();
+  assert.throws(() => install(wt, 'builder', 'work/1'), /no seal\.json for work\/1/);
+  assert.throws(() => checkRange(wt, 'builder', 'work/1', 'main'), /no seal\.json for work\/1/);
+  assert.throws(() => checkStaged(wt, 'builder', 'work/1'), /no seal\.json/);
+  const cli = spawnSync(process.execPath, [TOOL, 'check', '--role', 'builder', '--item', 'work/1', '--base', 'HEAD'], { cwd: wt, encoding: 'utf8' });
+  assert.equal(cli.status, 2);
+  assert.match(cli.stderr, /no seal\.json for work\/1/);
+  // a test writer may start before there is a seal
+  assert.doesNotThrow(() => install(wt, 'test-writer', 'work/1'));
+  assert.equal(normItem(`./${ITEM}/`), ITEM);
+  assert.equal(normItem(`${ITEM}//`), ITEM);
+  for (const bad of ['/etc/work', '../work/01', 'work/../../x', '', '.', 'C:/x']) assert.throws(() => normItem(bad), /--item must be a relative path/, bad);
+  // the normalised item reaches the rule: './' in front does not slip a sealed path past it
+  assert.deepEqual(violations('builder', `./${ITEM}/`, SEAL, [`${ITEM}/seal.json`]), [`${ITEM}/seal.json`]);
+});
+
+test('F3: a symlinked repository hook keeps firing, and so does a hook from a global core.hooksPath', () => {
+  const link = repo();
+  const real = path.join(path.dirname(link.main), 'real-hooks');
+  fs.mkdirSync(real);
+  fs.renameSync(path.join(link.hooks, 'commit-msg'), path.join(real, 'commit-msg'));
+  fs.symlinkSync(path.join(real, 'commit-msg'), path.join(link.hooks, 'commit-msg'));
+  const r = install(link.wt, 'builder', ITEM);
+  assert.deepEqual(r.chained, ['commit-msg']);
+  assert.match(commit(link.wt, 'no id here', 'src/app.js').stderr, /commit-msg: no task ID/);
+
+  const glob = repo();
+  const gdir = path.join(path.dirname(glob.main), 'global-hooks');
+  fs.mkdirSync(gdir);
+  fs.renameSync(path.join(glob.hooks, 'commit-msg'), path.join(gdir, 'commit-msg'));
+  const gcfg = path.join(path.dirname(glob.main), 'gitconfig');
+  fs.writeFileSync(gcfg, `[core]\n\thooksPath = ${gdir}\n`);
+  const prior = process.env.GIT_CONFIG_GLOBAL;
+  process.env.GIT_CONFIG_GLOBAL = gcfg;
+  try {
+    assert.deepEqual(install(glob.wt, 'builder', ITEM).chained, ['commit-msg']);
+    assert.match(commit(glob.wt, 'no id here', 'src/app.js').stderr, /commit-msg: no task ID/);
+    // a second install reads the global path again, not this worktree's own hooks folder
+    assert.deepEqual(install(glob.wt, 'builder', ITEM).chained, ['commit-msg']);
+  } finally {
+    if (prior === undefined) delete process.env.GIT_CONFIG_GLOBAL; else process.env.GIT_CONFIG_GLOBAL = prior;
+  }
+});
+
+test('F4: the hook runs a copy of the script kept in the hooks folder, so editing the worktree\'s own script changes nothing', () => {
+  const { wt } = repo();
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'rolehook-src-'));
+  const source = path.join(scratch, 'rolehook.mjs');
+  fs.copyFileSync(TOOL, source);
+  const r = install(wt, 'builder', ITEM, { script: source });
+  const hook = fs.readFileSync(path.join(r.folder, 'pre-commit'), 'utf8');
+  assert.ok(hook.includes(path.join(r.folder, 'rolehook.mjs')), 'the hook names the copy in the hooks folder');
+  assert.ok(!hook.includes(source), 'and not the script it was installed from');
+  fs.writeFileSync(source, 'process.exit(0);\n'); // the builder edits its script
+  const bad = commit(wt, 'T-30 sealed', 'tests/sealed/a.test.js');
+  assert.notEqual(bad.status, 0);
+  assert.match(bad.stderr, /role rule \(builder, staged\)/);
 });
