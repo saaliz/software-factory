@@ -16,7 +16,7 @@ The owner chooses, per project (changing `factory/wave` or `factory/build-order`
 | The unit | One work item: a thick slice that delivers journey steps end to end | A milestone: its release scope and journeys, split into work items across modules |
 | Order inside | The item's layers (contracts, database, seams, logic, then sealed tests); or, with `factory/build-order` `tests-first`, its spec and sealed tests before the build | Each layer across every module of the milestone; a layer starts when the previous layer's check passes for the whole wave (`factory/methods/layered-build.md`) |
 | Slots | Each slot takes the next ready item through the step skills; the gate says which step is next | Build slots take layer batches per module; one slot is the test writer, sealing tests after logic lands |
-| Landing | Each item lands when its review is clear, and is shown working at once | Batches land on the milestone's integration branch. The full suite and the journey walkthrough run there, then one request goes to main |
+| Landing | Each item is done when its review is clear, and is shown working at once; it reaches main with the next window's train | Batches land on the milestone's integration branch. The full suite and the journey walkthrough run there, then one request goes to main |
 | Gains | Something runs after every item; small reviews; cheap to stop | Every module's contract and data gaps surface early, at once |
 | Costs | Gaps in other modules surface later | No journey runs until the last layer of the last module; large integration risk |
 | Choose when | New work, small teams, an uncertain plan | Foundations or a wide contract change many modules share; a fixed release date with known scope |
@@ -28,16 +28,19 @@ Either way: the `product-manager` skill fixes the release scope and the journeys
 1. `node factory/tools/monitor.mjs --slots <N>`: running runs, idle slots, died, stalled or failed runs, and token budgets.
    Then `node factory/tools/blocked.mjs --plans <where the plans are>`: every work item and plan that cannot move, grouped by who unblocks it. Unblock before you dispatch: an idle slot beside a blocked item is the block's fault, not the slot's.
 2. The open items at the top of the worklist, and the owner's queue.
-3. The event that woke you. Do not reread the conversation to rebuild state.
+3. Today's delivery plan (`factory/methods/delivery-plan.md`): the windows, the stack each run uses, and the one train after each window. No plan for today: write it before anything is dispatched.
+4. The event that woke you. Do not reread the conversation to rebuild state.
+
+Every event goes through the plan. If the plan names the next step, take it. If the event is not in the plan, or a premise in it has failed, change the plan first, then act.
 
 ## 2. Route the event
 
 | Event | Do |
 |---|---|
-| A slot is free, or work landed | **Dispatch** the next work item whose previous layer has landed and whose files no running slot owns (`planning` skill for the order) |
+| A slot is free, or work landed | **Dispatch** the next work item the delivery plan names, whose previous layer has landed and whose files no running slot owns (`planning` skill for the order) |
 | A run finished | Run the gate and the review (`review` skill) on that branch |
 | The gate or the review failed | **Triage**: a code fault gets a fix round; a sealed test on a replaced contract gets an independent re-seal; a named, evidenced waiver only for a failure that is not about the work |
-| Clear | **Land** (below) |
+| Clear | **Join the window's train**: the request to main waits for the next test window, and everything that passes in that window goes to the merge lane as one request (below). Only an urgent item goes alone. This holds back only the request to main: landing on an integration branch is unchanged, and the next layer or item may start as soon as the review is clear |
 | A lane, a builder or the merge lane asks something | **Answer from sources** (below) |
 | The scan lists a block | **Unblock it by its kind**: yours (a plan that does not hold, a stale premise, an idle item) now; the council's (an open gap, a fix loop) as one sitting per work item, at the smallest size (`council` skill, Called by a block); the owner's in one batch; the builder's, the test writer's and the spec step's back to them. Then run the scan again |
 | A decision only the owner can make | **Ask the owner**: batched, a recommendation first, the exact answer recorded (`product-manager` skill) |
@@ -69,8 +72,9 @@ After each event: one worklist line, then `node factory/tools/monitor.mjs --writ
 
 ## Landing
 
-- **After a land**: remove the worktree of every batch that is fully landed and that you created, keeping its branch (`orphans.mjs --remove`, below). Never integration, merge or mirror worktrees: mark them `protected` in the ledger.
+- **After a land** (to main, that is after the train lands): remove the worktree of every batch that is fully landed and that you created, keeping its branch (`orphans.mjs --remove`, below). Never integration, merge or mirror worktrees: mark them `protected` in the ledger.
 - **Into the integration branch**: first merge the integration branch into the work branch and run the touched tests there; never land on a red run.
+- **One train per window** (`factory/methods/delivery-plan.md`): everything that passed in a test window goes to the merge lane together, in one request after that window. An urgent item (a security fix, a blocker for another lane) travels alone, and its request says why. Re-pins, owner records, docs and kit syncs ride with the train.
 - **To main, only through the merge lane**, with one complete request: branch and head commit; ids; owner approval record or why none is needed; the review file, its verdict and both models; the checks that ran and those left to the merge gate; expected warnings; dependencies. The full suite runs once at integration, and once more in the merge gate, never again for the same commit (the `testing` skill).
 
 ## Answering a lane

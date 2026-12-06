@@ -12,6 +12,7 @@ The scenario skills (`writing-for-agents`, `planning`, `coding`, `testing`, `rev
 | `objectives-and-criteria.md` | whoever writes a milestone, a work item or a requirement, and every review: one objective sentence, criteria a user can observe, each with its counterfactual (`criteria.mjs`) |
 | `slice-tickets.md` | whoever cuts an approved design into a milestone's work items, and their reviewer: a pre-flight fact sheet first (facts as `ref:path:line`, branch and migration collisions, locks and pins, live or frozen tests, what already exists, start-up dependencies), then the tickets (`preflight.mjs`) |
 | `user-journeys.md` | requirements writers, test writers and whoever signs a release: one journey file drives the end-to-end test, the walkthrough and the trace matrix (`journeys.mjs`) |
+| `delivery-plan.md` | the orchestrator, before each test window and when a result does not match the plan: one train per window, stacks assigned, events update the plan instead of dispatching directly |
 | `factory-line.md` | the orchestrator, and any session that finds a defect made earlier: the stations, a defect goes back to where it was made, when to call the council, and the measures of output, economy and time |
 | `branch-lifecycle.md` | whoever cuts or merges a branch: the ledger, the three ends, and removing a worktree safely (`orphans.mjs`) |
 | `test-first.md` | sealed-test writers (rules 5 to 13) and builders (all) |

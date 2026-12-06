@@ -3,7 +3,14 @@
 //   node factory/tools/plan.mjs <plan.md> --verify         also runs every premise's own check command and compares its output
 //   node factory/tools/plan.mjs <plan.md> --can-start <n>  may step n be dispatched: the form holds, a major plan has a clear
 //                                                          independent check, no open owner decision blocks the step, and
-//                                                          every premise that names a command still holds
+//                                                          every premise that names a command still holds, and each
+//                                                          step it says it comes after is checked off. The step that
+//                                                          is the plan check itself needs no earlier check. A step whose
+//                                                          newest record is an unexpected FAIL may not start again until
+//                                                          a line that is not a record is added under Updates
+//   node factory/tools/plan.mjs <plan.md> --record <n> PASS|FAIL <result-file> [--expected FAIL]
+//                                                          append "- <date>: record step <n> PASS|FAIL[ (expected)]: <result-file>"
+//                                                          to Updates; a step that is not in Steps is refused (exit 1)
 // The form and the reasons are in the planning skill (factory/skills/planning/SKILL.md and its references/plan-form.md).
 // It checks form and what a command can show, never whether the plan is wise: that is the independent check's job.
 // A premise's check is run through the shell, like the commands a seal names: run it only on plans your own project wrote.
@@ -29,12 +36,13 @@ const TITLES = { goal: 'Goal and done', premises: 'Premises', requirements: 'Req
 const plain = (s) => s.replace(/\*\*/g, '').trim();
 const short = (s, n = 70) => { const t = plain(s).replace(/\s+/g, ' '); return t.length > n ? `${t.slice(0, n - 3)}...` : t; };
 
-/** The plan as { head: the lines before the first section, sections: { name: its lines, sub-headings included } }. */
+/** The plan as { head: the lines before the first section, sections: { name: its lines, sub-headings included }, ranges: { name: [first line, end] }, lines }. */
 export function parse(text) {
   const lines = text.split(/\r?\n/);
   const heads = [];
   lines.forEach((line, i) => { const m = line.match(/^(#{2,4})\s+(.+?)\s*$/); if (m) heads.push({ i, level: m[1].length, title: plain(m[2]) }); });
   const sections = {};
+  const ranges = {};
   let first = lines.length;
   heads.forEach((h, k) => {
     const name = NAMES.find(([, re]) => re.test(h.title))?.[0];
@@ -42,8 +50,9 @@ export function parse(text) {
     first = Math.min(first, h.i);
     const end = heads.slice(k + 1).find((x) => x.level <= h.level)?.i ?? lines.length;
     sections[name] = lines.slice(h.i + 1, end);
+    ranges[name] = [h.i + 1, end];
   });
-  return { head: lines.slice(0, first), sections };
+  return { head: lines.slice(0, first), sections, ranges, lines };
 }
 
 /** Top-level list items of a section, each with the lines under it. */
@@ -95,9 +104,21 @@ export function steps(lines = []) {
   }).filter(Boolean);
 }
 
+// A step's result, as --record writes it under Updates.
+const RECORD_LINE = /^[-*]\s+(?:\d{4}-\d{2}-\d{2}:?\s+)?record step (\d+[a-z]?) (PASS|FAIL)( \(expected\))?/i;
+
+/** The Updates section's lines, oldest first: { step, pass, expected, text } for a record, null for any other line (a plan change). */
+export function timeline(lines = []) {
+  return bullets(lines).map((b) => {
+    const text = b.split('\n')[0];
+    const m = text.match(RECORD_LINE);
+    return m ? { step: m[1], pass: m[2].toUpperCase() === 'PASS', expected: Boolean(m[3]), text } : null;
+  });
+}
+
 /** The independent checks an Updates section records, oldest first: each { clear }. */
 export function checks(lines = []) {
-  return bullets(lines).filter((b) => /\b(plan|independent|delta)\s+check\b/i.test(b.split('\n')[0]))
+  return bullets(lines).filter((b) => !RECORD_LINE.test(b) && /\b(plan|independent|delta)\s+check\b/i.test(b.split('\n')[0]))
     .map((b) => { const first = b.split('\n')[0]; return { clear: /\bCLEAR\b/.test(first) && !/\bNOT CLEAR\b/.test(first), text: first }; });
 }
 
@@ -170,7 +191,7 @@ export function planProblems(text) {
   const open = table.rows.filter((r) => r.open);
   const runnable = premises.filter((p) => p.check?.command).length;
   const summary = `${size ?? 'unsized'}: ${premises.length} premises (${runnable} with a command), ${table.rows.length} owner decisions (${open.length} open), ${list.length} steps (${list.filter((x) => x.done).length} done)`;
-  return { size, problems, summary, premises, table, list, checks: checks(s.updates) };
+  return { size, problems, summary, premises, table, list, checks: checks(s.updates), timeline: timeline(s.updates) };
 }
 
 /** Run each premise's command and compare what it prints. One problem per premise that no longer holds. */
@@ -194,7 +215,16 @@ export function canStart(text, n, cwd, run = spawnSync) {
   const step = r.list.find((x) => x.id === String(n));
   if (!reasons.length && !step) reasons.push(`no step ${n} in Steps`);
   if (step?.done) reasons.push(`step ${n} is already checked off`);
-  if (r.size === 'major') {
+  // The step that is the plan check itself may start before any check exists: it is what records one.
+  const isCheck = step && /\b(plan|independent|delta)\s+check\b/i.test(step.text.split('\n')[0]);
+  // A step that names the steps it comes after ("after steps 1 and 2", "Input: steps 1, 2 and 3") waits for them.
+  for (const m of step?.text.matchAll(/\b(?:after|input:)\s+steps?\s+((?:\d+[a-z]?(?:\s*,\s*|\s+and\s+)?)+)/gi) ?? []) {
+    for (const id of m[1].match(/\d+[a-z]?/g) ?? []) {
+      const before = r.list.find((x) => x.id === id);
+      if (before && !before.done) reasons.push(`step ${n} comes after step ${id}, which is not checked off`);
+    }
+  }
+  if (r.size === 'major' && !isCheck) {
     const last = r.checks.at(-1);
     if (!last) reasons.push('a major plan needs an independent check before anything is dispatched: none is recorded under Updates');
     else if (!last.clear) reasons.push(`the last independent check is not CLEAR: ${short(last.text, 90)}`);
@@ -203,17 +233,49 @@ export function canStart(text, n, cwd, run = spawnSync) {
   for (const d of r.table.rows.filter((x) => x.open)) {
     if ((d.blocks.match(/\d+[a-z]?/g) ?? []).some((b) => b === String(n) || b === base)) reasons.push(`owner decision ${d.id} is open and blocks step ${n}: ${short(d.decision, 60)}`);
   }
+  // A step that failed without the plan expecting it is not briefed again until the plan says what changed.
+  const at = r.timeline.findLastIndex((t) => t?.step === String(n));
+  const last = r.timeline[at];
+  if (last && !last.pass && !last.expected && r.timeline.slice(at + 1).every(Boolean)) {
+    reasons.push(`step ${n}'s newest record is an unexpected FAIL (${short(last.text.replace(/^[-*]\s+/, ''), 90)}) and the plan has not changed since: add a line under Updates saying what changed, for example "- ${today()}: step ${n} re-briefed after the FAIL: <what changed in the plan or the brief>"`);
+  }
   if (!r.problems.length) reasons.push(...verifyPremises(r.premises, cwd, run));
   return { ok: reasons.length === 0, reasons, summary: r.summary };
 }
 
+const today = () => new Date().toISOString().slice(0, 10);
+
+/** The plan text with one record line appended to Updates. Throws when the step is not in Steps or the plan has no Updates section. */
+export function recordStep(text, n, verdict, resultFile, { expected = false, date = today() } = {}) {
+  const { sections, ranges, lines } = parse(text);
+  if (!steps(sections.steps).some((x) => x.id === String(n))) throw new Error(`no step ${n} in Steps`);
+  if (!ranges.updates) throw new Error('the plan has no Updates section to record in');
+  if (!['PASS', 'FAIL'].includes(verdict)) throw new Error('the verdict is PASS or FAIL');
+  if (expected && verdict !== 'FAIL') throw new Error('--expected applies to a FAIL only');
+  const [from, end] = ranges.updates;
+  let at = end;
+  while (at > from && !lines[at - 1].trim()) at--;
+  const line = `- ${date}: record step ${n} ${verdict}${expected ? ' (expected)' : ''}: ${resultFile}`;
+  return [...lines.slice(0, at), line, ...lines.slice(at)].join('\n');
+}
+
 if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const [file, flag, step] = process.argv.slice(2);
-  const usage = 'usage: plan.mjs <plan.md> [--verify | --can-start <step>]';
-  if (!file || (flag && !['--verify', '--can-start'].includes(flag)) || (flag === '--can-start' && !step)) { console.error(usage); process.exit(2); }
+  const [file, flag, step, ...more] = process.argv.slice(2);
+  const usage = 'usage: plan.mjs <plan.md> [--verify | --can-start <step> | --record <step> PASS|FAIL <result-file> [--expected FAIL]]';
+  const [verdict, resultFile, ...tail] = more;
+  const recordOk = flag !== '--record' || (step && ['PASS', 'FAIL'].includes(verdict) && resultFile && (!tail.length || (verdict === 'FAIL' && tail.length === 2 && tail[0] === '--expected' && tail[1] === 'FAIL')));
+  if (!file || (flag && !['--verify', '--can-start', '--record'].includes(flag)) || (flag === '--can-start' && !step) || !recordOk) { console.error(usage); process.exit(2); }
   if (!fs.existsSync(file)) { console.error(`no plan at ${file}`); process.exit(2); }
   const text = fs.readFileSync(file, 'utf8');
   const cwd = process.cwd();
+  if (flag === '--record') {
+    if (!fs.existsSync(resultFile)) { console.error(`no result file at ${resultFile}`); process.exit(2); }
+    try {
+      fs.writeFileSync(file, recordStep(text, step, verdict, resultFile, { expected: tail.length > 0 }));
+    } catch (e) { console.error(e.message); process.exit(1); }
+    console.log(`recorded step ${step} ${verdict}${tail.length ? ' (expected)' : ''} in ${file}`);
+    process.exit(0);
+  }
   if (flag === '--can-start') {
     const r = canStart(text, step, cwd);
     if (r.ok) { console.log(`step ${step} may start (${r.summary})`); process.exit(0); }
