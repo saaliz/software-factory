@@ -1,0 +1,20 @@
+{
+  "docRoots": ["docs/", "factory/", "work/", ".claude/"],
+  "docExtensions": [".md", ".txt"],
+  "protected": [
+    "*contract*",
+    "schema.sql",
+    "openapi*.y*ml",
+    "events*.y*ml",
+    "screens.y*ml",
+    "*adr*",
+    "*migration*",
+    "*access*",
+    "*tenant*",
+    "*acl*",
+    "review-cap.json",
+    ".claude/settings*",
+    "settings*.json",
+    ".claude/hooks/"
+  ]
+}

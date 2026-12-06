@@ -2,11 +2,18 @@
 //   node factory/tools/run-agent.mjs --cli cursor|codex|claude|gemini --model <m> --cwd <dir> --brief <file> --name <run-name>
 //        [--resume <session-id>] [--read-only] [--dry-run]
 //        (--plan <plan.md> --step <n> [--result <file>] | --no-plan "<reason>")
+//        [--review-of <branch> [--base <ref>] [--owner-override <record>] | --no-review "<reason>"] [--ledger <usage.jsonl>]
 // A run names the plan step it serves, or says why it has none. With --plan and --step it first asks plan.mjs --can-start and
 // refuses with exit 4 when the step may not start (an unexpected FAIL not yet answered by a plan change is one reason). After
 // the run it records PASS or FAIL against the step: the first line of --result, or of the answer when there is no such file,
 // must read "RESULT: PASS" or "RESULT: FAIL"; a failed run, or no such line, records FAIL, and a sign-in failure an expected FAIL.
 // --no-plan "<reason>" is the only way to run without a plan: the reason is written to the record and the ledger.
+// --review-of <branch> marks the run as a review of that branch. Before it starts, reviewcap.mjs classifies the branch (docs or
+// code, from factory/review-cap.json as committed at the base ref) and counts its earlier review records in the project ledger (the
+// top of the git common dir, shared by every worktree, or --ledger): a docs branch with two is refused with exit 4 unless
+// --owner-override <record> names the owner's words. Branch spellings (origin/x, refs/heads/x) count as one. The record and the ledger
+// line then carry kind "review", reviewOf <branch>, changeKind docs|code and the override; a review run is also written to the project ledger.
+// A --read-only run is a review or says it is not: --review-of <branch>, or --no-review "<reason>" (kept in the record); without either, exit 4.
 // Runs the CLI in --cwd with the brief as its prompt and writes, under <cwd>/.local/factory/:
 //   runs/<name>.running.json      { name, cli, model, pid, cwd, started } while it runs (the monitor reads it), removed at the end
 //   runs/<name>-<timestamp>.json  { name, cli, model, session, started, finished, exit, result, usage, readOnly }
@@ -21,6 +28,7 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { canStart, recordStep } from './plan.mjs';
+import { reviewCap, normBranch, sharedLedger } from './reviewcap.mjs';
 
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const usageOf = (input, output, cacheRead, cacheWrite) => ({ input: num(input), output: num(output), cacheRead: num(cacheRead), cacheWrite: num(cacheWrite) });
@@ -207,6 +215,23 @@ export function planTag(opts, cwd = process.cwd()) {
   return { plan: opts.plan, step: String(opts.step) };
 }
 
+/** What a review run says about its branch: the fields for its record. Refuses a third round on a docs branch. */
+export function reviewTag(opts, cwd, ledger) {
+  if (opts.reviewOf && opts.noReview !== undefined) throw new Error('give --review-of <branch> or --no-review "<reason>", not both');
+  if (!opts.reviewOf) {
+    if (opts.ownerOverride !== undefined || opts.base !== undefined) throw new Error('--owner-override and --base belong to --review-of <branch>');
+    if (opts.noReview !== undefined) {
+      if (!String(opts.noReview).trim()) throw new Error('--no-review says why: --no-review "<the reason this read-only run is not a review of a branch>"');
+      return { noReview: String(opts.noReview).trim() };
+    }
+    if (opts.readOnly) throw new Refused('a --read-only run names the branch it reviews, or says it is not a review: give --review-of <branch>, or --no-review "<the reason this run reviews no branch>"');
+    return {};
+  }
+  const r = reviewCap({ ledger, branch: opts.reviewOf, repo: cwd, base: opts.base, ownerOverride: opts.ownerOverride });
+  if (r.refused) throw new Refused(r.reason);
+  return { kind: 'review', reviewOf: normBranch(opts.reviewOf), changeKind: r.changeKind, ...(r.ownerOverride ? { ownerOverride: r.ownerOverride } : {}) };
+}
+
 /** Write the run's PASS or FAIL against its plan step. { step, verdict, expected, resultFile }. */
 export function recordRun(opts, rec, file) {
   let resultFile = file;
@@ -228,7 +253,8 @@ export async function runAgent(opts, { spawnImpl = spawn, spawnSyncImpl = spawnS
   const cwd = path.resolve(opts.cwd);
   const adapter = ADAPTERS[cli];
   if (!adapter) throw new Error(`unknown --cli "${cli}"; one of ${Object.keys(ADAPTERS).join(', ')}`);
-  const tag = planTag(opts);
+  const projectLedger = opts.ledger ? path.resolve(opts.ledger) : sharedLedger(cwd);
+  const tag = { ...planTag(opts), ...reviewTag(opts, cwd, projectLedger) };
   const prompt = opts.prompt ?? fs.readFileSync(opts.brief, 'utf8');
   const cmd = adapter.command({ model, cwd, prompt, resume, readOnly });
   if (dryRun) { log(display(cmd, prompt)); return null; }
@@ -268,7 +294,9 @@ export async function runAgent(opts, { spawnImpl = spawn, spawnSyncImpl = spawnS
   fs.writeFileSync(file, `${JSON.stringify(rec, null, 2)}\n`);
   // The ledger counts tokens; it never keeps the answer.
   const { result: _answer, ...line } = rec;
-  fs.appendFileSync(path.join(cwd, '.local', 'factory', 'usage.jsonl'), `${JSON.stringify(line)}\n`);
+  // A review is counted from the project ledger, so it is written there too (once, when the two are the same file).
+  const ledgers = new Set([path.join(cwd, '.local', 'factory', 'usage.jsonl'), ...(tag.kind === 'review' ? [projectLedger] : [])]);
+  for (const f of ledgers) { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.appendFileSync(f, `${JSON.stringify(line)}\n`); }
   fs.rmSync(runningFile, { force: true });
   return { record: rec, file, ...(tag.plan ? { recorded: recordRun(opts, rec, file) } : {}) };
 }
@@ -291,7 +319,7 @@ if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process
   try { o = parseArgs(process.argv.slice(2)); } catch (e) { console.error(e.message); process.exit(2); }
   const missing = ['cli', 'model', 'cwd', 'brief', 'name'].filter((k) => !o[k]);
   if (missing.length) {
-    console.error(`missing --${missing.join(', --')}\nusage: run-agent.mjs --cli cursor|codex|claude|gemini --model <m> --cwd <dir> --brief <file> --name <run-name> (--plan <plan.md> --step <n> [--result <file>] | --no-plan "<reason>") [--resume <id>] [--read-only] [--dry-run] [--allow-unchecked-auth (gemini: no status command)]`);
+    console.error(`missing --${missing.join(', --')}\nusage: run-agent.mjs --cli cursor|codex|claude|gemini --model <m> --cwd <dir> --brief <file> --name <run-name> (--plan <plan.md> --step <n> [--result <file>] | --no-plan "<reason>") [--review-of <branch> [--base <ref>] [--owner-override <record>] | --no-review "<reason>"] [--ledger <usage.jsonl>] [--resume <id>] [--read-only] [--dry-run] [--allow-unchecked-auth (gemini: no status command)]`);
     process.exit(2);
   }
   if (!o.plan && o.noPlan === undefined) {

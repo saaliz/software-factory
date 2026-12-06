@@ -25,6 +25,7 @@ Either way: the `product-manager` skill fixes the release scope and the journeys
 
 ## 1. Read the state (cheap, every turn)
 
+0. `node factory/tools/kitcheck.mjs --kit <an up-to-date checkout of the kit's master>`: the project's kit files that are behind the kit's master (`--ref`, default `origin/master`) or edited locally, and any skill in this checkout that is untracked or differs from main. Fetch the kit first: it compares with `origin/master`, not with whatever the checkout's HEAD is on, and it prints the ref and commit it used and a note when the checkout is on another branch. Exit 1 means this session may be working from skills the project has not agreed: sync or remove them before dispatching. Without `--kit` it compares only the skills.
 1. `node factory/tools/monitor.mjs --slots <N>`: running runs, idle slots, died, stalled or failed runs, and token budgets.
    Then `node factory/tools/blocked.mjs --plans <where the plans are>`: every work item and plan that cannot move, grouped by who unblocks it. Unblock before you dispatch: an idle slot beside a blocked item is the block's fault, not the slot's.
 2. The open items at the top of the worklist, and the owner's queue.
@@ -50,7 +51,11 @@ When events arrive together, take a red main branch first, then an idle slot, th
 
 ## 3. Run any model through one runner
 
-`node factory/tools/run-agent.mjs --cli cursor|codex|claude|gemini --model <m> --cwd <worktree> --brief <file> --name <slot-item> [--read-only] [--resume <id>]`
+`node factory/tools/run-agent.mjs --cli cursor|codex|claude|gemini --model <m> --cwd <worktree> --brief <file> --name <slot-item> (--plan <plan> --step <n> | --no-plan "<reason>") [--review-of <branch> | --no-review "<reason>"] [--read-only] [--resume <id>]`
+
+- **Every run names its plan step, or says why it has none.** `--plan` and `--step` ask `plan.mjs --can-start` first and refuse (exit 4) a step that may not start, such as one whose last run failed unexpectedly and whose plan has not changed since; afterwards the run's result (its first line, `RESULT: PASS` or `RESULT: FAIL`) is recorded against the step. `--no-plan` is the only way round it, and its reason goes in the ledger.
+- **A review is run with `--review-of <branch>`; a read-only run is a review or says it is not.** `--read-only` without `--review-of <branch>` or `--no-review "<reason>"` is refused (exit 4). Reviews are counted per branch (`origin/x` and `refs/heads/x` are `x`) from one project ledger in the top of the git common dir, whichever worktree ran them. A docs branch gets no third round without the owner's recorded words (`--owner-override <record>`); the full rule is in the `review` skill.
+- **A builder and a test writer each work under a role hook.** In the worktree, `node factory/tools/rolehook.mjs install --role builder|test-writer --item work/<item>` makes a commit into the other role's paths fail, and keeps the repository's own hooks (symlinked ones and a global `core.hooksPath` too). It copies `rolehook.mjs` into the hooks folder and the hook runs that copy. A builder needs the item sealed: with no `seal.json` it exits 2. **Record the commit a role's run starts from when you dispatch it.** After each run, check from the orchestrator's own checkout, never the worktree's copy of the script (the builder can edit `factory/tools/`): `node <orchestrator checkout>/factory/tools/rolehook.mjs check --role <role> --item work/<item> --base <the commit the run started from>`, with the shell in the worktree. `--base` is required, because the test writer and the builder commit on one branch and each must not be held to the other's commits; a merge commit counts for what it changes against its first parent. A hook can be skipped by `--no-verify`, the check cannot. `remove` takes the hook off when the worktree is reused.
 
 - It gives every model the same record (result, session, token counts) and appends to the usage ledger, so cost per work item is comparable across vendors.
 - **Roles by model**: the builder, the test writer and the reviewer each run on a different model. The reviewer is never the author's model.

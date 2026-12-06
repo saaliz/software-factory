@@ -12,14 +12,14 @@ The scenario skills (`writing-for-agents`, `planning`, `coding`, `testing`, `rev
 | `objectives-and-criteria.md` | whoever writes a milestone, a work item or a requirement, and every review: one objective sentence, criteria a user can observe, each with its counterfactual (`criteria.mjs`) |
 | `slice-tickets.md` | whoever cuts an approved design into a milestone's work items, and their reviewer: a pre-flight fact sheet first (facts as `ref:path:line`, branch and migration collisions, locks and pins, live or frozen tests, what already exists, start-up dependencies), then the tickets (`preflight.mjs`) |
 | `user-journeys.md` | requirements writers, test writers and whoever signs a release: one journey file drives the end-to-end test, the walkthrough and the trace matrix (`journeys.mjs`) |
-| `delivery-plan.md` | the orchestrator, before each test window and when a result does not match the plan: one train per window, stacks assigned, events update the plan instead of dispatching directly |
+| `delivery-plan.md` | the orchestrator, before each test window and when a result does not match the plan: one train per window, stacks assigned, events update the plan instead of dispatching directly; results go in with `plan.mjs --record`, and `--can-start` refuses a step after an unexpected FAIL until the plan changes |
 | `factory-line.md` | the orchestrator, and any session that finds a defect made earlier: the stations, a defect goes back to where it was made, when to call the council, and the measures of output, economy and time |
 | `branch-lifecycle.md` | whoever cuts or merges a branch: the ledger, the three ends, and removing a worktree safely (`orphans.mjs`) |
-| `test-first.md` | sealed-test writers (rules 5 to 13) and builders (all) |
+| `test-first.md` | sealed-test writers (rules 5 to 13) and builders (all); `rolehook.mjs install` (role builder or test-writer) makes the commit refuse the other role's paths |
 | `proof-table.md` | whoever proves a piece of work, before the first test; the builder and the reviewer after: one row a claim, its level (always, once, none), its proof, what that catches and misses. For new behaviour, repairs, refactors, tools, data changes and records. Proposed, not yet run |
 | `affected-testing.md` | repair builders and reviewers: exact changed-behavior regressions, direct contracts and separate full checkpoints |
 | `diagnosing.md` | any session given a defect, a flaky test or something slow |
-| `review.md` | every review, and whoever writes a review brief: the two axes, then rounds (one full review at the end, the delta after it, a stated bar) |
+| `review.md` | every review, and whoever writes a review brief: the two axes, then rounds (one full review at the end, the delta after it, a stated bar; at most two rounds for a docs branch, enforced by `reviewcap.mjs`) |
 | `handoff.md` | every final note |
 | `retro.md` | one short session after each release |
 | `throughput.md` | one session when the rate of criteria proven stalls, or before adding a lane or a machine |

@@ -94,7 +94,7 @@ test('--dry-run prints the command with <brief> and runs nothing', async () => {
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'run-agent-'));
   const said = [];
   let spawned = false;
-  await runAgent({ cli: 'codex', model: 'm1', cwd, prompt: 'the secret brief', name: 'r', readOnly: true, dryRun: true },
+  await runAgent({ cli: 'codex', model: 'm1', cwd, prompt: 'the secret brief', name: 'r', readOnly: true, noReview: 'a dry run, no branch', dryRun: true },
     { spawnImpl: () => { spawned = true; }, log: (s) => said.push(s) });
   assert.equal(spawned, false);
   // A Windows path has backslashes, so the printed command quotes it; a POSIX temp path prints bare.
@@ -329,4 +329,92 @@ test('the command line refuses a run that names neither a plan step nor a reason
   assert.equal(run('--plan', plan, '--step', '2').status, 0);
   assert.equal(run('--no-plan', 'a one-off').status, 0);
   assert.equal(run('--no-plan', '').status, 2);
+});
+
+function reviewRepo() {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'run-agent-')));
+  const sh = (...a) => { const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: dir, encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); };
+  sh('init', '-q', '-b', 'main'); fs.writeFileSync(path.join(dir, 'README.md'), 'x\n'); sh('add', '-A'); sh('commit', '-q', '-m', 'start');
+  for (const [b, p] of [['docs-b', 'docs/b.md'], ['docs-contract', 'docs/contracts/c.md']]) {
+    sh('checkout', '-q', '-b', b, 'main'); fs.mkdirSync(path.dirname(path.join(dir, p)), { recursive: true }); fs.writeFileSync(path.join(dir, p), 'x\n'); sh('add', '-A'); sh('commit', '-q', '-m', b);
+  }
+  sh('checkout', '-q', 'main');
+  return dir;
+}
+
+test('a review run is recorded as kind review with its branch and change kind; the third docs review is refused (exit 4) and a contracts branch is not capped', async () => {
+  const cwd = reviewRepo();
+  const go = (name, branch, extra = {}) => runAgent({ cli: 'cursor', model: 'm', cwd, prompt: 'P', name, noPlan: 'a review outside any plan', reviewOf: branch, readOnly: true, ...extra }, { spawnImpl: okRun('ok'), spawnSyncImpl: signedIn });
+  const first = await go('rv1', 'docs-b');
+  assert.deepEqual([first.record.kind, first.record.reviewOf, first.record.changeKind], ['review', 'docs-b', 'docs']);
+  await go('rv2', 'docs-b');
+  const ledger = () => fs.readFileSync(path.join(cwd, '.local/factory/usage.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  assert.deepEqual(ledger().map((l) => [l.kind, l.reviewOf, l.changeKind]), [['review', 'docs-b', 'docs'], ['review', 'docs-b', 'docs']]);
+  await assert.rejects(go('rv3', 'docs-b'), (e) => e.exitCode === 4 && /docs branch .* with 2 earlier review records/.test(e.message));
+  assert.equal(ledger().length, 2, 'the refused run left no line');
+  // The owner's words let it through, and the ledger keeps them.
+  const third = await go('rv3', 'docs-b', { ownerOverride: 'OR-2026-12-06-THIRD-ROUND' });
+  assert.equal(third.record.ownerOverride, 'OR-2026-12-06-THIRD-ROUND');
+  assert.equal(ledger().at(-1).ownerOverride, 'OR-2026-12-06-THIRD-ROUND');
+  // A branch that touches contracts is code: never capped.
+  for (const n of ['c1', 'c2', 'c3']) assert.equal((await go(n, 'docs-contract')).record.changeKind, 'code');
+  // Without --review-of the record is the plain one, and the review flags alone are refused.
+  const plain = await runAgent({ cli: 'cursor', model: 'm', cwd, prompt: 'P', name: 'p', noPlan: 'x' }, { spawnImpl: okRun('ok'), spawnSyncImpl: signedIn });
+  assert.equal(plain.record.kind, undefined);
+  await assert.rejects(runAgent({ cli: 'cursor', model: 'm', cwd, prompt: 'P', name: 'p', noPlan: 'x', ownerOverride: 'OR-1' }), /belong to --review-of/);
+});
+
+test('the command line refuses a third docs review with exit 4 and names --owner-override', () => {
+  const cwd = reviewRepo();
+  fs.mkdirSync(path.join(cwd, '.local/factory'), { recursive: true });
+  fs.writeFileSync(path.join(cwd, '.local/factory/usage.jsonl'), `${JSON.stringify({ kind: 'review', reviewOf: 'docs-b' })}\n${JSON.stringify({ kind: 'review', reviewOf: 'docs-b' })}\n`);
+  fs.writeFileSync(path.join(cwd, 'brief.md'), 'P');
+  const run = (...a) => spawnSync(process.execPath, [path.join(here, 'run-agent.mjs'), '--cli', 'cursor', '--model', 'm', '--cwd', cwd, '--brief', path.join(cwd, 'brief.md'), '--name', 'x', '--no-plan', 'review', '--dry-run', ...a], { encoding: 'utf8' });
+  const refused = run('--review-of', 'docs-b');
+  assert.equal(refused.status, 4);
+  assert.match(refused.stderr, /--owner-override <record>/);
+  assert.equal(run('--review-of', 'docs-b', '--owner-override', 'OR-2026-12-06-X').status, 0);
+  assert.equal(run('--review-of', 'docs-contract').status, 0);
+  assert.equal(run('--review-of', 'no-such-branch').status, 2);
+});
+
+test('F9: a read-only run names the branch it reviews or says it is not a review; the reason is kept', async () => {
+  const cwd = reviewRepo();
+  const base = { cli: 'cursor', model: 'm', cwd, prompt: 'P', noPlan: 'x', readOnly: true };
+  const run = (name, extra) => runAgent({ ...base, name, ...extra }, { spawnImpl: okRun('ok'), spawnSyncImpl: signedIn });
+  await assert.rejects(run('ro1', {}), (e) => e.exitCode === 4 && /--review-of <branch>, or --no-review/.test(e.message));
+  await assert.rejects(run('ro2', { reviewOf: 'docs-b', noReview: 'both' }), /not both/);
+  await assert.rejects(run('ro3', { noReview: '  ' }), /--no-review says why/);
+  const ok = await run('ro4', { noReview: 'a read of the logs' });
+  assert.equal(ok.record.noReview, 'a read of the logs');
+  assert.equal(ok.record.kind, undefined, 'not counted as a review');
+  // a run that is not read-only needs neither
+  assert.equal((await runAgent({ ...base, readOnly: false, name: 'rw' }, { spawnImpl: okRun('ok'), spawnSyncImpl: signedIn })).record.noReview, undefined);
+  const brief = path.join(cwd, 'brief.md'); fs.writeFileSync(brief, 'P');
+  const cli = (...a) => spawnSync(process.execPath, [path.join(here, 'run-agent.mjs'), '--cli', 'cursor', '--model', 'm', '--cwd', cwd, '--brief', brief, '--name', 'x', '--no-plan', 'r', '--read-only', '--dry-run', ...a], { encoding: 'utf8' });
+  assert.equal(cli().status, 4);
+  assert.match(cli().stderr, /--no-review/);
+  assert.equal(cli('--no-review', 'not a branch review').status, 0);
+  assert.equal(cli('--review-of', 'docs-b').status, 0);
+});
+
+test('F9: reviews are counted by branch whatever the spelling, and from one ledger shared by the worktrees', async () => {
+  const cwd = reviewRepo();
+  const git = (...a) => { const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd, encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); };
+  git('worktree', 'add', '-q', '-b', 'wt-a', path.join(cwd, '..', `${path.basename(cwd)}-a`), 'main');
+  git('worktree', 'add', '-q', '-b', 'wt-b', path.join(cwd, '..', `${path.basename(cwd)}-b`), 'main');
+  const wtA = fs.realpathSync(path.join(cwd, '..', `${path.basename(cwd)}-a`));
+  const wtB = fs.realpathSync(path.join(cwd, '..', `${path.basename(cwd)}-b`));
+  const go = (where, name, branch) => runAgent({ cli: 'cursor', model: 'm', cwd: where, prompt: 'P', name, noPlan: 'r', reviewOf: branch, readOnly: true }, { spawnImpl: okRun('ok'), spawnSyncImpl: signedIn });
+  await go(wtA, 'a1', 'docs-b');
+  await go(wtB, 'b1', 'refs/heads/docs-b'); // another worktree, another spelling: still the second review
+  const shared = path.join(cwd, '.local/factory/usage.jsonl');
+  assert.equal(fs.readFileSync(shared, 'utf8').trim().split('\n').length, 2, 'both runs are in the project ledger');
+  assert.equal(JSON.parse(fs.readFileSync(shared, 'utf8').trim().split('\n')[1]).reviewOf, 'docs-b', 'the spelling is normalised in the record');
+  await assert.rejects(go(wtA, 'a2', 'docs-b'), (e) => e.exitCode === 4 && /with 2 earlier review records/.test(e.message));
+  await assert.rejects(go(cwd, 'm2', 'docs-b'), (e) => e.exitCode === 4);
+  // an explicit --ledger is the one counted
+  const other = path.join(cwd, 'other.jsonl');
+  fs.writeFileSync(other, `${JSON.stringify({ kind: 'review', reviewOf: 'docs-b' })}\n${JSON.stringify({ kind: 'review', reviewOf: 'docs-b' })}\n`);
+  await assert.rejects(runAgent({ cli: 'cursor', model: 'm', cwd: wtA, prompt: 'P', name: 'l1', noPlan: 'r', reviewOf: 'docs-b', readOnly: true, ledger: other }, { spawnImpl: okRun('ok'), spawnSyncImpl: signedIn }), (e) => e.exitCode === 4);
 });

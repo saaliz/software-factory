@@ -204,7 +204,7 @@ test('a record lands at the end of Updates, dated, and a step that is not in Ste
   assert.match(canStart(old, '1', os.tmpdir()).reasons.join('\n'), /no step 1|Steps has no/);
 });
 
-test('after an unexpected FAIL the step is refused until a plan change is written; a PASS, an expected FAIL or a later record of that step clears it', () => {
+test('after an unexpected FAIL the step is refused until a plan change is written; a PASS or an expected FAIL recorded after a plan change clears it, and no record without a plan change does', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'factory-plan-'));
   const failed = recordStep(NO_DECISIONS(), '2', 'FAIL', 'runs/2.md', { date: '2026-12-06' });
   const refused = canStart(failed, '2', dir);
@@ -220,9 +220,16 @@ test('after an unexpected FAIL the step is refused until a plan change is writte
   // The change must be newer than the FAIL: an older line does not unblock it.
   const older = NO_DECISIONS({ updates: '- 2026-12-03: plan written.\n- 2026-12-03: independent plan check: CLEAR.\n- 2026-12-04: scope note.' });
   assert.equal(canStart(recordStep(older, '2', 'FAIL', 'r.md'), '2', dir).ok, false);
-  // An expected FAIL (the environment, known in advance) and a later PASS do not block.
+  // An expected FAIL (the environment, known in advance) does not block.
   assert.equal(canStart(recordStep(NO_DECISIONS(), '2', 'FAIL', 'r.md', { expected: true }), '2', dir).ok, true);
-  assert.equal(canStart(recordStep(failed, '2', 'PASS', 'r2.md'), '2', dir).ok, true);
+  // F6: no later record of the step unblocks it: --record refuses until a plan change is written
+  assert.throws(() => recordStep(failed, '2', 'PASS', 'r2.md'), /refused to record: step 2's newest record is an unexpected FAIL .*add a line under Updates/);
+  assert.throws(() => recordStep(failed, '2', 'FAIL', 'r2.md', { expected: true }), /refused to record/);
+  assert.throws(() => recordStep(failed, '2', 'FAIL', 'r2.md'), /refused to record/);
+  // after the plan change the record is accepted, and a PASS clears the block
+  assert.equal(canStart(recordStep(changed, '2', 'PASS', 'r2.md'), '2', dir).ok, true);
+  // another step's records are not blocked by step 2
+  assert.doesNotThrow(() => recordStep(failed, '3', 'PASS', 'r3.md'));
   // A record line is not read as an independent check.
   assert.equal(planProblems(failed).checks.length, 1);
 });
@@ -242,6 +249,10 @@ test('the command line records a step, refuses an unknown step, and a refused re
   const held = run(file, '--can-start', '2');
   assert.equal(held.status, 1);
   assert.match(held.stderr, /unexpected FAIL .* add a line under Updates/);
+  const refused = run(file, '--record', '2', 'PASS', result);
+  assert.equal(refused.status, 1, 'F6: --record refuses while the step is blocked');
+  assert.match(refused.stderr, /refused to record: step 2's newest record is an unexpected FAIL/);
+  assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /record step 2 PASS/);
   const missing = run(file, '--record', '9', 'FAIL', result);
   assert.equal(missing.status, 1);
   assert.match(missing.stderr, /no step 9 in Steps/);
