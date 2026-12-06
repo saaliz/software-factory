@@ -330,3 +330,50 @@ test('the command line refuses a run that names neither a plan step nor a reason
   assert.equal(run('--no-plan', 'a one-off').status, 0);
   assert.equal(run('--no-plan', '').status, 2);
 });
+
+function reviewRepo() {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'run-agent-')));
+  const sh = (...a) => { const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: dir, encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); };
+  sh('init', '-q', '-b', 'main'); fs.writeFileSync(path.join(dir, 'README.md'), 'x\n'); sh('add', '-A'); sh('commit', '-q', '-m', 'start');
+  for (const [b, p] of [['docs-b', 'docs/b.md'], ['docs-contract', 'docs/contracts/c.md']]) {
+    sh('checkout', '-q', '-b', b, 'main'); fs.mkdirSync(path.dirname(path.join(dir, p)), { recursive: true }); fs.writeFileSync(path.join(dir, p), 'x\n'); sh('add', '-A'); sh('commit', '-q', '-m', b);
+  }
+  sh('checkout', '-q', 'main');
+  return dir;
+}
+
+test('a review run is recorded as kind review with its branch and change kind; the third docs review is refused (exit 4) and a contracts branch is not capped', async () => {
+  const cwd = reviewRepo();
+  const go = (name, branch, extra = {}) => runAgent({ cli: 'cursor', model: 'm', cwd, prompt: 'P', name, noPlan: 'a review outside any plan', reviewOf: branch, readOnly: true, ...extra }, { spawnImpl: okRun('ok'), spawnSyncImpl: signedIn });
+  const first = await go('rv1', 'docs-b');
+  assert.deepEqual([first.record.kind, first.record.reviewOf, first.record.changeKind], ['review', 'docs-b', 'docs']);
+  await go('rv2', 'docs-b');
+  const ledger = () => fs.readFileSync(path.join(cwd, '.local/factory/usage.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  assert.deepEqual(ledger().map((l) => [l.kind, l.reviewOf, l.changeKind]), [['review', 'docs-b', 'docs'], ['review', 'docs-b', 'docs']]);
+  await assert.rejects(go('rv3', 'docs-b'), (e) => e.exitCode === 4 && /docs branch .* with 2 earlier review records/.test(e.message));
+  assert.equal(ledger().length, 2, 'the refused run left no line');
+  // The owner's words let it through, and the ledger keeps them.
+  const third = await go('rv3', 'docs-b', { ownerOverride: 'OR-2026-12-06-THIRD-ROUND' });
+  assert.equal(third.record.ownerOverride, 'OR-2026-12-06-THIRD-ROUND');
+  assert.equal(ledger().at(-1).ownerOverride, 'OR-2026-12-06-THIRD-ROUND');
+  // A branch that touches contracts is code: never capped.
+  for (const n of ['c1', 'c2', 'c3']) assert.equal((await go(n, 'docs-contract')).record.changeKind, 'code');
+  // Without --review-of the record is the plain one, and the review flags alone are refused.
+  const plain = await runAgent({ cli: 'cursor', model: 'm', cwd, prompt: 'P', name: 'p', noPlan: 'x' }, { spawnImpl: okRun('ok'), spawnSyncImpl: signedIn });
+  assert.equal(plain.record.kind, undefined);
+  await assert.rejects(runAgent({ cli: 'cursor', model: 'm', cwd, prompt: 'P', name: 'p', noPlan: 'x', ownerOverride: 'OR-1' }), /belong to --review-of/);
+});
+
+test('the command line refuses a third docs review with exit 4 and names --owner-override', () => {
+  const cwd = reviewRepo();
+  fs.mkdirSync(path.join(cwd, '.local/factory'), { recursive: true });
+  fs.writeFileSync(path.join(cwd, '.local/factory/usage.jsonl'), `${JSON.stringify({ kind: 'review', reviewOf: 'docs-b' })}\n${JSON.stringify({ kind: 'review', reviewOf: 'docs-b' })}\n`);
+  fs.writeFileSync(path.join(cwd, 'brief.md'), 'P');
+  const run = (...a) => spawnSync(process.execPath, [path.join(here, 'run-agent.mjs'), '--cli', 'cursor', '--model', 'm', '--cwd', cwd, '--brief', path.join(cwd, 'brief.md'), '--name', 'x', '--no-plan', 'review', '--dry-run', ...a], { encoding: 'utf8' });
+  const refused = run('--review-of', 'docs-b');
+  assert.equal(refused.status, 4);
+  assert.match(refused.stderr, /--owner-override <record>/);
+  assert.equal(run('--review-of', 'docs-b', '--owner-override', 'OR-2026-12-06-X').status, 0);
+  assert.equal(run('--review-of', 'docs-contract').status, 0);
+  assert.equal(run('--review-of', 'no-such-branch').status, 2);
+});

@@ -279,3 +279,23 @@ test('installed, the merge tools import what they need from factory/tools and pr
     assert.match(r.stderr, /usage: node factory\/tools\//, tool);
   }
 });
+
+test('an install writes the review cap config from the kit and the kit commit it came from, and the new tools', () => {
+  const kit = path.dirname(fileURLToPath(import.meta.url));
+  const target = fresh();
+  install(target);
+  assert.equal(fs.readFileSync(path.join(target, 'factory/review-cap.json'), 'utf8'), fs.readFileSync(path.join(kit, 'core/review-cap.json'), 'utf8'));
+  for (const tool of ['plan', 'run-agent', 'rolehook', 'reviewcap', 'kitcheck']) assert.ok(fs.existsSync(path.join(target, `factory/tools/${tool}.mjs`)), tool);
+  const head = spawnSync('git', ['-C', kit, 'rev-parse', 'HEAD'], { encoding: 'utf8' });
+  if (head.status === 0) assert.equal(fs.readFileSync(path.join(target, 'factory/KIT_VERSION'), 'utf8'), `${head.stdout.trim()}\n`);
+  else assert.ok(!fs.existsSync(path.join(target, 'factory/KIT_VERSION')), 'outside a git checkout the kit commit is not known, so none is written');
+  // A project's own copy is kept on a second install, and the installed tools import from where they are installed.
+  fs.writeFileSync(path.join(target, 'factory/review-cap.json'), '{"docRoots":["manual/"],"protected":[]}\n');
+  assert.ok(install(target).kept.includes('factory/review-cap.json'));
+  assert.match(fs.readFileSync(path.join(target, 'factory/review-cap.json'), 'utf8'), /manual/);
+  for (const tool of ['run-agent', 'reviewcap', 'kitcheck', 'rolehook']) {
+    const r = run(target, path.join(target, `factory/tools/${tool}.mjs`), ...(tool === 'kitcheck' ? ['--frob', 'x'] : []));
+    assert.equal(r.status, 2, `${tool}: ${r.stderr}`);
+    assert.match(r.stderr, /usage|missing/i, tool);
+  }
+});

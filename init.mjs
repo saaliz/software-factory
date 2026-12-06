@@ -7,12 +7,14 @@
 //       package-tests and sweep scripts, factory/records/, and .claude/settings.json
 //       naming the factory-harness plugin (only if absent; otherwise it prints what to add)
 // What it writes: AGENTS.md and CLAUDE.md (if absent), factory/ (methods, tools, forms, council seats, decisions),
+// factory/review-cap.json (the review cap's docs roots and protected paths), factory/KIT_VERSION (the kit commit it came from),
 // factory/skills/ (portable: the council, the scenario skills AGENTS.md routes to, and the step and workflow skills, each
 // with its references), optional host copies, and work/ with a .gitignore for each item's tmp folder.
 // --skills-dir <relative folder|none> chooses host copies; default .claude/skills.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
 
 const kit = path.dirname(fileURLToPath(import.meta.url));
 const files = (dir) => fs.readdirSync(path.join(kit, dir), { withFileTypes: true }).filter((e) => e.isFile()).map((e) => e.name);
@@ -30,6 +32,11 @@ export function skillPlan(skillsDir = '.claude/skills') {
     ...tree('skills').map((f) => [f.slice('skills/'.length), f]),
   ];
   return destinations.flatMap((dest) => skills.map(([relative, from]) => [`${dest}/${relative}`, { from }]));
+}
+/** The kit commit this install comes from, which `factory/tools/kitcheck.mjs` compares the project's kit files with; null outside a git checkout. */
+export function kitVersion() {
+  const r = spawnSync('git', ['-C', kit, 'rev-parse', 'HEAD'], { encoding: 'utf8' });
+  return r.status === 0 && /^[0-9a-f]{7,64}$/.test(r.stdout.trim()) ? r.stdout.trim() : null;
 }
 const WORK_README = `# work — the work items
 
@@ -87,6 +94,7 @@ export function plan({ profile = 'light', marketplace, skillsDir = '.claude/skil
     ['factory/token-economy.md', { from: 'core/token-economy.md' }],
     ['factory/affected.json', { from: 'core/affected.template.json' }],
     ['factory/affected.example.json', { from: 'core/affected.example.json' }],
+    ['factory/review-cap.json', { from: 'core/review-cap.json' }],
     ['factory/council/SEATS.md', { from: 'council/SEATS.template.md' }],
     ['factory/council/decision.md', { from: 'council/decision.template.md' }],
     ['factory/council/process-change.md', { from: 'council/process-change.template.md' }],
@@ -99,6 +107,8 @@ export function plan({ profile = 'light', marketplace, skillsDir = '.claude/skil
   for (const f of files('council/seats')) out.push([`factory/council/seats/${f}`, { from: `council/seats/${f}` }]);
   for (const f of files('light/tools').filter((n) => !n.endsWith('.test.mjs'))) out.push([`factory/tools/${f}`, { from: `light/tools/${f}` }]);
   out.push(...skillPlan(skillsDir));
+  const version = kitVersion();
+  if (version) out.push(['factory/KIT_VERSION', { text: `${version}\n` }]);
   if (profile === 'harness') out.push(...harnessPlan({ marketplace }));
   else {
     for (const name of ['config', 'handoffs', 'project-heartbeat', 'signals', 'supervise']) {

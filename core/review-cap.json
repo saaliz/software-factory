@@ -1,0 +1,15 @@
+{
+  "docRoots": ["docs/", "factory/", "work/", ".claude/"],
+  "protected": [
+    "*contract*",
+    "schema.sql",
+    "openapi*.yaml",
+    "events*.yaml",
+    "screens.yaml",
+    "docs/adr/",
+    "*migration*",
+    "*access*",
+    "*tenant*",
+    "*acl*"
+  ]
+}

@@ -4,7 +4,7 @@ Owner direction: <the decision files or ids, and the owner's words>.
 Status: <plan | in progress | done>.
 
 <!-- Copy this file to where the project keeps its plans. Delete every <...> and these comment lines. -->
-<!-- `node factory/tools/plan.mjs <this file>` checks the form; `--verify` runs the premise commands; `--can-start <n>` says whether step n may be dispatched. -->
+<!-- `node factory/tools/plan.mjs <this file>` checks the form; `--verify` runs the premise commands; `--can-start <n>` says whether step n may be dispatched; `--record <n> PASS|FAIL <result-file>` writes a step's result under Updates. -->
 <!-- A small activity needs only "Goal and done". A medium one needs Goal, Premises, Requirements, Owner decisions and Steps. A major one needs every section. -->
 
 ## Goal and done

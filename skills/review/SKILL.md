@@ -21,6 +21,7 @@ A review is for meaning. Scripts check facts first, and the review reads what sc
 5. **State the bar**: must-fix only if a statement is false, a rule is broken, or it would be built wrong. Wording and improvements can follow.
 6. **No "anything else" question.** Name exactly what to check, where and why: focused, not short. There is no word limit.
 7. **Every later round is delta-only**: review only the diff since the reviewed commit, and say fixed or not fixed for each listed finding.
+8. **A docs or process branch gets one full review and one delta, then the owner.** Run reviews through `run-agent.mjs --review-of <branch>`: `reviewcap.mjs` classifies the branch from `factory/review-cap.json` (docs only when every path is under a docs root and none is a contract, schema, ADR, migration or access path) and refuses a third round on a docs branch with exit 4. Only the owner's recorded words lift it: `--owner-override <record>`. A code branch is never capped here.
 
 The `factory-review` step skill holds the steps for a work item; `factory/methods/review.md` holds the method.
 
