@@ -28,6 +28,10 @@ The scenario skills (`writing-for-agents`, `planning`, `coding`, `testing`, `bui
 | `vendor-lane.md` | the orchestrator and a lane driver: a second vendor builds a whole module in its own lane while Claude seals, tests and merges: clone per cut, judging-file check, launcher, measures, Windows notes |
 | `shared-test-database.md` | a tooling session, with several lanes: one test database at the main schema, one seed, a tenant per test (in trial, not yet measured) |
 | `machine-capacity.md` | the orchestrator, before adding a lane or when the machine is slow: heavy-job slots, a cap per lane, a free-RAM floor for lane jobs only |
+| `three-test-layers.md` | the orchestrator and every builder brief: builders and per-round gates run fast tests only, the nightly runs changed modules' acceptance alone, the weekend runs everything end to end. In trial since 7 Dec 2026 |
+| `mirror-tests.md` | test writers and the orchestrator: a fast twin for every sealed criterion in a `Mirror/` folder that builders may not touch; coverage and parity checks. In trial since 7 Dec 2026 |
+| `data-coordinator.md` | the orchestrator, every lane and every builder that needs a schema change: one session owns migrations, seam data classes, doubles and the shared test database; its check (0 go, 1 refuse, 2 hold) gates every candidate. In trial since 7 Dec 2026 |
+| `lane-loop.md` | the orchestrator and a lane driver: the lane runs itself through its states, and its decisions come back as a review queue (drift, too far, council, stall). In trial since 7 Dec 2026 |
 | `thick-cut.md` | the orchestrator and every brief of a cut, when criteria merge and nothing new can be done by a person: interfaces and skeletons once, the interface freeze and the screens once a milestone, then six steps a cut, back end proven before front end. Proposed, not yet run |
 | `deep-modules.md` | anyone designing or judging an interface |
 | `questionnaire.md` | questions for the owner or a human expert |

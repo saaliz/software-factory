@@ -1,0 +1,44 @@
+# Data coordinator
+
+New 7 December 2026, in trial. The owner asked for "one coordinator session among all lanes for 1. Db migration 2. Class and data changes. So one session becomes the data expert."
+
+**Why.** When several lanes build in parallel, each picks the module's "next" migration number and adds the tables it needs. On the first project this left 21 groups of duplicate migration numbers. Two lanes could add the same column. A candidate's unreviewed migration could reach the shared test database and break everyone's runs.
+
+## What it owns
+
+One session; nobody else changes these without its review:
+- every migration, the migration runner and the database bootstrap;
+- records and enums that cross a module seam (interfaces, generated contracts, shared types);
+- hand-written test doubles that stand for another module's stored data;
+- the shared test database: its schema, seed and preparation tools.
+
+## Its system
+
+1. **A ledger** of claimed migration numbers per module, with owner and purpose, and the full apply order as it stands in the database. The ledger is read from the coordinator's own branch, so a sign-off takes effect without a merge.
+2. **A check on every candidate** (base = integration tip, tip = candidate), with one reason a line:
+   - Exit 0, go on: no data change, or every change is signed off.
+   - Exit 1, refuse: an edit to or deletion of an applied migration; a duplicate, earlier or badly named number; a table or column another unreleased migration already makes; any change to the coordinator's own files.
+   - Exit 2, hold: any new migration, a changed or removed seam record or enum, or a change to how a database is built or seeded. Also when the check itself cannot run: it never passes by failing.
+3. **One applier:**
+   - every fast run gets a database built for exactly its migration set, named by a hash of that set, so a rejected candidate's migration never sits in a database someone else uses;
+   - only the nightly (or the coordinator) moves the shared database, and only to a commit on the integration line.
+4. **Doubles parity.** A test double that accepts writes must refuse what the real module and its table refuse, with a parity test beside it.
+
+## The lane's side
+
+- Run the check before each candidate's gate. Exit 1 rejects the candidate into the next round, with the reasons in its brief. Exit 2 holds the module and re-runs the check every few minutes until the coordinator signs off or refuses. Every hold, refusal and release goes to the orchestrator's review queue.
+- Run every gate and fast suite through the applier's per-set database.
+- Builders write a schema change as a new numbered file and end their final answer with a `## Data changes` section: `module | file | table.column | why the criterion needs it`. They never apply migrations to a shared database.
+
+## Talking to it
+
+- Claude sessions (the orchestrator, lane drivers, other coordinators) message it directly.
+- Headless builders (Codex runs) cannot hold a conversation. They reach it through files: their `## Data changes` section, and the hold the check puts on their commit.
+- Decisions on money, real sends, safeguarding people or security still go to the council, never to the coordinator.
+
+## Lessons from its first day
+
+- Check before you trust a word: "mock" suites in 8 of 10 modules started PostgreSQL.
+- The modules had no in-memory stores; services ran SQL directly. Do not write an in-memory copy of a table: it is a second schema that drifts. Fast tests that need data use the real services on a per-set database.
+- Never rename or "clean up" an applied migration, not even its line endings: checksums are the runner's, and the order already in the database is the truth. Record that order; stop new collisions.
+- The lane depends on the coordinator's tools: keep the checkout they run from working at all times.
