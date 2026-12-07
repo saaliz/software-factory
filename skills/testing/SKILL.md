@@ -38,7 +38,7 @@ Add a kind of test only for a defect class the others cannot catch.
 
 ## The builder's self-proof ladder
 
-A builder proves each step to itself on the cheapest rung that can show it: (1) compile, 0 errors; (2) in-memory tests at each deep module's interface, no database; (3) the targeted sealed criteria on its own scratch database; (4) one whole-module run at the end, once. Only rungs 3 and 4 touch a database, and no check reruns on unchanged code. A builder's own in-memory tests live in the module's unit-test project, never in a sealed path, and are never evidence: only sealed tests and `verify` decide. The steps and limits are in the `builder` skill.
+A builder proves each step to itself on the cheapest rung that can show it: (1) compile, 0 errors; (2) in-memory tests at each deep module's interface, no database; (3) the targeted sealed criteria on its own scratch database; (4) the real path: one call for each port the item delivers, through the program's real entry point and as the application's own database role, recorded in the build note as `Real path:` lines; (5) one whole-module run at the end, once. Only rungs 3 to 5 touch a database, and no check reruns on unchanged code. A builder's own in-memory tests live in the module's unit-test project, never in a sealed path, and are never evidence: only sealed tests and `verify` decide. The steps and limits are in the `builder` skill.
 
 ## Judging tests
 

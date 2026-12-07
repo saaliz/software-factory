@@ -7,7 +7,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { seal, check, stamp } from './seal.mjs';
-import { canStart, state, criteria, sections, prove, proofProblems, proofFile, buildOrder } from './gate.mjs';
+import { canStart, state, criteria, sections, prove, proofProblems, proofFile, buildOrder, realPathProblems } from './gate.mjs';
 import { calls, claudeCall, claudeFolder, report, overBudget } from './tokens.mjs';
 
 const project = () => {
@@ -98,7 +98,7 @@ test('the layered order builds first, then seals the tests, and still refuses re
   assert.equal(canStart(root, item, 'build').ok, true);
   assert.match(canStart(root, item, 'tests').reasons[0], /build comes first/);
   assert.match(canStart(root, item, 'review').reasons[0], /not sealed/);
-  fs.writeFileSync(path.join(root, item, '3-build.md'), 'built\n');
+  fs.writeFileSync(path.join(root, item, '3-build.md'), 'built\nReal path: none - no port\n');
   assert.equal(state(root, item).next, 'tests');
   assert.equal(canStart(root, item, 'tests').ok, true);
   assert.match(canStart(root, item, 'release').reasons[0], /not sealed/);
@@ -128,7 +128,7 @@ test('the gate walks an item from tests to done, and stops on a broken seal', ()
   assert.equal(canStart(root, item, 'build').ok, true);
   assert.equal(state(root, item).next, 'build');
   // A build note is a claim: the review waits for the gate's own run.
-  fs.writeFileSync(path.join(root, item, '3-build.md'), 'built, all green\n');
+  fs.writeFileSync(path.join(root, item, '3-build.md'), 'built, all green\nReal path: none - no port\n');
   assert.equal(state(root, item).next, 'prove');
   assert.match(canStart(root, item, 'review').reasons[0], /not proven: no proof\.json/);
   assert.match(canStart(root, item, 'release').reasons[0], /not proven/);
@@ -188,9 +188,9 @@ test('a proof goes stale when the code changes after it, committed or not', () =
   assert.equal(first.ok, true);
   assert.match(first.record.commit, /^[0-9a-f]{40}$/);
   assert.equal(first.record.uncommitted, 0);
-  assert.equal(canStart(root, item, 'review').ok, true);
   // The seal, the proof and the notes live in the work item's folder and do not count as code.
-  fs.writeFileSync(path.join(root, item, '3-build.md'), 'built\n');
+  fs.writeFileSync(path.join(root, item, '3-build.md'), 'built\nReal path: none - no port\n');
+  assert.equal(canStart(root, item, 'review').ok, true);
   assert.deepEqual(proofProblems(root, item), []);
   fs.writeFileSync(path.join(root, 'src', 'sign-in.js'), 'export const signIn = () => false;\n');
   assert.match(proofProblems(root, item).join(' '), /1 uncommitted changes outside the work item since the proof/);
@@ -311,7 +311,7 @@ test('a seal with --red records the four fields, and a malformed --red is refuse
 test('--red alone on a sealed item adds the proof, keeps the stamp, and a proof.json for the seal still counts', () => {
   const root = project();
   write(root, ITEM());
-  fs.writeFileSync(path.join(root, item, '3-build.md'), 'built\n');
+  fs.writeFileSync(path.join(root, item, '3-build.md'), 'built\nReal path: none - no port\n');
   write(root, ITEM());
   seal(root, item, ['tests/sealed'], new Date(), null, { command: GREEN }, ['entry :: cmd :: a check removed :: not ok 1']);
   const was = check(root, item).stamp;
@@ -352,7 +352,7 @@ test('tests-first: a form 2 seal with no red proof does not start a build; a sea
   assert.equal(canStart(old, item, 'build').ok, true);
   assert.equal(check(old, item).form, null);
   assert.doesNotMatch(cli(old, '--check').stdout, /red proofs/);
-  fs.writeFileSync(path.join(old, item, '3-build.md'), 'built\n');
+  fs.writeFileSync(path.join(old, item, '3-build.md'), 'built\nReal path: none - no port\n');
   assert.equal(prove(old, item).ok, true);
   assert.equal(canStart(old, item, 'review').ok, true);
 });
@@ -362,7 +362,7 @@ test('layered: the reason waits for --prove and review, and the build is let sta
   write(root, ITEM());
   fs.mkdirSync(path.join(root, 'factory'), { recursive: true });
   fs.writeFileSync(path.join(root, 'factory', 'build-order'), 'layered\n');
-  fs.writeFileSync(path.join(root, item, '3-build.md'), 'built\n');
+  fs.writeFileSync(path.join(root, item, '3-build.md'), 'built\nReal path: none - no port\n');
   seal(root, item, ['tests/sealed'], new Date(), null, { command: GREEN });
   assert.equal(canStart(root, item, 'build').ok, true);
   assert.equal(canStart(root, item, 'tests').ok, true);
@@ -413,7 +413,7 @@ test('state: a form 2 seal with no red proof goes back to the tests in tests-fir
   write(lay, ITEM());
   fs.mkdirSync(path.join(lay, 'factory'));
   fs.writeFileSync(path.join(lay, 'factory', 'build-order'), 'layered\n');
-  fs.writeFileSync(path.join(lay, item, '3-build.md'), 'built\n');
+  fs.writeFileSync(path.join(lay, item, '3-build.md'), 'built\nReal path: none - no port\n');
   seal(lay, item, ['tests/sealed'], new Date(), null, { command: GREEN });
   const s2 = state(lay, item);
   assert.equal(s2.next, 'prove');
@@ -488,4 +488,58 @@ test('a reseal runs the check too, and --red alone does not', () => {
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /added 1 red proofs/);
   assert.equal(check(root, item).problems.length, 1); // the changed file, as --check says; not this check
+});
+
+// The real-path line in the build note: a review does not start without it.
+const NOTE = (root, text) => fs.writeFileSync(path.join(root, item, '3-build.md'), text);
+const proven = (root) => { seal(root, item, ['tests/sealed'], new Date(), null, { command: GREEN }, [PROOF]); assert.equal(prove(root, item).ok, true); };
+
+test('a review is refused with no Real path line, or a malformed one, and allowed with a well formed line or none with a reason', () => {
+  const root = project();
+  write(root, ITEM());
+  proven(root);
+  const refused = () => canStart(root, item, 'review');
+  assert.deepEqual(refused().reasons, ['3-build.md holds no line starting "Real path:": write "Real path: <command> => <its last line>" for each port, or "Real path: none - <reason>" when the item delivers none']);
+  NOTE(root, 'built\n');
+  assert.match(refused().reasons[0], /holds no line starting "Real path:"/);
+  for (const bad of ['Real path: none', 'Real path: none -', 'Real path: curl localhost/x', 'Real path:', '- Real path: => ok']) {
+    NOTE(root, `built\n${bad}\n`);
+    assert.match(refused().reasons.join(' '), /a real-path line is malformed: ".*"/, bad);
+    assert.equal(refused().ok, false, bad);
+  }
+  for (const good of ['Real path: curl -s localhost:8080/total => {"total":"11.00"}', '- Real path: none - a library with no port', '**Real path:** npm run job => done 3', '* real path: node cli.mjs => ok']) {
+    NOTE(root, `built\n${good}\n`);
+    assert.deepEqual(realPathProblems(root, item), [], good);
+    assert.equal(refused().ok, true, good);
+  }
+  NOTE(root, 'Real path: a => b\nReal path: none\n');
+  assert.match(refused().reasons[0], /malformed: "Real path: none"/);
+});
+
+test('state: an item held only by a missing real-path line goes back to the build, in either order; the red-proof routing is as before', () => {
+  const tf = project();
+  write(tf, ITEM());
+  proven(tf);
+  const s1 = state(tf, item);
+  assert.equal(s1.next, 'build');
+  assert.match(s1.reasons[0], /holds no line starting "Real path:"/);
+  NOTE(tf, 'built\nReal path: none - no port\n');
+  assert.deepEqual(state(tf, item), { next: 'review', reasons: [] });
+  const lay = project();
+  write(lay, ITEM());
+  fs.mkdirSync(path.join(lay, 'factory'));
+  fs.writeFileSync(path.join(lay, 'factory', 'build-order'), 'layered\n');
+  NOTE(lay, 'built\nReal path: none\n');
+  proven(lay);
+  const s2 = state(lay, item);
+  assert.equal(s2.next, 'build');
+  assert.match(s2.reasons[0], /malformed/);
+  NOTE(lay, 'built\nReal path: a => b\n');
+  assert.equal(state(lay, item).next, 'review');
+  // No red proof still routes as before, and no real-path line does not hide it.
+  const nr = project();
+  write(nr, ITEM());
+  seal(nr, item, ['tests/sealed'], new Date(), null, { command: GREEN });
+  assert.equal(state(nr, item).next, 'tests');
+  assert.equal(canStart(nr, item, 'review').reasons.some((r) => /no red proof/.test(r)), true);
 });

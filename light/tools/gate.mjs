@@ -4,6 +4,10 @@
 //   node factory/tools/gate.mjs work/<item> --prove                                the gate itself runs the commands the seal names and keeps the result in proof.json
 // A seal written with "form": 2 (every seal now) is relied on only once it holds a red proof (seal.mjs --red): in the tests-first
 // order the build waits for it, in the layered order --prove and review do. A seal with no form is older and is not asked.
+// A review also waits for the build note (3-build.md) to hold a line for each port the item delivers, written
+// "Real path: <command> => <its last line>", or "Real path: none - <reason>" for an item with no port (skills/builder/SKILL.md, rung 4).
+// The gate checks that the line is there and well formed; it does not run the command. The line is the builder's claim, read by the reviewer.
+// In state(), an item held only by that goes back to `next: build`, with the reason.
 // Review and release may not start without a green proof that still fits: the same seal, and no code changed since.
 // A build note is a claim. The proof is the gate's own run, with the commit and the seal it ran on.
 // A work item is a folder holding item.md with four headings: Criteria, Seal, Review, Release. An item that also has
@@ -105,6 +109,17 @@ export function redProblems(root, item) {
   return [`the seal holds no red proof: run node factory/tools/seal.mjs ${posix(item)} --red "<kind> :: <command> :: <broken copy> :: <failing line>"`];
 }
 
+const REAL = /^\s*(?:[-*+]\s+)?\**\s*Real path:\**\s*(.*?)\s*$/i;
+const REAL_FORMS = 'write "Real path: <command> => <its last line>" for each port, or "Real path: none - <reason>" when the item delivers none';
+/** Why the build note does not yet hold a well formed real-path line; empty when it does. */
+export function realPathProblems(root, item) {
+  const file = path.join(path.resolve(root, item), '3-build.md');
+  const found = (fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split(/\r?\n/) : []).map((l) => [l, l.match(REAL)]).filter(([, m]) => m);
+  if (!found.length) return [`3-build.md holds no line starting "Real path:": ${REAL_FORMS}`];
+  const bad = found.filter(([, m]) => !/^none\s+-\s+\S/i.test(m[1]) && !/^[^=\s].*=>\s*\S/.test(m[1]));
+  return bad.length ? [`a real-path line is malformed: "${bad[0][0].trim().slice(0, 120)}"; ${REAL_FORMS}`] : [];
+}
+
 /** The gate runs the commands the seal names, and writes what happened. Nothing a session says stands in for this. */
 export function prove(root, item, now = new Date()) {
   const { problems } = itemProblems(root, item);
@@ -170,6 +185,8 @@ export function canStart(root, item, step) {
   if (!reasons.length && (layered ? step === 'review' || step === 'release' : step !== 'tests')) reasons.push(...redProblems(root, item));
   // In either order, review and release wait for the gate's own green run on the same seal.
   if ((step === 'review' || step === 'release') && !reasons.length) reasons.push(...proofProblems(root, item));
+  // The builder's claim about each port, read by the reviewer; the gate only checks that it is there.
+  if (step === 'review' && !reasons.length) reasons.push(...realPathProblems(root, item));
   if (step === 'release' && !reasons.length) {
     const verdict = body(s.Review)[0] ?? '';
     if (!/^clear\b/i.test(verdict)) reasons.push(verdict ? `the review is not clear: ${verdict}` : 'no review yet: "## Review" is empty');
@@ -195,7 +212,7 @@ export function state(root, item) {
   if (verdict) return { next: 'build', reasons: [`the review named: ${verdict}`] };
   // The build's note says it is done; that is a claim. The review waits for the gate's own run.
   // Layered: the build came before the seal, so a sealed item goes on to that run the same way.
-  if (!proof.length) return { next: 'review', reasons: [] };
+  if (!proof.length) { const real = realPathProblems(root, item); return real.length ? { next: 'build', reasons: real } : { next: 'review', reasons: [] }; }
   if (built(root, item)) return { next: 'prove', reasons: proof };
   return { next: 'build', reasons: [] };
 }

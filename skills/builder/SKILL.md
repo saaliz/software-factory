@@ -48,12 +48,14 @@ Climb only as high as the step needs. Each rung is cheaper than the next, and a 
 | 1 | **Compile**: the build of the projects you touched, 0 errors | No |
 | 2 | **In-memory tests** at each deep module's interface, with in-memory adapters behind its ports | No |
 | 3 | **The targeted sealed criteria**: only the sealed tests for the criteria this step affects, filtered by criterion id, on your own scratch database | Yes |
-| 4 | **One whole-module run**, at the end, once: commit, then `node factory/tools/gate.mjs work/<item> --prove`, which runs the commands the seal names and records the result (the rest of `Done means` in the `factory-build` step skill applies) | Yes |
+| 4 | **The real path**: one call for each port or entry point the item delivers (a route, a job, a handler, a command), made through the real entry point of the running program, not by calling the adapter or the class directly. Where there is a database: the scratch database with its migrations applied, and the application's own database role, not an owner or admin role | Yes, where the item has one |
+| 5 | **One whole-module run**, at the end, once: commit, then `node factory/tools/gate.mjs work/<item> --prove`, which runs the commands the seal names and records the result (the rest of `Done means` in the `factory-build` step skill applies) | Yes |
 
-- Rungs 1 and 2 run after every increment. Rung 3 runs when a criterion should have turned green, never as a way to find compile or logic errors. Rung 4 runs once, after the last increment and the refactor; do not run the seal's commands by hand just before it.
+- Rungs 1 and 2 run after every increment. Rung 3 runs when a criterion should have turned green, never as a way to find compile or logic errors. Rung 4 runs once for each port, after that port's criteria are green on rung 3, and again only if the wiring changes. Rung 5 runs once, after the last increment and the refactor; do not run the seal's commands by hand just before it.
 - **Use only the scratch database the brief names**, never the shared one or another builder's. Apply migrations to it incrementally (`factory/methods/shared-test-database.md`).
 - **Do not rerun a check on unchanged code.** A pass stays a pass until a file it covers changes. Rerun on purpose only after a transient failure, and say so.
-- A failure on rung 3 or 4 sends you down: reproduce it on rung 2 if the cause is logic, fix it there, then climb again.
+- **Rung 4 is recorded**, one line for each port in `3-build.md`: `Real path: <command> => <its last line>`. An item that delivers no port writes `Real path: none - <reason>`. The gate starts no review without a well formed line; it does not run the command, so the line is your claim and the reviewer may ask for it to be run again. Sealed tests that call an adapter directly do not show that the program wires it: a job that never starts and a route left public pass them green.
+- A failure on rung 3, 4 or 5 sends you down: reproduce it on rung 2 if the cause is logic, fix it there, then climb again.
 
 ### Your own in-memory tests
 
@@ -71,7 +73,7 @@ A failing criterion, a review finding or a regression: **reproduce it before cha
 
 ## 6. Stop and report
 
-Stop when every criterion passes on rung 4, or when what is left is not yours to fix. Write it in `3-build.md` (the `factory-build` note form), then end with:
+Stop when every criterion passes on rung 5, or when what is left is not yours to fix. Write it in `3-build.md` (the `factory-build` note form), then end with:
 
 - **Per criterion**: `PASS` with the rung and command, or `STILL FAILS` with the cause and `file:line`. Something you did not run is `NOT RUN`, never PASS.
 - **Questions**, for what product code cannot fix: a sealed test that disagrees with its criterion (file, line, what the requirement says), a design value that is missing, another module's piece that is not built yet, a contract change that cannot be an addition. Carry on with the other criteria meanwhile.

@@ -13,7 +13,7 @@ Follow `factory/methods/every-step.md`, `factory/methods/review.md` and `factory
 
 ## Read, and nothing more
 
-- The work item's `item.md`, `2-sealed-tests.md` and `3-build.md`, last lines first, and every decision file `item.md` names under `## Answers`: an answer counts as part of the spec.
+- The work item's `item.md`, `2-sealed-tests.md` and `3-build.md`, last lines first (the `Real path:` lines say what the builder ran through each port; ask for one to be run again if it is in doubt), and every decision file `item.md` names under `## Answers`: an answer counts as part of the spec.
 - The work item's own commits: `git diff $(git merge-base main HEAD)..HEAD`, unless `AGENTS.md` names another base. Commits that are not the work item's (set-up, the owner's) are outside the review. Search the diff for what you are checking.
 - The requirements behind a criterion, and a rule, only when you are about to name one.
 

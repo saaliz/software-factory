@@ -72,7 +72,7 @@ test('a broken seal goes to a test writer, a red proof to the builder, and a bad
   const root = project();
   write(root, 'work/01-total/item.md', ITEM());
   seal(root, 'work/01-total', ['tests/sealed'], new Date(), null, { command: RED }, ['entry :: c :: b :: f']);
-  write(root, 'work/01-total/3-build.md', 'built\n');
+  write(root, 'work/01-total/3-build.md', 'built\nReal path: none - no port\n');
   prove(root, 'work/01-total');
   assert.deepEqual(kinds(itemBlocks(root, 'work/01-total', { hours: 0 })), [['red-proof', 'builder']]);
   fs.writeFileSync(path.join(root, 'tests', 'sealed', 'a.test.js'), 'assert(true)\n');
@@ -86,12 +86,12 @@ test('a review not clear goes to the builder once; after a fix round that did no
   const named = 'Principle: a refund shows as a positive total (src/total.js:9)';
   write(root, 'work/01-total/item.md', ITEM());
   seal(root, 'work/01-total', ['tests/sealed'], new Date(), null, { command: GREEN }, ['entry :: c :: b :: f']);
-  write(root, 'work/01-total/3-build.md', 'built\n');
+  write(root, 'work/01-total/3-build.md', 'built\nReal path: none - no port\n');
   prove(root, 'work/01-total');
   assert.deepEqual(itemBlocks(root, 'work/01-total', { hours: 0 }), []);
   write(root, 'work/01-total/item.md', ITEM({ review: named }));
   assert.deepEqual(kinds(itemBlocks(root, 'work/01-total', { hours: 0 })), [['review-not-clear', 'builder']]);
-  write(root, 'work/01-total/3-build.md', 'built\nAfter the review:\nfixed the sign\n');
+  write(root, 'work/01-total/3-build.md', 'built\nReal path: none - no port\nAfter the review:\nfixed the sign\n');
   const loop = itemBlocks(root, 'work/01-total', { hours: 0 });
   assert.deepEqual(loop.map((b) => [b.kind, b.route, b.size]), [['fix-loop', 'council', 'panel']]);
   assert.match(loop[0].what, /not clear after 1 fix round[\s\S]*fix, split the item, or send it back to its plan/);
@@ -195,8 +195,23 @@ test('an item held only by a missing red proof waits on a test writer, in either
   seal(root, 'work/01-total', ['tests/sealed'], new Date(), null, { command: GREEN });
   assert.deepEqual(kinds(itemBlocks(root, 'work/01-total', { hours: 0 })), [['no-red-proof', 'test-writer']]);
   write(root, 'factory/build-order', 'layered\n');
-  write(root, 'work/01-total/3-build.md', 'built\n');
+  write(root, 'work/01-total/3-build.md', 'built\nReal path: none - no port\n');
   assert.deepEqual(kinds(itemBlocks(root, 'work/01-total', { hours: 0 })), [['no-red-proof', 'test-writer']]);
   seal(root, 'work/01-total', ['tests/sealed'], new Date(), 'the proof was missing', {}, ['entry :: c :: b :: f']);
+  assert.deepEqual(itemBlocks(root, 'work/01-total', { hours: 0 }), []);
+});
+
+test('an item held only by a missing real-path line waits on the builder, in either build order', () => {
+  const root = project();
+  write(root, 'work/01-total/item.md', ITEM());
+  seal(root, 'work/01-total', ['tests/sealed'], new Date(), null, { command: GREEN }, ['entry :: c :: b :: f']);
+  assert.equal(prove(root, 'work/01-total').ok, true);
+  assert.deepEqual(kinds(itemBlocks(root, 'work/01-total', { hours: 0 })), [['no-real-path', 'builder']]);
+  assert.match(itemBlocks(root, 'work/01-total', { hours: 0 })[0].what, /Real path:/);
+  write(root, 'work/01-total/3-build.md', 'built\nReal path: none\n');
+  assert.deepEqual(kinds(itemBlocks(root, 'work/01-total', { hours: 0 })), [['no-real-path', 'builder']]);
+  write(root, 'factory/build-order', 'layered\n');
+  assert.deepEqual(kinds(itemBlocks(root, 'work/01-total', { hours: 0 })), [['no-real-path', 'builder']]);
+  write(root, 'work/01-total/3-build.md', 'built\nReal path: none - no port\n');
   assert.deepEqual(itemBlocks(root, 'work/01-total', { hours: 0 }), []);
 });

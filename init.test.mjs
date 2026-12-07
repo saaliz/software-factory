@@ -148,6 +148,10 @@ test('the installed tools walk one work item from the unfilled form to done', ()
   assert.equal(gate('--can-start', 'release').status, 1);
   assert.match(gate().stdout, /next: prove/);
   assert.match(gate('--prove').stdout, /sealed: exit 0[\s\S]*proven at/);
+  // A proven item still waits for the builder's real-path line.
+  assert.match(gate('--can-start', 'review').stderr, /holds no line starting "Real path:"/);
+  assert.match(gate().stdout, /next: build/);
+  fs.writeFileSync(path.join(item, '3-build.md'), 'built\nReal path: none - no port\n');
   assert.match(gate('--can-start', 'review').stdout, /review may start/);
   assert.match(gate().stdout, /next: review/);
 
