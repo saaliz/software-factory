@@ -1,6 +1,7 @@
 // The ticket-set check: what a script can check of a milestone's tickets read together, before the one review reads them.
 //   node factory/tools/tickets.mjs <folder | ticket.md ...>   "tickets hold" and the waves they can run in, or the problems (exit 1)
 //   node factory/tools/tickets.mjs <folder> --verify          also runs each outside blocker's check command: has it landed?
+//   node factory/tools/tickets.mjs <folder> --covers <sheet>  also checks the set is complete against the milestone's list
 // A ticket is a work item's item.md (work/NN-words/item.md) or a Markdown file with a Blocked by, Carries or Writable paths
 // part. A part is a heading ("## Blocked by") or a bold label at the start of a line ("**Writable paths:** ..."). A ticket
 // is named by the id that opens its title ("# MS-V3-01 · ...") and by its file name, or its folder for an item.md.
@@ -11,7 +12,12 @@
 //   - what a ticket says it needs from a blocker, in backticks, is in that blocker's Carries;
 //   - no loop in Blocked by; nothing is carried whole by two tickets (each says "(part)" where it is shared);
 //   - no two tickets that can run at once share a writable path.
-// It cannot tell whether a dependency is missing from a ticket altogether: that is the review's job.
+// With --covers it reads two parts of the pre-flight fact sheet (or any Markdown file): "Delivers", every operation, table,
+// event, screen and job the milestone must deliver, in backticks; and "Not in this milestone", each name with its reason
+// after it. Then also:
+//   - every delivered name is in a ticket's Carries, and no ticket carries a name the sheet leaves out;
+//   - a listed name in a ticket's Criteria or Done when is carried by that ticket or by one it waits for, and is not left out.
+// It cannot tell whether the list itself is complete, or whether a dependency nobody wrote down is missing: the review reads for those.
 // A check command is run through the shell, like a plan's premises: run --verify only on tickets your own project wrote.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -20,6 +26,8 @@ import { spawnSync } from 'node:child_process';
 import { premiseCheck, verifyPremises } from './plan.mjs';
 
 const PARTS = [['blockedBy', /^(blocked by|depends on)\b/i], ['carries', /^carries\b/i], ['writable', /^writable paths?\b/i]];
+const READ = [...PARTS, ['criteria', /^(criteria|done when)\b/i]];
+const COVER = [['delivers', /^(delivers|what (this|the) milestone delivers)\b/i], ['leftOut', /^not in (this|the) milestone\b/i]];
 const TITLES = { blockedBy: 'Blocked by', carries: 'Carries', writable: 'Writable paths' };
 const plain = (s) => s.replace(/\*\*/g, '').trim();
 const short = (s, n = 70) => { const t = plain(s).replace(/^[-*]\s+/, '').replace(/\s+/g, ' '); return t.length > n ? `${t.slice(0, n - 3)}...` : t; };
@@ -28,12 +36,12 @@ const ticks = (s) => [...s.matchAll(/`([^`]+)`/g)].map((m) => ({ name: m[1].trim
 const isNone = (s) => /^([-*]\s+)?none\b|:\s*none\.?\s*$/i.test(plain(s));
 const list = (ids) => (ids.length > 1 ? `${ids.slice(0, -1).join(', ')} and ${ids.at(-1)}` : ids[0]);
 
-/** The three parts of a ticket's text, each as its lines; the first of a name wins. */
-export function parts(text) {
+/** The named parts of a ticket's text (or, with other names, of a fact sheet), each as its lines; the first of a name wins. */
+export function parts(text, defs = READ) {
   const out = {};
   let at = null, level = 0, label = false;
   const open = (title, lvl, isLabel, rest) => {
-    const name = PARTS.find(([, re]) => re.test(title))?.[0];
+    const name = defs.find(([, re]) => re.test(title))?.[0];
     at = name && !(name in out) ? name : null; level = lvl; label = isLabel;
     if (at) out[at] = rest ? [rest] : [];
   };
@@ -61,7 +69,7 @@ export function entries(lines = []) {
 export const prefix = (p) => p.replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/?\*.*$/, '').replace(/\/+$/, '');
 const overlap = (a, b) => a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
 
-/** One ticket: { id, aliases, file, has, blockers: the Blocked by entries, carries: Map name -> part?, writable: [prefix] }. */
+/** One ticket: { id, aliases, file, has, blockers: the Blocked by entries, carries: Map name -> part?, writable: [prefix], uses: the names its criteria write in backticks }. */
 export function parseTicket(text, file) {
   const p = parts(text);
   const stem = path.basename(file) === 'item.md' ? path.basename(path.dirname(path.resolve(file))) : path.basename(file).replace(/\.md$/i, '');
@@ -73,10 +81,27 @@ export function parseTicket(text, file) {
   const named = ticks(said).map((t) => t.name);
   const writable = [...new Set((named.length ? named : said.match(/[\w.@-]+(?:\/[\w.*@-]+)+/g) ?? []).map(prefix).filter(Boolean))];
   return { id: titled ?? stem, aliases: [...new Set([titled, stem].filter(Boolean))], file, has: Object.fromEntries(PARTS.map(([n]) => [n, n in p])),
-    blockers: entries(p.blockedBy), carries, writable, noCarries: entries(p.carries).some(isNone), noWritable: entries(p.writable).some(isNone) };
+    blockers: entries(p.blockedBy), carries, writable, uses: new Set(entries(p.criteria).flatMap((e) => ticks(e).map((x) => x.name))), noCarries: entries(p.carries).some(isNone), noWritable: entries(p.writable).some(isNone) };
 }
 
 const looksLikeTicket = (text) => PARTS.some(([n]) => n in parts(text));
+
+/** The milestone's list: { delivers: Set of names, leftOut: Map name -> has a reason, problems }. */
+export function parseCovers(text) {
+  const p = parts(text, COVER);
+  const problems = [];
+  if (!('delivers' in p)) problems.push('the sheet has no "Delivers" part: every operation, table, event, screen and job the milestone must deliver, each in backticks');
+  const delivers = new Set(entries(p.delivers).flatMap((e) => ticks(e).map((x) => x.name)));
+  if ('delivers' in p && !delivers.size) problems.push('Delivers names nothing in backticks');
+  const leftOut = new Map();
+  for (const e of entries(p.leftOut)) {
+    const named = ticks(e);
+    if (named.length && !/[A-Za-z]{2}/.test(named.at(-1).after)) problems.push(`a line under Not in this milestone gives no reason: ${short(e)} (write the reason or its record after the name)`);
+    for (const n of named) leftOut.set(n.name, true);
+  }
+  for (const n of delivers) if (leftOut.has(n)) problems.push(`\`${n}\` is under Delivers and under Not in this milestone: it is one or the other`);
+  return { delivers, leftOut, problems };
+}
 /** The tickets under the given folders and files. A named file is always a ticket; in a folder, item.md and every Markdown file with a ticket's part. */
 export function readSet(paths) {
   const files = [];
@@ -148,8 +173,8 @@ export function waves(tickets, of) {
   return { waves: out, loops };
 }
 
-/** Every problem with the set. { problems, summary, waves, of }. */
-export function setProblems(tickets) {
+/** Every problem with the set; with the milestone's list, also whether the set is complete against it. { problems, summary, waves, of }. */
+export function setProblems(tickets, covers = null) {
   const problems = [];
   const seen = new Map();
   for (const t of tickets) { if (seen.has(t.id)) problems.push(`two tickets are named ${t.id}: ${seen.get(t.id)} and ${t.file}`); seen.set(t.id, t.file); }
@@ -177,8 +202,20 @@ export function setProblems(tickets) {
     if (shared.length) problems.push(`${a.id} and ${b.id} can run at once and both write ${shared.slice(0, 3).map((x) => `\`${x}\``).join(', ')}${shared.length > 3 ? ` and ${shared.length - 3} more` : ''}: order them with a Blocked by line, or narrow the paths`);
   }));
 
+  if (covers) {
+    problems.push(...covers.problems);
+    const by = (n) => tickets.filter((t) => t.carries.has(n));
+    for (const n of covers.delivers) if (!by(n).length) problems.push(`\`${n}\` is in the milestone's list and no ticket carries it: add it to a ticket's Carries, or list it under Not in this milestone with its reason`);
+    for (const n of covers.leftOut.keys()) if (by(n).length) problems.push(`\`${n}\` is listed as not in this milestone and ${list(by(n).map((t) => t.id))} ${by(n).length > 1 ? 'carry' : 'carries'} it: take it out of the ticket, or out of that list`);
+    for (const t of tickets) for (const n of t.uses) {
+      if (t.carries.has(n)) continue;
+      if (covers.leftOut.has(n)) problems.push(`${t.id}'s criteria name \`${n}\`, which is not in this milestone: the criterion leans on work that is left out`);
+      else if (covers.delivers.has(n) && by(n).length && !by(n).some((o) => reach.get(t).has(o))) problems.push(`${t.id}'s criteria name \`${n}\`, which ${list(by(n).map((o) => o.id))} ${by(n).length > 1 ? 'carry' : 'carries'}: add a Blocked by line for it, or the criterion cannot be shown`);
+    }
+  }
+
   const count = (k) => tickets.reduce((n, t) => n + of.get(t)[k].length, 0);
-  const summary = `${tickets.length} tickets, ${count('inside')} blocking edges, ${count('outside')} outside blockers`;
+  const summary = `${tickets.length} tickets, ${count('inside')} blocking edges, ${count('outside')} outside blockers${covers ? `, ${covers.delivers.size} delivered names` : ''}`;
   return { problems, summary, waves: w.waves, of };
 }
 
@@ -189,13 +226,20 @@ export function verifyOutside(tickets, of, cwd, run = spawnSync) {
 
 if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
-  const verify = args.includes('--verify');
-  const paths = args.filter((a) => !a.startsWith('--'));
-  if (!paths.length || args.some((a) => a.startsWith('--') && a !== '--verify')) { console.error('usage: tickets.mjs <folder | ticket.md ...> [--verify]'); process.exit(2); }
+  const paths = [];
+  let verify = false, sheet = null, bad = false;
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === '--verify') verify = true;
+    else if (args[i] === '--covers' && args[i + 1] && !args[i + 1].startsWith('--')) sheet = args[++i];
+    else if (args[i].startsWith('--')) bad = true;
+    else paths.push(args[i]);
+  }
+  if (!paths.length || bad) { console.error('usage: tickets.mjs <folder | ticket.md ...> [--verify] [--covers <fact sheet.md>]'); process.exit(2); }
+  if (sheet && !fs.existsSync(sheet)) { console.error(`no fact sheet at ${sheet}`); process.exit(2); }
   let tickets;
-  try { tickets = readSet(paths); } catch (e) { console.error(e.message); process.exit(2); }
+  try { tickets = readSet(paths.filter((p) => !sheet || path.resolve(p) !== path.resolve(sheet))); } catch (e) { console.error(e.message); process.exit(2); }
   if (!tickets.length) { console.error(`no tickets under ${paths.join(', ')}: a ticket is an item.md, or a Markdown file with a Blocked by, Carries or Writable paths part`); process.exit(2); }
-  const r = setProblems(tickets);
+  const r = setProblems(tickets, sheet ? parseCovers(fs.readFileSync(sheet, 'utf8')) : null);
   const late = verify && !r.problems.length ? verifyOutside(tickets, r.of, process.cwd()) : [];
   const all = [...r.problems, ...late];
   if (all.length) { all.forEach((p) => console.error(p)); process.exit(1); }

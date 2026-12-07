@@ -6,11 +6,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { parts, entries, prefix, parseTicket, readSet, setProblems, verifyOutside } from './tickets.mjs';
+import { parts, entries, prefix, parseTicket, readSet, setProblems, verifyOutside, parseCovers } from './tickets.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const T = (id, { title = 'A member does a thing', blocked = '- none', carries = `- Operations: \`${id}Op\`.`, writable = `- \`src/${id}\`` } = {}) =>
-  `# ${id} · ${title}\n\n## What to build\nSomething a person can do.\n\n## Blocked by\n${blocked}\n\n## Carries\n${carries}\n\n## Writable paths\n${writable}\n`;
+const T = (id, { title = 'A member does a thing', blocked = '- none', carries = `- Operations: \`${id}Op\`.`, writable = `- \`src/${id}\``, done = '' } = {}) =>
+  `# ${id} · ${title}\n\n## What to build\nSomething a person can do.\n\n## Blocked by\n${blocked}\n\n## Carries\n${carries}\n\n## Writable paths\n${writable}\n${done ? `\n## Done when\n${done}\n` : ''}`;
 const set = (...texts) => texts.map((t) => parseTicket(t, `${t.match(/^# (\S+)/)[1]}-words.md`));
 const said = (...texts) => setProblems(set(...texts)).problems.join('\n');
 
@@ -118,4 +118,60 @@ test('the command line reads a folder of tickets and work item folders, skips ot
   assert.equal(run('set/README.md', '--json').status, 2);
   write('empty/README.md', '# Nothing\n');
   assert.match(run('empty').stderr, /no tickets under empty/);
+});
+
+const SHEET = ({ delivers = '- Operations: `createTag`, `listTags`.\n- Tables: `app.tag`.', leftOut = '- `mergeTag` - a later release, by factory/decisions/2026-12-01-scope.md' } = {}) =>
+  `# MS-1 fact sheet\n\n## 1. Baseline\nmain at abc123.\n\n## Delivers\n${delivers}\n\n## Not in this milestone\n${leftOut}\n\n## Findings\n- PF-1: none.\n`;
+const TAGS = (over = {}) => T('MS-1-01', { carries: '- Operations: `createTag`.\n- Tables: `app.tag`.', ...over });
+const LIST = (over = {}) => T('MS-1-02', { carries: '- Operations: `listTags`.', blocked: '- MS-1-01.', done: '- [ ] Given two tags in `app.tag`, when a member calls `listTags`, then both are listed.', ...over });
+const covered = (sheet, ...texts) => setProblems(set(...texts), parseCovers(sheet));
+
+test('the milestone\'s list is read from the fact sheet: what it delivers, and what it leaves out with a reason after each name', () => {
+  const c = parseCovers(SHEET());
+  assert.deepEqual([...c.delivers], ['createTag', 'listTags', 'app.tag']);
+  assert.deepEqual([...c.leftOut.keys()], ['mergeTag']);
+  assert.deepEqual(c.problems, []);
+  assert.match(parseCovers(SHEET({ leftOut: '- Operations: `mergeTag`.' })).problems[0], /a line under Not in this milestone gives no reason: Operations: `mergeTag`\./);
+  assert.match(parseCovers(SHEET({ leftOut: '- `createTag` - moved out' })).problems[0], /`createTag` is under Delivers and under Not in this milestone/);
+  assert.match(parseCovers('# A sheet\n\n## Baseline\nmain.\n').problems[0], /the sheet has no "Delivers" part/);
+  assert.match(parseCovers('## Delivers\nEverything in the contract.\n').problems[0], /Delivers names nothing in backticks/);
+});
+
+test('a set is complete when every delivered name is carried and nothing left out is', () => {
+  const r = covered(SHEET(), TAGS(), LIST());
+  assert.deepEqual(r.problems, []);
+  assert.equal(r.summary, '2 tickets, 1 blocking edges, 0 outside blockers, 3 delivered names');
+  assert.match(covered(SHEET(), TAGS(), LIST({ carries: '- none' })).problems.join('\n'), /^`listTags` is in the milestone's list and no ticket carries it: add it to a ticket's Carries, or list it under Not in this milestone with its reason$/);
+  assert.match(covered(SHEET(), TAGS({ carries: '- Operations: `createTag`, `mergeTag`.\n- Tables: `app.tag`.' }), LIST()).problems.join('\n'), /^`mergeTag` is listed as not in this milestone and MS-1-01 carries it: take it out of the ticket, or out of that list$/);
+  assert.deepEqual(setProblems(set(TAGS(), LIST({ carries: '- none' }))).problems, [], 'with no list, completeness is not checked');
+});
+
+test('a listed name in a ticket\'s criteria is carried by it or by a ticket it waits for, and is not left out', () => {
+  const alone = covered(SHEET(), TAGS(), LIST({ blocked: '- none', writable: '- `src/list`' })).problems.join('\n');
+  assert.match(alone, /^MS-1-02's criteria name `app\.tag`, which MS-1-01 carries: add a Blocked by line for it, or the criterion cannot be shown$/);
+  const through = covered(SHEET(), TAGS(), T('MS-1-03', { blocked: '- MS-1-01.' }), LIST({ blocked: '- MS-1-03.' }));
+  assert.deepEqual(through.problems, [], 'a blocker\'s blocker counts');
+  const leans = covered(SHEET(), TAGS(), LIST({ done: '- [ ] Given two tags, when an admin calls `mergeTag`, then one is left; `someValue` is shown.' })).problems;
+  assert.deepEqual(leans, ['MS-1-02\'s criteria name `mergeTag`, which is not in this milestone: the criterion leans on work that is left out']);
+  const kit = '# A member lists tags\n\n## Criteria\n- Given a tag, when a member calls `createTag`, then it is listed.\n\n## Blocked by\n- none\n\n## Carries\n- `listTags`\n\n## Writable paths\n- `src/list`\n';
+  assert.match(setProblems([parseTicket(TAGS(), 'MS-1-01.md'), parseTicket(kit, 'work/02-list/item.md')], parseCovers(SHEET())).problems.join('\n'), /^02-list's criteria name `createTag`, which MS-1-01 carries/);
+});
+
+test('the command line takes the fact sheet with --covers, and a sheet named among the tickets is not read as one', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'factory-tickets-'));
+  const write = (rel, text) => { fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true }); fs.writeFileSync(path.join(dir, rel), text); };
+  write('set/MS-1-01-tags.md', TAGS());
+  write('set/MS-1-02-list.md', LIST());
+  write('set/preflight.md', SHEET());
+  const run = (...args) => spawnSync(process.execPath, [path.join(here, 'tickets.mjs'), ...args], { cwd: dir, encoding: 'utf8' });
+  const ok = run('set', '--covers', 'set/preflight.md');
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.match(ok.stdout, /^tickets hold \(2 tickets, 1 blocking edges, 0 outside blockers, 3 delivered names\)\n {2}wave 1: MS-1-01\n {2}wave 2: MS-1-02\n$/);
+  assert.equal(run('set/MS-1-01-tags.md', 'set/MS-1-02-list.md', 'set/preflight.md', '--covers', 'set/preflight.md').status, 0);
+  write('set/preflight.md', SHEET({ delivers: '- `createTag`, `listTags`, `app.tag`, `archiveTag`' }));
+  const bad = run('set', '--covers', 'set/preflight.md');
+  assert.equal(bad.status, 1);
+  assert.match(bad.stderr, /`archiveTag` is in the milestone's list and no ticket carries it/);
+  assert.equal(run('set', '--covers').status, 2);
+  assert.match(run('set', '--covers', 'set/none.md').stderr, /no fact sheet at set\/none\.md/);
 });

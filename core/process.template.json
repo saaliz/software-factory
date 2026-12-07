@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "about": "The process as data: each station names the skill to load, who may do it, the command that lets work in and the command that proves it is done. `node factory/tools/process.mjs` reads it. A project changes a station's skill here; it never drops a check. <item> is a work item folder, <plan> a plan file, <n> a step number, <tickets> the folder that holds a milestone's tickets.",
+  "about": "The process as data: each station names the skill to load, who may do it, the command that lets work in and the command that proves it is done. `node factory/tools/process.mjs` reads it. A project changes a station's skill here; it never drops a check. <item> is a work item folder, <plan> a plan file, <n> a step number, <tickets> the folder that holds a milestone's tickets, <sheet> its pre-flight fact sheet.",
   "stations": [
     {
       "id": "plan",
@@ -17,7 +17,7 @@
       "skill": "planning",
       "who": "the orchestrator; after the script, one full review on another model, then delta checks (factory/methods/review.md, Rounds)",
       "enter": { "command": "node factory/tools/plan.mjs <plan>", "prints": "plan holds" },
-      "exit": { "command": "node factory/tools/tickets.mjs <tickets>", "prints": "tickets hold" }
+      "exit": { "command": "node factory/tools/tickets.mjs <tickets> --covers <sheet>", "prints": "tickets hold" }
     },
     {
       "id": "spec",
