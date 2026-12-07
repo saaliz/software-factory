@@ -37,6 +37,6 @@ Quote the reviewer's evidence, not your summary, when you report. Every merge re
 
 ## Data and tests in a review (7 Dec 2026)
 
-- **Data part:** a design or plan whose data part has no data coordinator answer is sent back (`core/methods/data-coordinator.md`).
+- **Data part:** a design or plan whose data part has no data coordinator answer is sent back (`factory/methods/data-coordinator.md`).
 - **Migrations:** a change that edits an applied migration, removes or tightens schema in one step, or adds what another lane already adds is a must-fix.
 - **Test edits:** a change that edits a sealed test without an approval record is a must-fix. So is a builder's change under `Mirror/`.
