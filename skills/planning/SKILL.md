@@ -79,14 +79,14 @@ Cutting a milestone into several tickets on a repository with other branches or 
 
 ## Data and tests in the plan
 
-**Data:** when the project has a data coordinator (`core/methods/data-coordinator.md`), it is asked at design and architecture time, not at the gate.
+**Data:** when the project has a data coordinator (`factory/methods/data-coordinator.md`), it is asked at design and architecture time, not at the gate.
 - Before a design or a plan is done, send its data part to the coordinator: tables, columns, keys, constraints, stored enums, and records that cross a seam.
 - Its answer (what exists, what another lane claims, the migration numbers it reserves, what must change) goes into the design or plan.
 - A design whose data part has no answer is not done.
 - Seam records, shared enums and which module owns a table are fixed only after it answers.
 - Never plan two lanes that make the same table or column.
 
-**Tests:** name the journeys each step changes. The test coordinator accepts a change only for the journeys it names (`core/methods/three-test-layers.md`).
+**Tests:** name the journeys each step changes. The test coordinator accepts a change only for the journeys it names (`factory/methods/three-test-layers.md`).
 
 ## When the plan is wrong
 

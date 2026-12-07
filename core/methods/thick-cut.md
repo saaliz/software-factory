@@ -16,7 +16,7 @@ A **milestone** is a group of features the owner ordered; it is closed when a pe
 
 ## Ring 1. Once, for every module: interfaces and skeletons
 
-Every interface, event, route and record of every designed module is generated onto the main branch, and each unbuilt piece answers "not built" (the scaffold, `harness/templates/interfaces.md`). Nothing more is written here ahead of a cut: a body with no caller is a guess (`deep-modules.md`).
+Every interface, event, route and record of every designed module is generated onto the main branch, and each unbuilt piece answers "not built" (the scaffold, `factory/harness/interfaces.md`). Nothing more is written here ahead of a cut: a body with no caller is a guess (`deep-modules.md`).
 Check: the scaffold's own check reports nothing to change, for every module.
 
 ## Ring 2. Once for each milestone, before its first cut
