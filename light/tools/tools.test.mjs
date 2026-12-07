@@ -7,7 +7,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { seal, check } from './seal.mjs';
 import { canStart, state, criteria, sections, prove, proofProblems, proofFile, buildOrder } from './gate.mjs';
-import { calls, claudeCall, claudeFolder, report } from './tokens.mjs';
+import { calls, claudeCall, claudeFolder, report, overBudget } from './tokens.mjs';
 
 const project = () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'factory-'));
@@ -247,4 +247,37 @@ test('the counter reads a call once, skips program-written lines, and filters by
   assert.equal(report(all, 'session').find((r) => r.session === 'Build sign in').calls, 3);
   assert.equal((await calls(proj, { home, from: '2026-01-03' })).length, 3);
   assert.deepEqual(report(all, 'day').map((r) => r.day), ['2026-01-02', '2026-01-03']);
+});
+
+test('--over lists a session past its context or call budget, ignores helpers, and rejects a bad value', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'factory-home-'));
+  const proj = path.join(home, 'code', 'my-app');
+  const dir = path.join(home, '.claude', 'projects', claudeFolder(proj));
+  fs.mkdirSync(path.join(dir, 'busy', 'subagents'), { recursive: true });
+  const title = (t) => JSON.stringify({ type: 'custom-title', customTitle: t, sessionId: 's1' });
+  fs.writeFileSync(path.join(dir, 'big.jsonl'), [title('Big one'), usage('a1', 'm', '2026-01-02', 10, 0, 90, 1), usage('a2', 'm', '2026-01-02', 10, 0, 400000, 1)].join('\n'));
+  fs.writeFileSync(path.join(dir, 'small.jsonl'), [title('Small one'), usage('b1', 'm', '2026-01-02', 10, 0, 90, 1), usage('b2', 'm', '2026-01-02', 10, 0, 1000, 1)].join('\n'));
+  fs.writeFileSync(path.join(dir, 'busy.jsonl'), [title('Busy one'), ...[1, 2, 3].map((i) => usage(`c${i}`, 'm', '2026-01-02', 10, 0, 100, 1))].join('\n'));
+  // A helper with a huge context and many calls must not push its parent over.
+  fs.writeFileSync(path.join(dir, 'helped.jsonl'), [title('Helped one'), usage('d1', 'm', '2026-01-02', 10, 0, 100, 1)].join('\n'));
+  fs.mkdirSync(path.join(dir, 'helped', 'subagents'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'helped', 'subagents', 'agent-1.jsonl'), [1, 2, 3, 4].map((i) => usage(`e${i}`, 'm', '2026-01-02', 10, 0, 900000, 1)).join('\n'));
+  const run = (...a) => spawnSync(process.execPath, [path.resolve('light/tools/tokens.mjs'), '--project', proj, ...a], { encoding: 'utf8', env: { ...process.env, HOME: home, USERPROFILE: home } });
+
+  let r = run('--over', '300000');
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /Big one: 2 calls, latest context 400,010, context over 300,000/);
+  assert.doesNotMatch(r.stdout, /Small one|Busy one|Helped one/);
+
+  r = run('--over', '500000');
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /no session is over the budget/);
+
+  r = run('--over', '500000', '--calls', '2');
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /Busy one: 3 calls, latest context 110, calls over 2/);
+  assert.doesNotMatch(r.stdout, /Helped one/);
+
+  assert.deepEqual(overBudget([{ session: 'x', helper: true, newInput: 9e9, sentAgain: 0 }], { tokens: 1 }), []);
+  for (const bad of [['--over'], ['--over', 'lots'], ['--over', '10', '--calls', 'x'], ['--calls', '5']]) assert.equal(run(...bad).status, 2, bad.join(' '));
 });

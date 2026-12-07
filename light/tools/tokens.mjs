@@ -3,6 +3,10 @@
 //   node factory/tools/tokens.mjs --by session|model|day  one row per session, model or day
 //   node factory/tools/tokens.mjs --from 2026-11-01       only calls from that day on
 //   node factory/tools/tokens.mjs --project <folder>      another project's folder
+//   node factory/tools/tokens.mjs --over <context tokens> [--calls <n>]
+//                                                         list each session past the budget, exit 1; none: say so, exit 0
+//     past the budget = its latest main-thread call carried more than <context tokens> (new input plus sent again), or, with --calls,
+//     it made more than <n> main-thread calls. Helper calls count toward neither. Works with --from and --project.
 // Reads only counters, identifiers and titles in Claude Code's and Codex's session files on this computer, never what was said.
 // "sent again" is context re-read from cache on a later call: usually most of the total, and the number to bring down.
 import fs from 'node:fs';
@@ -102,16 +106,45 @@ export function report(all, by = 'model') {
   return by === 'day' ? rows.sort((a, b) => (a.day < b.day ? -1 : 1)) : rows.sort((a, b) => b['sent again'] + b['new plus output'] - (a['sent again'] + a['new plus output']));
 }
 
+/** Sessions past the budget: the latest main-thread call's context above `tokens`, or more than `maxCalls` main-thread calls. Codex has no per-call context, so only its calls count. */
+export function overBudget(all, { tokens, maxCalls = Infinity }) {
+  const sessions = new Map();
+  for (const c of all) {
+    if (c.helper) continue;
+    const s = sessions.get(c.session) ?? { title: '', calls: 0, context: 0 };
+    s.title = c.title || c.session;
+    s.calls += c.calls ?? 1;
+    if (c.calls === undefined) s.context = c.newInput + c.sentAgain; // calls come in the order the file wrote them, so the last is the latest
+    sessions.set(c.session, s);
+  }
+  const over = [];
+  for (const s of sessions.values()) {
+    const why = [];
+    if (s.context > tokens) why.push(`context over ${tokens.toLocaleString('en')}`);
+    if (s.calls > maxCalls) why.push(`calls over ${maxCalls}`);
+    if (why.length) over.push({ ...s, why: why.join(' and ') });
+  }
+  return over;
+}
+
 if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
   const opt = (name, fallback) => (args.includes(name) ? args[args.indexOf(name) + 1] : fallback);
   const by = opt('--by', 'model');
   const from = opt('--from', '');
-  if (!['model', 'session', 'day'].includes(by) || (from && !/^\d{4}-\d{2}-\d{2}$/.test(from))) {
-    console.error('usage: tokens.mjs [--by session|model|day] [--from YYYY-MM-DD] [--project <folder>]');
+  const num = (name) => { if (!args.includes(name)) return undefined; const v = args[args.indexOf(name) + 1]; return /^\d+$/.test(v ?? '') ? Number(v) : NaN; };
+  const over = num('--over'), maxCalls = num('--calls');
+  if (!['model', 'session', 'day'].includes(by) || (from && !/^\d{4}-\d{2}-\d{2}$/.test(from)) || Number.isNaN(over) || Number.isNaN(maxCalls) || (maxCalls !== undefined && over === undefined)) {
+    console.error('usage: tokens.mjs [--by session|model|day] [--from YYYY-MM-DD] [--project <folder>] | --over <context tokens> [--calls <n>]');
     process.exit(2);
   }
   const all = await calls(opt('--project', process.cwd()), { from });
+  if (over !== undefined) {
+    const list = overBudget(all, { tokens: over, maxCalls });
+    if (!list.length) { console.log(`no session is over the budget (${over.toLocaleString('en')} tokens${maxCalls === undefined ? '' : `, ${maxCalls} calls`})`); process.exit(0); }
+    for (const s of list) console.log(`${s.title}: ${s.calls} calls, latest context ${s.context.toLocaleString('en')}, ${s.why}`);
+    process.exit(1);
+  }
   if (!all.length) { console.error('no session with counters found for this project'); process.exit(1); }
   console.table(report(all, by));
   const t = report(all.map((c) => ({ ...c, model: 'total' })), 'model')[0];

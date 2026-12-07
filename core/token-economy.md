@@ -2,7 +2,7 @@
 
 Tokens spent are **calls multiplied by context**. Every call re-reads everything the session holds, so almost all spend is re-reading, not writing. On the first project this kit ran on (a 20-module system, 17 days, 34,700 calls) 10.8 billion tokens were re-read against 61 million written.
 
-Read your own numbers before changing anything: `node factory/tools/tokens.mjs --by session`. "sent again" is the re-reading; "average context" is what each call carried.
+Read your own numbers before changing anything: `node factory/tools/tokens.mjs --by session`. "sent again" is the re-reading; "average context" is what each call carried. `node factory/tools/tokens.mjs --over 300000 --calls 500 --from <today>` lists each session past the budget (rule 1), exit 1; hand over to a fresh session when yours is listed.
 
 ## The five rules
 

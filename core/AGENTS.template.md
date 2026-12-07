@@ -35,7 +35,7 @@ A build runs in layers, each with its skill: `factory-seams` (seams and contract
 7. **Scripts before models.** A step that needs no judgement is a script and costs no tokens. A reviewer never runs on its author's model.
 8. **No helpers** unless a brief or a skill allows one, and then only for what it names.
 9. **Names, not codes,** in everything a person reads.
-10. **Stop rules.** A step that fails twice moves up one model tier; a third failure stops and says so. Past its budget, a session writes one line with the spend and what remains, and asks.
+10. **Stop rules.** A step that fails twice moves up one model tier; a third failure stops and says so. Past its budget, a session writes one line with the spend and what remains, and asks; a coordinating session listed by `tokens.mjs --over 300000 --calls 500` finishes its step, writes a hand-over note and restarts fresh; it routes on the middle tier.
 11. **Off limits:** `<environments, accounts, ports or data no agent may touch. Replace this line.>`
 
 ## 4. Where things are
