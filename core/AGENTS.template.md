@@ -22,7 +22,7 @@ The entry point for every agent and tool. `CLAUDE.md` only points here. This fil
 
 A milestone is cut into work items by the `factory` skill's `references/slice-tickets.md`, facts checked first. A work item's steps have their own references in the `factory` skill: `references/spec.md`, `references/sealed-tests.md`, `references/build.md`, `references/review.md` and `references/release.md`. The gate says which is next: `node factory/tools/gate.mjs work/<item>`. The harness profile adds `factory-super`, `factory-lane` and `factory-heartbeat`.
 
-A build runs in layers, each with its reference: `references/seams.md` (seams and contracts), `references/integrate.md` (integration wiring, and again once behaviour is complete), `references/migrations.md` (data migrations when needed) and `references/business-logic.md`, with `references/backend.md` for backend depth (`factory/methods/layered-build.md`). `factory` explains the whole, `factory-onboard` starts a new project, and `references/orchestrate.md` and `references/process.md` run and explain the stages.
+A build runs in layers, each with its reference in the `factory` skill: `references/seams.md` (seams and contracts), `references/integrate.md` (integration wiring, and again once behaviour is complete), `references/migrations.md` (data migrations when needed) and `references/business-logic.md`, with `references/backend.md` for backend depth (`factory/methods/layered-build.md`). `factory` explains the whole, `factory-onboard` starts a new project, and `references/orchestrate.md` and `references/process.md` run and explain the stages.
 
 ## 3. Rules no skill can change
 

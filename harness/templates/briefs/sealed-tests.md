@@ -10,7 +10,7 @@ SKILLS: `context-engineering`, `test-driven-development`; `security-and-hardenin
 
 THE PACKAGE. Use the specified demonstrable work item, within the gate's cap (15 by default, FACTORY_MAX_CRITERIA if explicitly configured). There is no criterion floor. Do not expand scope just to fill a package.
 
-OPTIONAL DEPTH. The third-party skills below are optional when installed. Otherwise follow `references/sealed-tests.md`, proof-table method and the relevant `references/backend.md` references. A skeleton or generator is not required.
+OPTIONAL DEPTH. The third-party skills below are optional when installed. Otherwise follow the `factory` skill's `references/sealed-tests.md`, proof-table method and the relevant references of its `references/backend.md`. A skeleton or generator is not required.
 
 READ, by search: the design parts the package's criteria name; their requirements; the module's `GAPS.md` answers that name a test or a criterion; the skeleton's `SCAFFOLD.md` and its stand-ins; one existing test of the same kind, as the form.
 
