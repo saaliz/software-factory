@@ -1,9 +1,6 @@
----
-name: factory-integrate
-description: Wire and verify real entry points, component registrations and external adapters against agreed seams. Use after seam definition and again after data and domain behavior are implemented.
----
-
 # Integrate before filling in behavior
+
+Use when: Wire and verify real entry points, component registrations and external adapters against agreed seams. Use after seam definition and again after data and domain behavior are implemented.
 
 Read the item, agreed seams and prior layer evidence. Early integration proves connection and explicit failure, while final integration proves the real journey. Keep those claims separate.
 

@@ -1,9 +1,6 @@
----
-name: factory-slice-tickets
-description: Write a milestone's slice tickets so one fixed-scope review passes - a pre-flight fact sheet first (baseline, code facts as ref:path:line, branch and migration collisions, locks and byte pins, live or frozen tests, behaviour that already exists, start-up dependencies), then tickets from it, a script that checks the set (complete against the milestone's list, every blocker named or checked, no loop, nothing carried whole by two tickets, no shared path between tickets that run at once), one review and delta checks. Use when turning an approved design into several work items for a milestone, on a repository with more than one branch or lane.
----
-
 # Slice tickets
+
+Use when: Write a milestone's slice tickets so one fixed-scope review passes - a pre-flight fact sheet first (baseline, code facts as ref:path:line, branch and migration collisions, locks and byte pins, live or frozen tests, behaviour that already exists, start-up dependencies), then tickets from it, a script that checks the set (complete against the milestone's list, every blocker named or checked, no loop, nothing carried whole by two tickets, no shared path between tickets that run at once), one review and delta checks. Use when turning an approved design into several work items for a milestone, on a repository with more than one branch or lane.
 
 Follow `factory/methods/every-step.md`. Model: the high tier. The method is `factory/methods/slice-tickets.md`; this skill runs it in order.
 

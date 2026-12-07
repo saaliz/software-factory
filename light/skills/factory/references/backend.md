@@ -1,9 +1,6 @@
----
-name: factory-backend
-description: Apply backend engineering depth to factory delivery across APIs, authorization, transactions, jobs, reliability and operations. Use when building or reviewing a backend feature; load only references relevant to its risks.
----
-
 # Backend engineering
+
+Use when: Apply backend engineering depth to factory delivery across APIs, authorization, transactions, jobs, reliability and operations. Use when building or reviewing a backend feature; load only references relevant to its risks.
 
 Use the current product's stack, architecture and requirements. Backend depth fits inside `factory-build`; it does not create a competing lifecycle or require a particular framework, SQL engine, service topology or cloud.
 

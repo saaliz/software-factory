@@ -1,9 +1,6 @@
----
-name: factory-migrations
-description: Plan, implement and rehearse persistent schema and data transitions with compatibility and recovery evidence. Use for database migrations, backfills, constraints, indexes or persisted-format changes in a factory build.
----
-
 # Migrate data deliberately
+
+Use when: Plan, implement and rehearse persistent schema and data transitions with compatibility and recovery evidence. Use for database migrations, backfills, constraints, indexes or persisted-format changes in a factory build.
 
 Read the item, storage contracts, existing migration history and deployment constraints. This layer follows seam and wiring evidence and precedes new business behavior. If there is no persistent change, record why it is not applicable; do not add a database to satisfy the process.
 

@@ -1,9 +1,6 @@
----
-name: factory-sealed-tests
-description: Write independent acceptance tests from a work item's criteria, prove meaningful counterexamples and seal them. Use after implementation in layered mode or before it in tests-first mode; the test author does not build.
----
-
 # Sealed tests
+
+Use when: Write independent acceptance tests from a work item's criteria, prove meaningful counterexamples and seal them. Use after implementation in layered mode or before it in tests-first mode; the test author does not build.
 
 Follow `factory/methods/every-step.md`, `factory/methods/proof-table.md` and `factory/methods/test-first.md`, rules 5 to 13. Model: the high tier, because every assertion is a judgement.
 

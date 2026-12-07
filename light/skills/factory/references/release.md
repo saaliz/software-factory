@@ -1,9 +1,6 @@
----
-name: factory-release
-description: Last step of a work item. Release a reviewed work item, record its version and what a person can now do, and write the token line. Use only when the review says clear.
----
-
 # Release
+
+Use when: Last step of a work item. Release a reviewed work item, record its version and what a person can now do, and write the token line. Use only when the review says clear.
 
 Follow `factory/methods/every-step.md`. Model: the low tier; there is no judgement here.
 

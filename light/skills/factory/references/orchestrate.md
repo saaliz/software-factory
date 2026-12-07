@@ -1,9 +1,6 @@
----
-name: factory-orchestrate
-description: Coordinate or resume factory work from durable state, assigning bounded tasks and verifying handoffs. Use when running a project through its factory stages or supervising independent workers.
----
-
 # Orchestrate the factory
+
+Use when: Coordinate or resume factory work from durable state, assigning bounded tasks and verifying handoffs. Use when running a project through its factory stages or supervising independent workers.
 
 The orchestrator selects ready work, supplies context, resolves dependencies and checks evidence. It does not manufacture product requirements or treat activity as delivery. The council answers material gaps; workers perform stages; scripts enforce the lifecycle they actually implement.
 

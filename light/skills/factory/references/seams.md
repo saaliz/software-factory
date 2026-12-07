@@ -1,9 +1,6 @@
----
-name: factory-seams
-description: Define and verify module boundaries and consumer-provider contracts before implementation. Use for the first factory build layer or a change to an API, event, job, storage port or client boundary.
----
-
 # Build the seams first
+
+Use when: Define and verify module boundaries and consumer-provider contracts before implementation. Use for the first factory build layer or a change to an API, event, job, storage port or client boundary.
 
 Read the item, its requirements and decisions, `factory/methods/layered-build.md` and the relevant existing interfaces. A seam is the boundary between responsibilities, including boundaries within a single process. It does not imply a network service.
 

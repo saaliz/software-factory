@@ -1,9 +1,6 @@
----
-name: factory-business-logic
-description: Implement domain rules and workflows behind verified seams, integration and persistence. Use for the business-logic layer of a factory work item, including invariants, authorization and state transitions.
----
-
 # Implement the business behavior
+
+Use when: Implement domain rules and workflows behind verified seams, integration and persistence. Use for the business-logic layer of a factory work item, including invariants, authorization and state transitions.
 
 Read the item's criteria, answers and proof plan; the relevant domain requirements; and completed seam, integration and migration evidence. For relevant backend risks load `factory-backend`. Honor the existing build order and any sealed tests.
 
