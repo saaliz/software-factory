@@ -13,7 +13,8 @@ A test that cannot fail proves nothing, and a reviewer reading test names cannot
 2. **Its counterfactual changes one real input the rule depends on**, and the outcome must flip: another tenant's id, a user without the grant, a value past the limit. Flipping a mock's flag, or a test that only skips, is not a counterfactual.
 3. **Expected values come from outside the code**: the criterion, a worked example, the contract. Never recompute the answer with the code under test.
 4. **Show it fails for the right reason** before sealing: against a broken copy of the code, or before the build, failing at the behaviour, not in setup.
-5. **Sealed by a session that did not build**, on a model other than the builder's. The `factory-sealed-tests` step skill holds the steps (`factory/methods/test-first.md`). A test whose logic is not built yet is sealed as a strict expected failure, not a skip.
+5. **Record the failure.** Each kind of step sealed (entry, denial, data rule) gets a red proof in the seal: `seal.mjs work/<item> --red "<kind> :: <command> :: <broken copy> :: <failing line>"`; the gate does not rely on a new seal without one.
+6. **Sealed by a session that did not build**, on a model other than the builder's. The `factory-sealed-tests` step skill holds the steps (`factory/methods/test-first.md`). A test whose logic is not built yet is sealed as a strict expected failure, not a skip.
 
 ## Which tests a requirement needs (by risk)
 

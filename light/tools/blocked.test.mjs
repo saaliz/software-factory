@@ -71,7 +71,7 @@ test('open gaps go to the council, a ruling for one and a panel for several; the
 test('a broken seal goes to a test writer, a red proof to the builder, and a bad item to the spec step', () => {
   const root = project();
   write(root, 'work/01-total/item.md', ITEM());
-  seal(root, 'work/01-total', ['tests/sealed'], new Date(), null, { command: RED });
+  seal(root, 'work/01-total', ['tests/sealed'], new Date(), null, { command: RED }, ['entry :: c :: b :: f']);
   write(root, 'work/01-total/3-build.md', 'built\n');
   prove(root, 'work/01-total');
   assert.deepEqual(kinds(itemBlocks(root, 'work/01-total', { hours: 0 })), [['red-proof', 'builder']]);
@@ -85,7 +85,7 @@ test('a review not clear goes to the builder once; after a fix round that did no
   const root = project();
   const named = 'Principle: a refund shows as a positive total (src/total.js:9)';
   write(root, 'work/01-total/item.md', ITEM());
-  seal(root, 'work/01-total', ['tests/sealed'], new Date(), null, { command: GREEN });
+  seal(root, 'work/01-total', ['tests/sealed'], new Date(), null, { command: GREEN }, ['entry :: c :: b :: f']);
   write(root, 'work/01-total/3-build.md', 'built\n');
   prove(root, 'work/01-total');
   assert.deepEqual(itemBlocks(root, 'work/01-total', { hours: 0 }), []);

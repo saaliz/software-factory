@@ -140,7 +140,7 @@ test('the installed tools walk one work item from the unfilled form to done', ()
 
   fs.mkdirSync(path.join(target, 'tests', 'sealed'), { recursive: true });
   fs.writeFileSync(path.join(target, 'tests', 'sealed', 'sign-in.test.js'), 'assert(signIn())\n');
-  assert.match(run(target, 'factory/tools/seal.mjs', 'work/01-sign-in', '--command', 'node -e "process.exit(0)"', 'tests/sealed').stdout, /sealed 1 files/);
+  assert.match(run(target, 'factory/tools/seal.mjs', 'work/01-sign-in', '--command', 'node -e "process.exit(0)"', '--red', 'entry :: c :: b :: f', 'tests/sealed').stdout, /sealed 1 files/);
   // The review waits for the gate's own run of the command the seal names; a build note alone is a claim.
   r = gate('--can-start', 'review');
   assert.equal(r.status, 1);

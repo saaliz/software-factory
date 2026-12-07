@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { seal, check } from './seal.mjs';
+import { seal, check, stamp } from './seal.mjs';
 import { canStart, state, criteria, sections, prove, proofProblems, proofFile, buildOrder } from './gate.mjs';
 import { calls, claudeCall, claudeFolder, report, overBudget } from './tokens.mjs';
 
@@ -19,6 +19,7 @@ const project = () => {
 const item = 'work/01-sign-in';
 const write = (root, text) => fs.writeFileSync(path.join(root, item, 'item.md'), text);
 const GREEN = 'node -e "process.exit(0)"';
+const PROOF = 'entry :: node --test tests/sealed :: the sign-in check removed from signIn :: not ok 1 - a wrong password is refused';
 const RED = 'node -e "console.log(\'1 failed\'); process.exit(3)"';
 const ITEM = (review = '', release = '') => `# Sign in\n\n## Criteria\n- A teacher signs in with her email\n- A wrong password is refused\n\n## Seal\n\n## Review\n${review}\n\n## Release\n${release}\n`;
 
@@ -100,7 +101,7 @@ test('the layered order builds first, then seals the tests, and still refuses re
   assert.equal(state(root, item).next, 'tests');
   assert.equal(canStart(root, item, 'tests').ok, true);
   assert.match(canStart(root, item, 'release').reasons[0], /not sealed/);
-  seal(root, item, ['tests/sealed'], new Date(), null, { command: GREEN });
+  seal(root, item, ['tests/sealed'], new Date(), null, { command: GREEN }, [PROOF]);
   // Layered or not, the review waits for the gate's own green run on the seal.
   assert.equal(state(root, item).next, 'prove');
   assert.match(canStart(root, item, 'review').reasons[0], /not proven/);
@@ -122,7 +123,7 @@ test('the gate walks an item from tests to done, and stops on a broken seal', ()
   assert.equal(canStart(root, item, 'tests').ok, true);
   assert.equal(state(root, item).next, 'tests');
   assert.match(canStart(root, item, 'build').reasons[0], /not sealed/);
-  seal(root, item, ['tests/sealed'], new Date(), null, { command: GREEN });
+  seal(root, item, ['tests/sealed'], new Date(), null, { command: GREEN }, [PROOF]);
   assert.equal(canStart(root, item, 'build').ok, true);
   assert.equal(state(root, item).next, 'build');
   // A build note is a claim: the review waits for the gate's own run.
@@ -151,7 +152,7 @@ test('the gate walks an item from tests to done, and stops on a broken seal', ()
 test('the seal keeps the commands, and the gate proves by running them itself', () => {
   const root = project();
   write(root, ITEM());
-  seal(root, item, ['tests/sealed']);
+  seal(root, item, ['tests/sealed'], new Date(), null, {}, [PROOF]);
   assert.match(prove(root, item).reasons[0], /names no command/);
   assert.equal(fs.existsSync(proofFile(root, item)), false);
   const again = seal(root, item, ['tests/sealed'], new Date(), 'the seal named no command', { command: RED, whole: GREEN });
@@ -181,7 +182,7 @@ test('a proof goes stale when the code changes after it, committed or not', () =
   fs.mkdirSync(path.join(root, 'src'));
   fs.writeFileSync(path.join(root, 'src', 'sign-in.js'), 'export const signIn = () => true;\n');
   g('add', '-A'); g('commit', '-q', '-m', 'the build');
-  seal(root, item, ['tests/sealed'], new Date(), null, { command: GREEN });
+  seal(root, item, ['tests/sealed'], new Date(), null, { command: GREEN }, [PROOF]);
   const first = prove(root, item);
   assert.equal(first.ok, true);
   assert.match(first.record.commit, /^[0-9a-f]{40}$/);
@@ -280,4 +281,96 @@ test('--over lists a session past its context or call budget, ignores helpers, a
 
   assert.deepEqual(overBudget([{ session: 'x', helper: true, newInput: 9e9, sentAgain: 0 }], { tokens: 1 }), []);
   for (const bad of [['--over'], ['--over', 'lots'], ['--over', '10', '--calls', 'x'], ['--calls', '5']]) assert.equal(run(...bad).status, 2, bad.join(' '));
+});
+
+const sealJson = (root) => JSON.parse(fs.readFileSync(path.join(root, item, 'seal.json'), 'utf8'));
+const cli = (root, ...args) => spawnSync('node', [path.resolve('light/tools/seal.mjs'), item, ...args], { cwd: root, encoding: 'utf8' });
+
+test('a seal with --red records the four fields, and a malformed --red is refused with nothing written', () => {
+  const root = project();
+  const r = seal(root, item, ['tests/sealed'], new Date(), null, { command: GREEN }, [PROOF, 'denial :: cmd :: the tenant filter removed from ListTags :: not ok 2']);
+  assert.equal(r.form, 2);
+  assert.deepEqual(r.red[0], { kind: 'entry', command: 'node --test tests/sealed', broken: 'the sign-in check removed from signIn', fails: 'not ok 1 - a wrong password is refused' });
+  assert.deepEqual(sealJson(root).red.map((x) => x.kind), ['entry', 'denial']);
+  const text = check(root, item);
+  assert.deepEqual(text.red.map((x) => x.kind), ['entry', 'denial']);
+  const other = project();
+  for (const bad of ['entry :: cmd :: broken', 'entry :: cmd :: broken :: ', ' :: cmd :: broken :: line', 'a :: b :: c :: d :: e', 'no separators']) {
+    assert.throws(() => seal(other, item, ['tests/sealed'], new Date(), null, {}, [bad]), /four parts, none empty: --red "<kind> :: <command> :: <broken copy> :: <failing line>"/);
+    const c = cli(other, '--red', bad, 'tests/sealed');
+    assert.equal(c.status, 2);
+    assert.match(c.stderr, /four parts/);
+    assert.equal(fs.existsSync(path.join(other, item, 'seal.json')), false);
+  }
+  const shown = cli(root, '--check');
+  assert.match(shown.stdout, /red proofs: 2 \(entry, denial\)/);
+  assert.match(cli(project(), '--red', PROOF, 'tests/sealed').stdout, /sealed 1 files/);
+});
+
+test('--red alone on a sealed item adds the proof, keeps the stamp, and a proof.json for the seal still counts', () => {
+  const root = project();
+  write(root, ITEM());
+  fs.writeFileSync(path.join(root, item, '3-build.md'), 'built\n');
+  write(root, ITEM());
+  seal(root, item, ['tests/sealed'], new Date(), null, { command: GREEN }, ['entry :: cmd :: a check removed :: not ok 1']);
+  const was = check(root, item).stamp;
+  assert.equal(prove(root, item).ok, true);
+  const c = cli(root, '--red', 'denial :: cmd :: a grant removed :: not ok 2', '--red', 'data rule :: cmd :: a limit removed :: not ok 3');
+  assert.equal(c.status, 0, c.stderr);
+  assert.match(c.stdout, /added 2 red proofs/);
+  assert.equal(check(root, item).stamp, was);
+  assert.deepEqual(sealJson(root).red.map((x) => x.kind), ['entry', 'denial', 'data rule']);
+  assert.deepEqual(proofProblems(root, item), []);
+  assert.equal(sealJson(root).reseals, undefined);
+  // Not sealed yet, or a bad proof: nothing is written.
+  assert.match(cli(project(), '--red', PROOF).stderr, /not sealed yet/);
+  assert.equal(cli(root, '--red', 'entry :: cmd').status, 2);
+  assert.equal(sealJson(root).red.length, 3);
+  // A reseal keeps the proofs held and adds new ones.
+  const again = seal(root, item, ['tests/sealed'], new Date(), 'a wrong expected value', {}, ['denial :: cmd :: x removed :: not ok 4']);
+  assert.deepEqual(again.red.map((x) => x.kind), ['entry', 'denial', 'data rule', 'denial']);
+});
+
+test('tests-first: a form 2 seal with no red proof does not start a build; a seal with no form is let through as before', () => {
+  const root = project();
+  write(root, ITEM());
+  seal(root, item, ['tests/sealed'], new Date(), null, { command: GREEN });
+  const said = canStart(root, item, 'build');
+  assert.equal(said.ok, false);
+  assert.equal(said.reasons.length, 1);
+  assert.equal(said.reasons[0], `the seal holds no red proof: run node factory/tools/seal.mjs ${item} --red "<kind> :: <command> :: <broken copy> :: <failing line>"`);
+  assert.equal(cli(root, '--red', PROOF).status, 0);
+  assert.equal(canStart(root, item, 'build').ok, true);
+  // A seal written before the form: no form field, no red, no reason.
+  const old = project();
+  write(old, ITEM());
+  seal(old, item, ['tests/sealed'], new Date(), null, { command: GREEN });
+  const record = sealJson(old);
+  delete record.form;
+  fs.writeFileSync(path.join(old, item, 'seal.json'), JSON.stringify(record));
+  assert.equal(canStart(old, item, 'build').ok, true);
+  assert.equal(check(old, item).form, null);
+  assert.doesNotMatch(cli(old, '--check').stdout, /red proofs/);
+  fs.writeFileSync(path.join(old, item, '3-build.md'), 'built\n');
+  assert.equal(prove(old, item).ok, true);
+  assert.equal(canStart(old, item, 'review').ok, true);
+});
+
+test('layered: the reason waits for --prove and review, and the build is let start', () => {
+  const root = project();
+  write(root, ITEM());
+  fs.mkdirSync(path.join(root, 'factory'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'factory', 'build-order'), 'layered\n');
+  fs.writeFileSync(path.join(root, item, '3-build.md'), 'built\n');
+  seal(root, item, ['tests/sealed'], new Date(), null, { command: GREEN });
+  assert.equal(canStart(root, item, 'build').ok, true);
+  assert.equal(canStart(root, item, 'tests').ok, true);
+  assert.match(canStart(root, item, 'review').reasons[0], /the seal holds no red proof: run node factory\/tools\/seal\.mjs work\/01-sign-in --red/);
+  const p = prove(root, item);
+  assert.equal(p.ok, false);
+  assert.match(p.reasons[0], /holds no red proof/);
+  assert.equal(fs.existsSync(proofFile(root, item)), false);
+  assert.equal(cli(root, '--red', PROOF).status, 0);
+  assert.equal(prove(root, item).ok, true);
+  assert.equal(canStart(root, item, 'review').ok, true);
 });

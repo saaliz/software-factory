@@ -2,6 +2,8 @@
 //   node factory/tools/gate.mjs work/<item>                                        where it stands and what is next
 //   node factory/tools/gate.mjs work/<item> --can-start tests|build|review|release   exit 0 yes; exit 1 no, with the reasons
 //   node factory/tools/gate.mjs work/<item> --prove                                the gate itself runs the commands the seal names and keeps the result in proof.json
+// A seal written with "form": 2 (every seal now) is relied on only once it holds a red proof (seal.mjs --red): in the tests-first
+// order the build waits for it, in the layered order --prove and review do. A seal with no form is older and is not asked.
 // Review and release may not start without a green proof that still fits: the same seal, and no code changed since.
 // A build note is a claim. The proof is the gate's own run, with the commit and the seal it ran on.
 // A work item is a folder holding item.md with four headings: Criteria, Seal, Review, Release. An item that also has
@@ -96,12 +98,21 @@ const gitState = (root, item) => {
   return commit ? { commit, uncommitted: lines(git(root, 'status', '--porcelain', ...outside(item))).length } : null;
 };
 
+/** Why a form 2 seal is not relied on yet; empty for a seal that holds a red proof, and for one written before the form. */
+export function redProblems(root, item) {
+  const c = check(root, item);
+  if (!c.sealed || c.form < 2 || c.red.length) return [];
+  return [`the seal holds no red proof: run node factory/tools/seal.mjs ${posix(item)} --red "<kind> :: <command> :: <broken copy> :: <failing line>"`];
+}
+
 /** The gate runs the commands the seal names, and writes what happened. Nothing a session says stands in for this. */
 export function prove(root, item, now = new Date()) {
   const { problems } = itemProblems(root, item);
   if (problems.length) return { ok: false, reasons: problems };
   const seal = check(root, item);
   if (seal.problems.length) return { ok: false, reasons: seal.problems };
+  const noRed = redProblems(root, item);
+  if (noRed.length) return { ok: false, reasons: noRed };
   if (!seal.command) return { ok: false, reasons: ['the seal names no command to run: seal with --command "<the sealed tests\' command>", or reseal with --reseal "<why>" --command "<it>"'] };
   const at = gitState(root, item);
   const minutes = Number(process.env.FACTORY_PROVE_MINUTES ?? 60);
@@ -155,6 +166,8 @@ export function canStart(root, item, step) {
     // Building before the seal is the layered order; once sealed, the seal must still hold.
     if (!reasons.length && check(root, item).sealed) reasons.push(...check(root, item).problems);
   } else if (step !== 'tests' && !reasons.length) reasons.push(...check(root, item).problems);
+  // The first step that relies on the seal: the build in tests-first, the proof and so the review in layered.
+  if (!reasons.length && (layered ? step === 'review' || step === 'release' : step !== 'tests')) reasons.push(...redProblems(root, item));
   // In either order, review and release wait for the gate's own green run on the same seal.
   if ((step === 'review' || step === 'release') && !reasons.length) reasons.push(...proofProblems(root, item));
   if (step === 'release' && !reasons.length) {

@@ -32,6 +32,7 @@ Under `layered` (`factory/build-order`) this step comes after the build: the cod
 - `## Proof` has a row for every criterion, none blank, every `always` row with its control and every `none` row naming what covers it; the note says who confirmed it.
 - Seal with the tests whatever else judges the work and this step set: the test runner's settings, saved snapshots.
 - `node factory/tools/seal.mjs work/NN-words --command "<the tests' one command>" --whole "<the project's whole test command>" <the tests' folder>` has written `seal.json` with both commands in it (the gate runs them itself at delivery; leave out `--whole` only where the project has no other tests), and `## Seal` in `item.md` names the sealed paths and the command.
+- One red proof for each kind of step the tests cover (entry, denial, data rule): the run against the broken copy, as `node factory/tools/seal.mjs work/NN-words --red "<kind> :: <command> :: <broken copy> :: <failing line>"`. Give the flag with the paths when sealing, or alone afterwards; it does not change the seal. The gate will not rely on a seal with none.
 - `node factory/tools/gate.mjs work/NN-words --can-start build` prints `build may start`.
 
 ## Commit
