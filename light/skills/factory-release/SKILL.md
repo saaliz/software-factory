@@ -18,7 +18,7 @@ Follow `factory/methods/every-step.md`. Model: the low tier; there is no judgeme
 
 ## Do
 
-- Run the project's whole test command on the commit to be released. Red stops the release.
+- Run the project's whole test command on the commit to be released, on the machine `factory/full-run-host` names where the project names one (the gate refuses a release on a proof that held the whole run). Red stops the release.
 - Under `## Release` in `item.md` write `Version: <the version as this project writes versions>` and one line of what a person can now do. Commit it.
 - Release by the project's own command.
 - Run the whole test command once more on what was released.

@@ -7,7 +7,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { seal, check, stamp, parseRed } from './seal.mjs';
-import { canStart, state, criteria, sections, prove, proofProblems, proofFile, buildOrder, realPathProblems } from './gate.mjs';
+import { canStart, state, criteria, sections, prove, proofProblems, proofFile, buildOrder, realPathProblems, fullRunHosts, isFullRunHost } from './gate.mjs';
 import { calls, claudeCall, claudeFolder, report, overBudget } from './tokens.mjs';
 
 const project = () => {
@@ -560,4 +560,109 @@ test('state: an item held only by a missing real-path line goes back to the buil
   seal(nr, item, ['tests/sealed'], new Date(), null, { command: GREEN });
   assert.equal(state(nr, item).next, 'tests');
   assert.equal(canStart(nr, item, 'review').reasons.some((r) => /no red proof/.test(r)), true);
+});
+
+// K11: a project may name the machine its full run may run on (factory/full-run-host).
+const WROTE = 'node -e "require(\'fs\').writeFileSync(\'whole.ran\', \'yes\')"';
+const HOSTS = (root, text) => { fs.mkdirSync(path.join(root, 'factory'), { recursive: true }); fs.writeFileSync(path.join(root, 'factory', 'full-run-host'), text); };
+const asHost = (name, fn) => {
+  const was = process.env.FACTORY_HOST;
+  if (name === undefined) delete process.env.FACTORY_HOST; else process.env.FACTORY_HOST = name;
+  try { return fn(); } finally { if (was === undefined) delete process.env.FACTORY_HOST; else process.env.FACTORY_HOST = was; }
+};
+const heldProject = () => {
+  const root = project();
+  write(root, ITEM('clear - nothing found'));
+  NOTE(root, 'built\nReal path: none - no port\n');
+  seal(root, item, ['tests/sealed'], new Date(), null, { command: GREEN, whole: WROTE }, [PROOF]);
+  return root;
+};
+const ran = (root) => fs.existsSync(path.join(root, 'whole.ran'));
+
+test('full-run-host: the names are read without comments and blank lines, and this machine is matched without case or domain; no file means no limit', () => {
+  const root = project();
+  assert.deepEqual(fullRunHosts(root), []);
+  assert.equal(isFullRunHost(root, {}), true);
+  HOSTS(root, '\n');
+  assert.deepEqual(fullRunHosts(root), []);
+  assert.equal(isFullRunHost(root, { FACTORY_HOST: 'anything' }), true);
+  HOSTS(root, '# the two machines that hold the data\n\nStudio\r\n  build-pc.corp.example  \n# not this one\n');
+  assert.deepEqual(fullRunHosts(root), ['Studio', 'build-pc.corp.example']);
+  for (const here of ['studio', 'STUDIO.local', 'Build-PC', 'build-pc.other.net']) assert.equal(isFullRunHost(root, { FACTORY_HOST: here }), true, here);
+  for (const here of ['laptop', 'studio2', 'build']) assert.equal(isFullRunHost(root, { FACTORY_HOST: here }), false, here);
+  assert.equal(isFullRunHost(root, { FACTORY_HOST: ' ' }), isFullRunHost(root, {}), 'a blank FACTORY_HOST is not set');
+});
+
+test('full-run-host: where the file names this machine, in any case or with a domain, the whole command runs', () => {
+  for (const [named, here] of [['studio', 'studio'], ['Studio', 'STUDIO'], ['studio', 'studio.local'], ['studio.local', 'Studio']]) {
+    const root = heldProject();
+    HOSTS(root, `${named}\n`);
+    const r = asHost(here, () => prove(root, item));
+    assert.equal(r.ok, true, `${named} / ${here}`);
+    assert.equal(r.record.whole, 'run');
+    assert.equal(r.record.held, undefined);
+    assert.equal(ran(root), true);
+    assert.deepEqual(r.record.runs.map((x) => x.name), ['sealed', 'whole']);
+    assert.equal(asHost(here, () => canStart(root, item, 'release')).ok, true);
+  }
+});
+
+test('full-run-host: with no file the whole command runs and the proof is as it was', () => {
+  const root = heldProject();
+  const r = asHost('whatever', () => prove(root, item));
+  assert.equal(ran(root), true);
+  assert.equal(r.record.whole, 'run');
+  assert.equal('held' in r.record, false);
+});
+
+test('full-run-host: on another machine the sealed command runs and the whole command is held; review may start, release waits, and a proof on a named machine frees it', () => {
+  const root = heldProject();
+  HOSTS(root, 'studio\n');
+  const r = asHost('laptop', () => prove(root, item));
+  assert.equal(r.ok, true);
+  assert.equal(ran(root), false, 'the whole command was not started');
+  assert.deepEqual(r.record.runs.map((x) => [x.name, x.exitCode]), [['sealed', 0]]);
+  assert.equal(r.record.whole, 'held');
+  assert.deepEqual(r.record.held, { host: 'laptop', hosts: ['studio'], command: WROTE });
+  assert.deepEqual(JSON.parse(fs.readFileSync(proofFile(root, item), 'utf8')).held, r.record.held);
+  assert.deepEqual(proofProblems(root, item), []);
+  assert.equal(canStart(root, item, 'review').ok, true);
+  const release = canStart(root, item, 'release');
+  assert.equal(release.ok, false);
+  assert.deepEqual(release.reasons, [`the whole run has not run: the proof was made on laptop, and the full run is limited to studio; run on one of them: node factory/tools/gate.mjs ${item} --prove`]);
+  assert.deepEqual(state(root, item), { next: 'prove', reasons: release.reasons });
+  // The same item, proven again on a named machine: the whole run is done and the release may start.
+  const again = asHost('STUDIO.local', () => prove(root, item));
+  assert.equal(again.record.whole, 'run');
+  assert.equal(ran(root), true);
+  assert.equal(canStart(root, item, 'release').ok, true);
+  assert.deepEqual(state(root, item), { next: 'release', reasons: [] });
+});
+
+test('full-run-host: two names, and the gate prints one line saying where the whole run must be run', () => {
+  const root = heldProject();
+  HOSTS(root, '# machines\nstudio\n\nbuild-pc\n');
+  const gate = (host, ...args) => spawnSync('node', [path.resolve('light/tools/gate.mjs'), item, ...args], { cwd: root, encoding: 'utf8', env: { ...process.env, FACTORY_HOST: host } });
+  const held = gate('laptop', '--prove');
+  assert.equal(held.status, 0, held.stderr);
+  assert.equal(held.stdout.split('\n').filter((l) => /limited to/.test(l)).length, 1);
+  assert.match(held.stdout, /^the full run is limited to studio, build-pc: not started on laptop; run it there with the same command \(node factory\/tools\/gate\.mjs work\/01-sign-in --prove\)$/m);
+  assert.equal(ran(root), false);
+  const refused = gate('laptop', '--can-start', 'release');
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /release may not start:\n {2}the whole run has not run: the proof was made on laptop, and the full run is limited to studio, build-pc;/);
+  assert.equal(gate('laptop', '--can-start', 'review').status, 0);
+  assert.equal(gate('build-pc', '--prove').stdout.includes('limited to'), false);
+  assert.equal(ran(root), true);
+  assert.equal(gate('Build-PC.local', '--can-start', 'release').status, 0);
+});
+
+test('full-run-host: a seal that names no whole command is not held on any machine', () => {
+  const root = project();
+  write(root, ITEM());
+  seal(root, item, ['tests/sealed'], new Date(), null, { command: GREEN }, [PROOF]);
+  HOSTS(root, 'studio\n');
+  const r = asHost('laptop', () => prove(root, item));
+  assert.equal(r.record.whole, 'not named in the seal');
+  assert.equal('held' in r.record, false);
 });

@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { state, itemProblems, gaps, proofProblems } from './gate.mjs';
+import { state, itemProblems, gaps, proofProblems, fullRunHosts } from './gate.mjs';
 import { planProblems, verifyPremises } from './plan.mjs';
 
 // Who unblocks each kind, in the order the orchestrator takes them.
@@ -67,6 +67,7 @@ export function itemBlocks(root, item, { hours = 24, now = Date.now() } = {}) {
     const red = proofProblems(root, item).filter((r) => /proof is red/.test(r));
     if (red.length) add('red-proof', 'builder', short(red[0]));
   }
+  if (g.next === 'prove' && g.reasons.some((r) => /^the whole run has not run/.test(r))) add('whole-run-held', 'orchestrator', `the whole run is limited to ${fullRunHosts(root).join(', ')}: prove the item there with node factory/tools/gate.mjs ${item} --prove`);
   if (hours > 0 && !out.length) {
     const idle = idleHours(root, item, now);
     if (idle >= hours) add('idle', 'orchestrator', `nothing has moved for ${Math.floor(idle)} hours; next is "${g.next}"`);

@@ -6,7 +6,7 @@ WHY. On the second project, the project manager routed each event alone: a run f
 
 ## The rules
 
-1. **A fixed landing window.** The project names its test windows (for example 13:00 and 21:00). If it names none, write one window a day into the plan and ask the owner to confirm the time. The integration branch's full suite runs in a window; the merge gate then runs once on the train's head, as the `testing` skill says. Each work item proves itself before the window with its own isolated tests.
+1. **A fixed landing window.** The project names its test windows (for example 13:00 and 21:00). If it names none, write one window a day into the plan and ask the owner to confirm the time. The integration branch's full suite runs in a window, on the machine the project names in `factory/full-run-host` where it names one; the merge gate then runs once on the train's head, as the `testing` skill says. Each work item proves itself before the window with its own isolated tests.
 2. **One train per window.** This governs the request to main only; landing on an integration branch, and starting the next layer or item, do not wait for it. Everything that passes in a window goes to the merge lane as one request after that window. An item that passes between windows waits for the next one. Only an urgent item travels alone: a security fix, or a blocker for another lane. Its request says why.
 3. **Follow-ups ride along.** Re-pins, owner records, docs and kit syncs go in the window's train, never alone.
 4. **Stacks are assigned, not found.** Window runs use one test stack; the merge gate uses another; each other project or lane uses its own. Write the assignment in the plan. A run that finds its stack busy waits for it; it never borrows another one.

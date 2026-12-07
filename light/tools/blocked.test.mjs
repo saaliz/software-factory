@@ -215,3 +215,18 @@ test('an item held only by a missing real-path line waits on the builder, in eit
   write(root, 'work/01-total/3-build.md', 'built\nReal path: none - no port\n');
   assert.deepEqual(itemBlocks(root, 'work/01-total', { hours: 0 }), []);
 });
+
+test('an item whose release waits for the whole run on a named machine is listed for the orchestrator, under its own kind', () => {
+  const root = project();
+  write(root, 'work/01-total/item.md', ITEM({ review: 'clear - nothing found' }));
+  write(root, 'work/01-total/3-build.md', 'built\nReal path: none - no port\n');
+  write(root, 'factory/full-run-host', 'studio\n');
+  seal(root, 'work/01-total', ['tests/sealed'], new Date(), null, { command: GREEN, whole: GREEN }, ['entry :: c :: b :: f']);
+  const was = process.env.FACTORY_HOST;
+  process.env.FACTORY_HOST = 'laptop';
+  try { prove(root, 'work/01-total'); } finally { if (was === undefined) delete process.env.FACTORY_HOST; else process.env.FACTORY_HOST = was; }
+  const b = itemBlocks(root, 'work/01-total', { hours: 0 });
+  assert.deepEqual(b.map((x) => [x.kind, x.route]), [['whole-run-held', 'orchestrator']]);
+  assert.match(b[0].what, /limited to studio: prove the item there with node factory\/tools\/gate\.mjs work\/01-total --prove/);
+  assert.match(report(scan(root, { hours: 0 })).join('\n'), /for the orchestrator:\n {2}work\/01-total \[whole-run-held\]/);
+});
