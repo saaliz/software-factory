@@ -29,7 +29,7 @@ Accepted decisions (ADRs) are settled: code works within them and never re-argue
 
 ## How a build session works
 
-- **Build in layers**: contracts, database, seams, logic. Each layer's check passes before the next (`factory/methods/layered-build.md`). The `factory-build` step skill holds the steps; the `builder` skill holds how a builder session plans, proves each step to itself (including one real call through each port the item delivers) and reports.
+- **Build in layers**: contracts, database, seams, logic. Each layer's check passes before the next (`factory/methods/layered-build.md`). The `factory` skill's `references/build.md` holds the steps; the `builder` skill holds how a builder session plans, proves each step to itself (including one real call through each port the item delivers) and reports.
 - **Never edit a sealed test.** A sealed test that looks wrong is a question for the owner. A failing one is either a product bug, which you fix, or a test of a replaced contract, which an independent test writer re-seals.
 - **The smallest change that turns the criterion green.** No unrelated refactors in a build or fix round.
 - **A defect: reproduce it first**, then fix the cause, not the symptom (`factory/methods/diagnosing.md`).

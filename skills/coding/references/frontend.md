@@ -29,7 +29,7 @@ Done when: every state renders from fixtures in every language, and no request t
 - **Follow the design system, not taste.** Use its spacing scale, type scale and colours; no invented gradients, shadows or ad-hoc sizes.
 - **Responsive by default**: works from phone width up, with no horizontal scrolling.
 
-Done when: the logic layer's check passes (`factory-build`) and `decisions.mjs --check` holds. With `factory/build-order` `tests-first`, also when the work item's sealed tests are green; in the default layered order they are sealed after this layer.
+Done when: the logic layer's check passes (the `factory` skill's `references/build.md`) and `decisions.mjs --check` holds. With `factory/build-order` `tests-first`, also when the work item's sealed tests are green; in the default layered order they are sealed after this layer.
 
 ## 4. Tests
 

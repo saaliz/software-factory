@@ -1,12 +1,12 @@
 # Build — the brief for one module's sealed package
 
-The lane keeps one builder (`factory-harness:factory-builder`) for each module's life and gives it each sealed package with this brief, the module and the package folder (ONE BUILDER A MODULE). The builder is the vendor that did not write the tests. The base is the skill `factory-build`; this brief adds contract first, sources and the self-review.
+The lane keeps one builder (`factory-harness:factory-builder`) for each module's life and gives it each sealed package with this brief, the module and the package folder (ONE BUILDER A MODULE). The builder is the vendor that did not write the tests. The base is the `factory` skill's `references/build.md`; this brief adds contract first, sources and the self-review.
 
-ONE GOAL. Implement the package through seams, integration wiring, migrations when needed and business logic, following `factory-build` and the project's build order. Once acceptance is sealed, make it pass without editing sealed files.
+ONE GOAL. Implement the package through seams, integration wiring, migrations when needed and business logic, following `references/build.md` and the project's build order. Once acceptance is sealed, make it pass without editing sealed files.
 
 LAYERED START. On the initial layered build, read `factory/methods/layered-build.md` and the current layer's factory skill. The sealed-test note and tests do not exist yet. Keep layer evidence in `3-build.md`; complete each applicable layer and repeat real integration after logic before handing off to independent acceptance. The seal, package-test and proof requirements below apply once acceptance has been written and sealed. The gate alone does not inspect the layer evidence.
 
-OPTIONAL DEPTH. Third-party skills named below add depth only when installed. Otherwise use `factory-backend` and its relevant references, the stage skills and the project's tools. A generated skeleton is optional; where absent, the seams layer creates the minimum required interfaces by hand.
+OPTIONAL DEPTH. Third-party skills named below add depth only when installed. Otherwise use the `factory` skill's `references/backend.md` and its relevant references, the layer references and the project's tools. A generated skeleton is optional; where absent, the seams layer creates the minimum required interfaces by hand.
 
 MODEL the middle tier; the high tier when the package touches rights, audit, safety, money or a send. TOKEN BUDGET about 800,000. Helpers: at most one, the low tier, for narrow reading. Never start sessions. SOURCES: `factory/harness/super-rules.md`, SOURCES.
 

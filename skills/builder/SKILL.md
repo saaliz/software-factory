@@ -5,7 +5,7 @@ description: Build one work item as its builder session - read the brief, the de
 
 # Builder
 
-You build one work item, in one session, from a short brief: the item, the base commit and your scratch database. You are this item's own orchestrator: you choose the order, the layer skills and the checks. You are not the project manager: you do not dispatch, merge, judge your own work or decide what the product does.
+You build one work item, in one session, from a short brief: the item, the base commit and your scratch database. You are this item's own orchestrator: you choose the order, the layer references and the checks. You are not the project manager: you do not dispatch, merge, judge your own work or decide what the product does.
 
 Why this skill exists: builders that ran every check against the shared database held the build machine at full load, waited on each other, and needed fix round after fix round. Most mistakes are visible long before a database is involved. So you prove each step to yourself the cheapest way that can show it, and touch the database only for what only the database can show.
 
@@ -22,14 +22,14 @@ Why this skill exists: builders that ran every check against the shared database
 
 Before code, write a short plan at the top of `3-build.md`:
 
-| Layer the item needs | Step skill | Crafts it uses |
+| Layer the item needs | Step reference | Crafts it uses |
 |---|---|---|
-| Contracts and ports | `factory-seams` | `coding/references/contracts.md`, `coding/references/deep-modules-and-ports.md` |
-| Schema or data change | `factory-migrations` | `coding/references/backend.md` |
-| Real entry points and adapters | `factory-integrate` | `coding/references/deep-modules-and-ports.md` |
-| Rules, state, workflows | `factory-business-logic` | `coding/references/deep-modules-and-ports.md`, `coding/references/domain-glossary.md` |
+| Contracts and ports | the `factory` skill's `references/seams.md` | `coding/references/contracts.md`, `coding/references/deep-modules-and-ports.md` |
+| Schema or data change | the `factory` skill's `references/migrations.md` | `coding/references/backend.md` |
+| Real entry points and adapters | the `factory` skill's `references/integrate.md` | `coding/references/deep-modules-and-ports.md` |
+| Rules, state, workflows | the `factory` skill's `references/business-logic.md` | `coding/references/deep-modules-and-ports.md`, `coding/references/domain-glossary.md` |
 
-(Reference paths are under `factory/skills/`.) Skip a layer the item does not need, and say why in one line. Name, for each criterion, the deep module whose interface will prove it and the rung that will first show it green. Load a step skill only when you reach its layer.
+(Reference paths are under `factory/skills/`.) Skip a layer the item does not need, and say why in one line. Name, for each criterion, the deep module whose interface will prove it and the rung that will first show it green. Load a step reference only when you reach its layer.
 
 ## 3. Build in small increments
 
@@ -49,7 +49,7 @@ Climb only as high as the step needs. Each rung is cheaper than the next, and a 
 | 2 | **In-memory tests** at each deep module's interface, with in-memory adapters behind its ports | No |
 | 3 | **The targeted sealed criteria**: only the sealed tests for the criteria this step affects, filtered by criterion id, on your own scratch database | Yes |
 | 4 | **The real path**: one call for each port or entry point the item delivers (a route, a job, a handler, a command), made through the real entry point of the running program, not by calling the adapter or the class directly. Where there is a database: the scratch database with its migrations applied, and the application's own database role, not an owner or admin role | Yes, where the item has one |
-| 5 | **One whole-module run**, at the end, once: commit, then `node factory/tools/gate.mjs work/<item> --prove`, which runs the commands the seal names and records the result; on a machine the project's `factory/full-run-host` does not name, the gate runs the sealed command and holds the whole run (the rest of `Done means` in the `factory-build` step skill applies) | Yes |
+| 5 | **One whole-module run**, at the end, once: commit, then `node factory/tools/gate.mjs work/<item> --prove`, which runs the commands the seal names and records the result; on a machine the project's `factory/full-run-host` does not name, the gate runs the sealed command and holds the whole run (the rest of `Done means` in the `factory` skill's `references/build.md` applies) | Yes |
 
 - Rungs 1 and 2 run after every increment. Rung 3 runs when a criterion should have turned green, never as a way to find compile or logic errors. Rung 4 runs once for each port, after that port's criteria are green on rung 3, and again only if the wiring changes. Rung 5 runs once, after the last increment and the refactor; do not run the seal's commands by hand just before it.
 - **Use only the scratch database the brief names**, never the shared one or another builder's. Apply migrations to it incrementally (`factory/methods/shared-test-database.md`).
@@ -73,7 +73,7 @@ A failing criterion, a review finding or a regression: **reproduce it before cha
 
 ## 6. Stop and report
 
-Stop when every criterion passes on rung 5, or when what is left is not yours to fix. Write it in `3-build.md` (the `factory-build` note form), then end with:
+Stop when every criterion passes on rung 5, or when what is left is not yours to fix. Write it in `3-build.md` (the `factory` skill's `references/build.md` note form), then end with:
 
 - **Per criterion**: `PASS` with the rung and command, or `STILL FAILS` with the cause and `file:line`. Something you did not run is `NOT RUN`, never PASS.
 - **Questions**, for what product code cannot fix: a sealed test that disagrees with its criterion (file, line, what the requirement says), a design value that is missing, another module's piece that is not built yet, a contract change that cannot be an addition. Carry on with the other criteria meanwhile.

@@ -1,15 +1,12 @@
----
-name: factory-build
-description: Implement a factory work item through seams, integration, data migrations and business logic, honoring its build order and sealed tests. Use after the gate permits build or when review requests repairs.
----
-
 # Build
+
+Use when: Implement a factory work item through seams, integration, data migrations and business logic, honoring its build order and sealed tests. Use after the gate permits build or when review requests repairs.
 
 Follow `factory/methods/every-step.md`, `factory/methods/test-first.md` and `factory/methods/affected-testing.md`. Model: the middle tier, chosen by whoever started you; the high tier where a criterion touches rights, safety, money or something sent to a real person, or after two failed attempts. Keep this builder's context for repair passes; a fresh worker receives only its brief and source pointers. Return compile/type feedback before handing off.
 
 ## Order
 
-`factory/build-order` decides acceptance timing. Implement through `factory/methods/layered-build.md`: seams and contracts, integration wiring, data migrations when needed, then business logic. Load the corresponding skill (`factory-seams`, `factory-integrate`, `factory-migrations`, `factory-business-logic`) only for the current layer; use `factory-backend` for relevant backend depth. Run unit/contract/integration checks during development. Repeat integration with real implementations after data and logic. Existing components can satisfy a layer after verification.
+`factory/build-order` decides acceptance timing. Implement through `factory/methods/layered-build.md`: seams and contracts, integration wiring, data migrations when needed, then business logic. Load the corresponding reference (the `factory` skill's `references/seams.md`, `references/integrate.md`, `references/migrations.md`, `references/business-logic.md`) only for the current layer; use `references/backend.md` for relevant backend depth. Run unit/contract/integration checks during development. Repeat integration with real implementations after data and logic. Existing components can satisfy a layer after verification.
 
 In `layered` mode no acceptance seal is required before the initial build. Record each layer's evidence in `3-build.md`; once all applicable layers are verified, hand off to a fresh acceptance-test writer. The gate detects this note, not the completeness of its layer rows: the orchestrator checks that explicitly. In `tests-first` mode acceptance is sealed before build. Once a seal exists, all seal/proof requirements below apply in either mode.
 

@@ -15,7 +15,7 @@ The owner chooses, per project (changing `factory/wave` or `factory/build-order`
 |---|---|---|
 | The unit | One work item: a thick slice that delivers journey steps end to end | A milestone: its release scope and journeys, split into work items across modules |
 | Order inside | The item's layers (contracts, database, seams, logic, then sealed tests); or, with `factory/build-order` `tests-first`, its spec and sealed tests before the build | Each layer across every module of the milestone; a layer starts when the previous layer's check passes for the whole wave (`factory/methods/layered-build.md`) |
-| Slots | Each slot takes the next ready item through the step skills; the gate says which step is next | Build slots take layer batches per module; one slot is the test writer, sealing tests after logic lands |
+| Slots | Each slot takes the next ready item through the step references; the gate says which step is next | Build slots take layer batches per module; one slot is the test writer, sealing tests after logic lands |
 | Landing | Each item is done when its review is clear, and is shown working at once; it reaches main with the next window's train | Batches land on the milestone's integration branch. The full suite and the journey walkthrough run there, then one request goes to main |
 | Gains | Something runs after every item; small reviews; cheap to stop | Every module's contract and data gaps surface early, at once |
 | Costs | Gaps in other modules surface later | No journey runs until the last layer of the last module; large integration risk |
@@ -67,7 +67,7 @@ When events arrive together, take a red main branch first, then an idle slot, th
 
 ## Keep the gates fast
 
-- **Reviews never wait behind other runs.** A run's review starts the moment its own gate passes (the `factory-review` start condition); it does not queue behind other batches' gates.
+- **Reviews never wait behind other runs.** A run's review starts the moment its own gate passes (the `factory` skill's `references/review.md` start condition); it does not queue behind other batches' gates.
 - **Cap parallel gates by the machine, not the slots**: in one project, four gates at once slowed the shared test stack until tests timed out, and two was the limit. Only steps that need the shared stack queue on its lock.
 - **Do not repeat a check that already passed** on the same head with the same inputs (seal, work item, base). Rerun on purpose after a transient failure. If the head moves while a check is queued, drop the stale check and stop its reviewer.
 - **Cache per base commit what does not change with the work**: the docs or contract baseline and the base's security scans. A baseline taken at batch start counts drift inherited from the base as new findings.

@@ -6,7 +6,7 @@ The scenario skills (`writing-for-agents`, `planning`, `coding`, `testing`, `bui
 
 | Method | Used by |
 |---|---|
-| `every-step.md` | every step skill |
+| `every-step.md` | every step reference of the `factory` skill |
 | `writing-for-agents.md` | anyone writing a brief, a skill or `AGENTS.md` |
 | `layered-build.md` | seams and contracts, integration wiring, data migrations, business logic; one demonstrable item, then independent acceptance in layered mode; explicit limits of gate enforcement |
 | `objectives-and-criteria.md` | whoever writes a milestone, a work item or a requirement, and every review: one objective sentence, criteria a user can observe, each with its counterfactual (`criteria.mjs`) |
@@ -34,23 +34,23 @@ The scenario skills (`writing-for-agents`, `planning`, `coding`, `testing`, `bui
 
 ## Skills from other authors, one per job
 
-The factory ships its own entry, onboarding, process, orchestration and backend skills under `factory/skills/`. `factory-build` routes to seams, integration, migrations and business logic. External skills below are optional depth: if absent, use the installed factory workflow and project tools, not an invented dependency or an automatic installation.
+The factory ships its own entry and onboarding skills under `factory/skills/`; the entry skill, `factory`, holds the process, orchestration and backend references. The `factory` skill's `references/build.md` routes to seams, integration, migrations and business logic. External skills below are optional depth: if absent, use the installed factory workflow and project tools, not an invented dependency or an automatic installation.
 
 The kit copies none of these. Install the ones you want and enable only those: every enabled skill costs a line on every session's first call. **Precedence:** `AGENTS.md`, a brief and these methods win over any skill; a skill adds depth, never a second rule. Where two skills cover one job, pick one and leave the other off.
 
 | Job | This kit | Addy Osmani's agent-skills | gstack |
 |---|---|---|---|
 | Starting a session well | `writing-for-agents.md` | `context-engineering` | |
-| Writing the spec | `factory-spec` | `spec-driven-development` | `spec` |
-| Cutting a milestone into tickets | `factory-slice-tickets`, `slice-tickets.md` | `planning-and-task-breakdown` | |
+| Writing the spec | `references/spec.md` | `spec-driven-development` | `spec` |
+| Cutting a milestone into tickets | `references/slice-tickets.md`, `slice-tickets.md` | `planning-and-task-breakdown` | |
 | Weighing a plan or a design | `council` | `api-and-interface-design` | `plan-eng-review`, `plan-ceo-review` |
-| Writing tests | `factory-sealed-tests`, `test-first.md` | `test-driven-development` | |
-| Building | `factory-build` | `incremental-implementation`, `source-driven-development` | |
+| Writing tests | `references/sealed-tests.md`, `test-first.md` | `test-driven-development` | |
+| Building | `references/build.md` | `incremental-implementation`, `source-driven-development` | |
 | Rights, secrets, personal data | | `security-and-hardening` | `cso` |
 | A defect | `diagnosing.md` | `debugging-and-error-recovery` | `investigate` |
-| Review | `factory-review`, `review.md` | `code-review-and-quality` | `review` |
+| Review | `references/review.md`, `review.md` | `code-review-and-quality` | `review` |
 | Checking in a real browser | | `browser-testing-with-devtools` | `qa` |
-| Releasing | `factory-release` | `shipping-and-launch` | `ship` |
+| Releasing | `references/release.md` | `shipping-and-launch` | `ship` |
 | Looking back | `retro.md` | | `retro` |
 
 The pairings are by each skill's own description; try a pairing on one work item before making it your rule.

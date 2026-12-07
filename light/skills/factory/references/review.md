@@ -1,9 +1,6 @@
----
-name: factory-review
-description: Review step of a work item. A fresh session that did not build it reads the diff against the rules and the criteria, and writes clear or not clear into item.md. Use once the build's sealed tests are green, and again after every return to the build.
----
-
 # Review
+
+Use when: Review step of a work item. A fresh session that did not build it reads the diff against the rules and the criteria, and writes clear or not clear into item.md. Use once the build's sealed tests are green, and again after every return to the build.
 
 Follow `factory/methods/every-step.md`, `factory/methods/review.md` and `factory/methods/proof-table.md`, rules 6 to 8. Model: the high tier, and another vendor's model where one is at hand. Never the session that built it.
 

@@ -8,8 +8,9 @@
 //       naming the factory-harness plugin (only if absent; otherwise it prints what to add)
 // What it writes: AGENTS.md and CLAUDE.md (if absent), factory/ (methods, tools, forms, council seats, decisions),
 // factory/review-cap.json (the review cap's docs roots and protected paths), factory/KIT_VERSION (the kit commit it came from),
-// factory/skills/ (portable: the council, the scenario skills AGENTS.md routes to, and the step and workflow skills, each
-// with its references), optional host copies, and work/ with a .gitignore for each item's tmp folder.
+// factory/skills/ (portable: the council, the scenario skills AGENTS.md routes to, the onboarding skill and the factory skill,
+// each with its references; the factory skill's references hold the steps, the process and the layers), optional host
+// copies, and work/ with a .gitignore for each item's tmp folder.
 // --skills-dir <relative folder|none> chooses host copies; default .claude/skills.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -25,7 +26,7 @@ export function skillPlan(skillsDir = '.claude/skills') {
     throw new Error('skills directory must be a relative folder using forward slashes, or none');
   }
   const destinations = [...new Set(['factory/skills', ...(skillsDir === 'none' ? [] : [skillsDir])])];
-  // The council, the step and workflow skills, and the scenario skills AGENTS.md routes to, each with its references.
+  // The council, the factory and onboarding skills, and the scenario skills AGENTS.md routes to, each with its references.
   const skills = [
     ['council/SKILL.md', 'council/SKILL.md'],
     ...tree('light/skills').map((f) => [f.slice('light/skills/'.length), f]),

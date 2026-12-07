@@ -1,9 +1,6 @@
----
-name: factory-spec
-description: Specify a work item from the project's requirements and prepare its next gate-approved stage. Use when starting a new piece of work a person can see or do.
----
-
 # Spec
+
+Use when: Specify a work item from the project's requirements and prepare its next gate-approved stage. Use when starting a new piece of work a person can see or do.
 
 Follow `factory/methods/every-step.md`. Model: the high tier.
 

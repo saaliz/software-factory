@@ -1,9 +1,6 @@
----
-name: factory-process
-description: Explain or apply the factory delivery process, its stage order and evidence requirements. Use to choose the next stage of a work item or diagnose a skipped handoff.
----
-
 # Follow the delivery process
+
+Use when: Explain or apply the factory delivery process, its stage order and evidence requirements. Use to choose the next stage of a work item or diagnose a skipped handoff.
 
 Read AGENTS.md, `factory/build-order`, the relevant work item and `factory/methods/layered-build.md`. Use `factory/methods/factory-line.md` when diagnosing a defect passed from an earlier station. The unit of delivery is a small demonstrable journey, across the modules it actually needs.
 

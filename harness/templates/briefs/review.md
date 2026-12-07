@@ -1,6 +1,6 @@
 # Fresh review — the brief for one package before its merge
 
-The lane starts one reviewer (`factory-harness:factory-reviewer`) per reading in a fresh non-builder context; another provider is optional. The method is `factory/methods/review.md`; this brief adds two readings to its Standards axis. The named third-party review skill is optional when installed; otherwise use the factory review skill and method.
+The lane starts one reviewer (`factory-harness:factory-reviewer`) per reading in a fresh non-builder context; another provider is optional. The method is `factory/methods/review.md`; this brief adds two readings to its Standards axis. The named third-party review skill is optional when installed; otherwise use the `factory` skill's `references/review.md` and the method.
 
 ONE GOAL. Say "clear", or name each rule or criterion the package breaks, so it merges only when both axes are clear.
 

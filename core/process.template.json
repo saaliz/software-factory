@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "about": "The process as data: each station names the skill to load, who may do it, the command that lets work in and the command that proves it is done. `node factory/tools/process.mjs` reads it. A project changes a station's skill here; it never drops a check. <item> is a work item folder, <plan> a plan file, <n> a step number, <tickets> the folder that holds a milestone's tickets, or each of its work item folders, <sheet> its pre-flight fact sheet.",
+  "about": "The process as data: each station names the skill to load (and, where a step is a reference file of that skill, the reference: \"skill\": \"factory\", \"reference\": \"spec\" is factory/skills/factory/references/spec.md), who may do it, the command that lets work in and the command that proves it is done. `node factory/tools/process.mjs` reads it. A project changes a station's skill or reference here; it never drops a check. <item> is a work item folder, <plan> a plan file, <n> a step number, <tickets> the folder that holds a milestone's tickets, or each of its work item folders, <sheet> its pre-flight fact sheet.",
   "stations": [
     {
       "id": "plan",
@@ -23,7 +23,8 @@
       "id": "spec",
       "gate": ["item"],
       "does": "Write the work item: one objective, criteria a user can observe, a counterfactual for each.",
-      "skill": "factory-spec",
+      "skill": "factory",
+      "reference": "spec",
       "who": "a fresh session on the high tier",
       "enter": null,
       "exit": { "command": "node factory/tools/criteria.mjs <item>", "prints": "criteria hold" }
@@ -32,7 +33,8 @@
       "id": "seal",
       "gate": ["tests"],
       "does": "Write the acceptance tests from the criteria, show each fails for the right reason, and seal them.",
-      "skill": "factory-sealed-tests",
+      "skill": "factory",
+      "reference": "sealed-tests",
       "who": "a session that does not build this item, on a model other than the builder's",
       "enter": { "command": "node factory/tools/gate.mjs <item> --can-start tests", "prints": "tests may start" },
       "exit": { "command": "node factory/tools/seal.mjs <item> --check", "prints": "the seal holds" }
@@ -41,7 +43,8 @@
       "id": "build",
       "gate": ["build", "prove"],
       "does": "Build through seams, wiring, migrations and logic; then let the gate run the sealed commands itself.",
-      "skill": "factory-build",
+      "skill": "factory",
+      "reference": "build",
       "who": "the builder; never the session that sealed the tests",
       "enter": { "command": "node factory/tools/gate.mjs <item> --can-start build", "prints": "build may start" },
       "exit": { "command": "node factory/tools/gate.mjs <item> --prove", "prints": "proven at" }
@@ -50,7 +53,8 @@
       "id": "review",
       "gate": ["review"],
       "does": "Read the diff against the standards and against the criteria; write clear, or the rule broken.",
-      "skill": "factory-review",
+      "skill": "factory",
+      "reference": "review",
       "who": "a fresh session that did not build, on a model other than the author's",
       "enter": { "command": "node factory/tools/gate.mjs <item> --can-start review", "prints": "review may start" },
       "exit": { "command": "node factory/tools/gate.mjs <item> --can-start release", "prints": "release may start" }
@@ -59,7 +63,8 @@
       "id": "release",
       "gate": ["release"],
       "does": "Release under the project's authority and record what a person can now do.",
-      "skill": "factory-release",
+      "skill": "factory",
+      "reference": "release",
       "who": "whoever the project lets release; only the owner accepts",
       "enter": { "command": "node factory/tools/gate.mjs <item> --can-start release", "prints": "release may start" },
       "exit": { "command": "node factory/tools/gate.mjs <item>", "prints": "next: done" }

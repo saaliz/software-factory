@@ -1,6 +1,6 @@
 # Data, concurrency and consistency
 
-Use `factory-migrations` for persistent transitions. This reference covers runtime correctness.
+Use the `factory` skill's `references/migrations.md` for persistent transitions. This reference covers runtime correctness.
 
 1. Name the invariant and its atomic boundary. Identify conflicting operations, then use the store's real transaction, uniqueness, conditional write or lock mechanism. A check followed by an unrelated write is not atomic enforcement.
 2. Decide consistency from the user-visible rule. If a read can be stale, state how stale and what the caller sees. Reconcile indexes, replicas and caches with the authoritative store; an optimistic UI does not change backend truth.

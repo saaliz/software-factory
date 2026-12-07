@@ -2,7 +2,7 @@
 
 Rules 1 to 4 are for builders; rules 5 to 13 for everyone who writes a test.
 
-1. **One criterion at a time.** Pick the next criterion; write its unit test; see it fail for the reason you expect (the sealed ones are recorded: `seal.mjs --red`, `factory/skills/factory-sealed-tests/SKILL.md`); write only the code that passes it; see it pass. A test that passes at once has proved nothing yet: break the code it covers, see it fail, put the code back, and say so in the note.
+1. **One criterion at a time.** Pick the next criterion; write its unit test; see it fail for the reason you expect (the sealed ones are recorded: `seal.mjs --red`, `factory/skills/factory/references/sealed-tests.md`); write only the code that passes it; see it pass. A test that passes at once has proved nothing yet: break the code it covers, see it fail, put the code back, and say so in the note.
 2. **Unit tests grow with the code, one per cycle.** The sealed tests already hold the acceptance level; unit tests written in bulk ahead of the code check imagined behaviour.
 3. **Let each green shape the next test.** Write code only for the criterion in hand.
 4. **Refactor at the end of the work item,** with the required tests green, before the review. During repairs, use `factory/methods/affected-testing.md`: changed-behavior regressions and direct contracts after each fix, compile/static/seal/source/boundary checks as applicable, full commands at their explicit checkpoints. Keep the failing regression or counterexample line; targeted green alone cannot prove completion.

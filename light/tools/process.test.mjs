@@ -25,8 +25,10 @@ test('the kit\'s own map holds: every station has a skill, a doer and an exit, a
 
 test('a map that names a missing skill or tool, repeats a station, or leaves a gate answer with no station is refused', () => {
   const map = kitMap();
-  const missing = mapProblems(map, { skillExists: (n) => n !== 'factory-review', toolExists: (t) => !t.endsWith('seal.mjs') }).join('\n');
-  assert.match(missing, /station "review": the skill "factory-review" is not installed/);
+  const missing = mapProblems(map, { skillExists: (n) => n !== 'testing', referenceExists: (n, r) => !(n === 'factory' && r === 'review'), toolExists: (t) => !t.endsWith('seal.mjs') }).join('\n');
+  assert.match(missing, /station "review": the reference "review" of the skill "factory" is not installed \(factory\/skills\/factory\/references\/review\.md\)/);
+  assert.match(missing, /anytime: the skill "testing" is not installed/);
+  assert.match(mapProblems({ ...map, stations: map.stations.map((s) => (s.id === 'spec' ? { ...s, reference: 'Spec File' } : s)) }, yes).join('\n'), /station "spec": a "reference" is a name in lower case/);
   assert.match(missing, /station "seal", exit: factory\/tools\/seal\.mjs is not installed/);
   const bad = kitMap();
   bad.stations[2].id = 'plan';
@@ -39,16 +41,28 @@ test('a map that names a missing skill or tool, repeats a station, or leaves a g
   assert.match(mapProblems({ version: 2, stations: [] }, yes).join('\n'), /version 2[\s\S]*no stations/);
 });
 
+test('a station with no "reference" reads as before: an older map names only its skill', () => {
+  const old = kitMap();
+  for (const s of old.stations) if (s.reference) { s.skill = `factory-${s.reference}`; delete s.reference; }
+  assert.deepEqual(mapProblems(old, yes), []);
+  const said = describe(old).join('\n');
+  assert.match(said, /3\. spec - .*\n {3}skill: factory\/skills\/factory-spec\/SKILL\.md\n {3}who:/);
+  assert.doesNotMatch(said, /reference:/);
+  assert.match(describe(kitMap()).join('\n'), /3\. spec - .*\n {3}skill: factory\/skills\/factory\/SKILL\.md\n {3}reference: factory\/skills\/factory\/references\/spec\.md\n {3}who:/);
+});
+
 for (const profile of PROFILES) {
   test(`a fresh ${profile} install has a process whose every skill and tool is there`, () => {
     const target = fresh();
     install(target, { profile });
     const r = run(target, 'process.mjs', '--check');
     assert.equal(r.status, 0, r.stderr);
-    assert.match(r.stdout, /the process holds: 7 stations, every skill and tool installed/);
-    assert.match(run(target, 'process.mjs').stdout, /5\. build - [\s\S]*skill: factory\/skills\/factory-build\/SKILL\.md[\s\S]*At any station:/);
-    fs.rmSync(path.join(target, 'factory', 'skills', 'factory-build'), { recursive: true });
-    assert.match(run(target, 'process.mjs', '--check').stderr, /the skill "factory-build" is not installed/);
+    assert.match(r.stdout, /the process holds: 7 stations, every skill, reference and tool installed/);
+    assert.match(run(target, 'process.mjs').stdout, /5\. build - [\s\S]*skill: factory\/skills\/factory\/SKILL\.md\n {3}reference: factory\/skills\/factory\/references\/build\.md[\s\S]*At any station:/);
+    fs.rmSync(path.join(target, 'factory', 'skills', 'factory', 'references', 'build.md'));
+    assert.match(run(target, 'process.mjs', '--check').stderr, /station "build": the reference "build" of the skill "factory" is not installed/);
+    fs.rmSync(path.join(target, 'factory', 'skills', 'factory'), { recursive: true });
+    assert.match(run(target, 'process.mjs', '--check').stderr, /the skill "factory" is not installed/);
   });
 }
 
@@ -105,7 +119,7 @@ ${premise}
   const item = 'work/01-invoice-total';
   fs.mkdirSync(path.join(target, item), { recursive: true });
   fs.copyFileSync(path.join(target, 'factory', 'item.md'), path.join(target, item, 'item.md'));
-  assert.match(p(item).stdout, /station spec - [\s\S]*skill: factory\/skills\/factory-spec\/SKILL\.md[\s\S]*done when: node factory\/tools\/criteria\.mjs work\/01-invoice-total/);
+  assert.match(p(item).stdout, /station spec - [\s\S]*skill: factory\/skills\/factory\/SKILL\.md\nreference: factory\/skills\/factory\/references\/spec\.md[\s\S]*done when: node factory\/tools\/criteria\.mjs work\/01-invoice-total/);
   const itemText = (criterion, review = '', release = '') => `# See an invoice's total
 
 ## Objective
@@ -135,7 +149,7 @@ ${release}
   write('plans/invoice.md', plan(premise, 'factory/decisions/2026-12-03-rounding.md', ['x', ' ']));
   assert.match(run(target, 'plan.mjs', 'plans/invoice.md', '--can-start', '2').stdout, /step 2 may start/);
 
-  // 3. Build (the default order builds first). The station names the build skill and the gate lets it start.
+  // 3. Build (the default order builds first). The station names the build reference and the gate lets it start.
   r = p(item);
   assert.match(r.stdout, /station build - [\s\S]*before starting: node factory\/tools\/gate\.mjs work\/01-invoice-total --can-start build/);
   assert.match(run(target, 'gate.mjs', item, '--can-start', 'build').stdout, /build may start/);
@@ -178,7 +192,7 @@ test('C2 a quantity that is not a number is refused, and a number beside it is n
   write(`${item}/3-build.md`, 'built: seams, logic\nReal path: none - no port\n');
 
   // 6. Review, by a session that did not build; then 7. release.
-  assert.match(p(item).stdout, /station review - [\s\S]*skill: factory\/skills\/factory-review\/SKILL\.md/);
+  assert.match(p(item).stdout, /station review - [\s\S]*skill: factory\/skills\/factory\/SKILL\.md\nreference: factory\/skills\/factory\/references\/review\.md/);
   assert.match(run(target, 'gate.mjs', item, '--can-start', 'review').stdout, /review may start/);
   write(`${item}/item.md`, itemText(good, 'Principle: the error names no line (src/total.mjs:4)'));
   assert.match(p(item).stdout, /station build - [\s\S]*the review named/);

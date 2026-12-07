@@ -33,7 +33,7 @@ What is proven, as of 30 November 2026:
 | | Light harness and strong skills | Harness |
 |---|---|---|
 | Who drives | One person, one session at a time | A super orchestrator over lane orchestrators; workers are subagents |
-| Where the process lives | Twenty-two portable skills (eight scenario skills, five step skills and nine onboarding, process and layer skills), each loading only when called, with references loaded as needed | The same skills plus supervision scripts, the super's rules, a brief per step, records and an optional Claude Code plugin (six agents, three skills, five hooks) |
+| Where the process lives | Ten portable skills (eight scenario skills, the `factory` skill, which holds a reference for each of the five steps and for the process, orchestration, ticket-cutting and layer work, and the onboarding skill), each loading only when called, with references loaded as needed | The same skills plus supervision scripts, the super's rules, a brief per step, records and an optional Claude Code plugin (six agents, three skills, five hooks) |
 | Scripts | The gate, the seal, the token counter, a way to ask another maker's model, the criteria check, the journey check with its walkthrough and trace matrix, the orphan-branch report, and the owner-quote check | Those, plus machine slots for CI and heavy jobs, a runner for test suites side by side, a heartbeat judged by merges that nudges idle lanes, a throughput measure, a measure of who waited on whom, a sources check, the merge check, the super's merge and a lane's merge of the main branch, one package's sealed tests, a sweep before review, a lessons file, and the interfaces of a scaffold and contract tests |
 | Fits | A solo builder or a small product | Concurrent work with clear ownership, resumable supervision and a team |
 | In this repository | **Yes: `light/`, installable now** | **Yes: `harness/`, installable now** with `--profile harness`; built, mostly not yet run outside its first project |
@@ -62,7 +62,7 @@ It never overwrites a file. It writes `AGENTS.md` and `CLAUDE.md` if absent, `fa
 
 > Read factory/skills/factory-onboard/SKILL.md. Help me define what I want to build, ask the questions you need, and create the expert council appropriate to this project.
 
-Onboarding uses short question rounds, reuses facts already in the repository, and records unknowns. It selects seats from user needs and risks rather than an industry template. It fills the project profile, sources, commands and council, then prepares a first journey for `factory-spec`.
+Onboarding uses short question rounds, reuses facts already in the repository, and records unknowns. It selects seats from user needs and risks rather than an industry template. It fills the project profile, sources, commands and council, then prepares a first journey for the `factory` skill's `references/spec.md`.
 
 Host discovery is configurable; the portable copy always exists:
 
@@ -76,7 +76,7 @@ Use the directory your agent discovers, or read `factory/skills/<name>/SKILL.md`
 1. Fill in `AGENTS.md`, sections 1 and 5 and rule 3.
 2. Fill in `factory/project.md` and `factory/council/SEATS.md`; worked rosters are optional examples, not defaults.
 3. Read `factory/token-economy.md` once and do its six set-up steps.
-4. Start a work item with the `factory-spec` skill, a bounded context per step; keep the builder for repairs and use fresh review/QA contexts. `node factory/tools/gate.mjs work/NN-words` says what is next.
+4. Start a work item with `references/spec.md`, a bounded context per step; keep the builder for repairs and use fresh review/QA contexts. `node factory/tools/gate.mjs work/NN-words` says what is next.
 5. Configure `factory/affected.json` for repair verification (`factory/methods/affected-testing.md`): reviewed exact changes, focused regressions and direct contracts. Its empty template refuses code until configured; the shipped adapter supports exact Node test files. Full delivery/release gates still apply.
 
 Written for Node 20 or later and tested on Node 26. The optional harness inbox requires Node 22.13 or later. No packages to install.
@@ -89,22 +89,22 @@ Existing installs keep their files. Re-running the installer adds missing skills
 |---|---|
 | How the factory works | `factory` |
 | Ask questions and form the council | `factory-onboard`, `council` |
-| How coordination and process work | `factory-orchestrate`, `factory-process` |
-| Define and implement an item | `factory-spec`, `factory-build` |
-| Cut a milestone into tickets, facts checked first | `factory-slice-tickets` |
-| Four implementation layers | `factory-seams`, `factory-integrate`, `factory-migrations`, `factory-business-logic` |
-| Backend depth | `factory-backend`: interfaces/jobs, security/privacy, data/consistency, operations/performance, verification/delivery |
-| Independently prove, review and release | `factory-sealed-tests`, `factory-review`, `factory-release` |
+| How coordination and process work | `references/orchestrate.md`, `references/process.md` |
+| Define and implement an item | `references/spec.md`, `references/build.md` |
+| Cut a milestone into tickets, facts checked first | `references/slice-tickets.md` |
+| Four implementation layers | `references/seams.md`, `references/integrate.md`, `references/migrations.md`, `references/business-logic.md` |
+| Backend depth | `references/backend.md`: interfaces/jobs, security/privacy, data/consistency, operations/performance, verification/delivery |
+| Independently prove, review and release | `references/sealed-tests.md`, `references/review.md`, `references/release.md` |
 
 ## A work item, start to finish
 
-| Step | Skill | Ends when a script prints |
+| Step | Reference of the `factory` skill | Ends when a script prints |
 |---|---|---|
-| Spec | `factory-spec` | `build may start` (layered), or `tests may start` (tests-first) |
-| Build layers | `factory-build` and stage skills | configured checks pass; orchestrator inspects layer evidence |
-| Independent acceptance | `factory-sealed-tests` | `the seal holds`; gate proof passes on the completed implementation |
-| Review | `factory-review` | `release may start` |
-| Release | `factory-release` | `next: done` |
+| Spec | `references/spec.md` | `build may start` (layered), or `tests may start` (tests-first) |
+| Build layers | `references/build.md` and the layer references | configured checks pass; orchestrator inspects layer evidence |
+| Independent acceptance | `references/sealed-tests.md` | `the seal holds`; gate proof passes on the completed implementation |
+| Review | `references/review.md` | `release may start` |
+| Release | `references/release.md` | `next: done` |
 
 Resolve specification gaps before the dependent build or tests. In tests-first mode, independent acceptance is sealed before the build. A review that is not clear returns the item to its builder and then to a fresh review.
 
@@ -175,6 +175,7 @@ The kit copies none. `core/methods/README.md` maps each job to one skill from Ad
 | The gate proves a delivery itself (`gate.mjs --prove`): it runs the commands the seal names, keeps the exit codes with the commit and the seal, and refuses review and release without a green run that still fits | Built and tested here, 22 November 2026; **not yet run** on a project. It does not stop a session that edits `seal.json` or `proof.json` by hand: the harness's hook and the reviewer's reading of the reseals are the guards there |
 | The proof table and the thick cut (`core/methods/proof-table.md`, `thick-cut.md`) | Written 22 November 2026, the thick cut amended 23 November; **not yet run** on a project. The gate does not read the table |
 | The harness's plugin, hooks, durable heartbeat and install | **Built, not yet run** on a project; tested here (`harness/README.md`) |
+| The skills fold: 23 skill folders become 10. The eight step and process skills and the five layer skills are now reference files of the one `factory` skill (`factory/skills/factory/references/<name>.md`, the backend depth under `references/backend/`); the process map names a station's reference beside its skill, and `process.mjs --check` fails when it is not installed. A project installed earlier keeps its old step skills until it syncs | Done here, 7 December 2026. **Not yet synced into a project** |
 
 ## The kit's own trial
 

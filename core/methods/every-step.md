@@ -1,6 +1,6 @@
 # Every step
 
-What every step skill shares. The words live only here.
+What every step reference of the `factory` skill shares. The words live only here.
 
 ## When you are stuck
 
