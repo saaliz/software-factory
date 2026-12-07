@@ -28,5 +28,5 @@ New 7 December 2026, in trial on the first project's Phase 2 (ten modules in par
 
 ## Traps found in the first week
 
-- "Fast" suites were not all database-free: 8 of 10 modules' in-memory suites started PostgreSQL. A candidate adding a migration then failed them against the shared database. The fix belongs to the data coordinator (`data-coordinator.md`): each fast run gets a database built for exactly its migration set.
+- "Fast" suites were not all database-free: 8 of 10 modules' in-memory suites started PostgreSQL. Per-candidate databases were tried and dropped: the owner's rule is one database and one merged app, so every database-backed test runs in the test coordinator's batches. Builders run only what needs no database.
 - A layer-1 gate is only as strong as the fast tests behind it. With 20% of must criteria covered, most product gaps reach layer 2 first. Mirror tests close that gap.

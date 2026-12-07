@@ -20,14 +20,14 @@ One session; nobody else changes these without its review:
    - Exit 1, refuse: an edit to or deletion of an applied migration; a duplicate, earlier or badly named number; a table or column another unreleased migration already makes; any change to the coordinator's own files.
    - Exit 2, hold: any new migration, a changed or removed seam record or enum, or a change to how a database is built or seeded. Also when the check itself cannot run: it never passes by failing.
 3. **One applier:**
-   - every fast run gets a database built for exactly its migration set, named by a hash of that set, so a rejected candidate's migration never sits in a database someone else uses;
+   - one test database and one merged app (the owner, 7 Dec 2026: "All tests should run on single database and single merged app"; 2 Dec: "Database is one. Not copy."). The test coordinator is its only runner, and applies a batch's signed-off migrations before that batch's tests;
    - only the nightly (or the coordinator) moves the shared database, and only to a commit on the integration line.
 4. **Doubles parity.** A test double that accepts writes must refuse what the real module and its table refuse, with a parity test beside it.
 
 ## The lane's side
 
 - Run the check before each candidate's gate. Exit 1 rejects the candidate into the next round, with the reasons in its brief. Exit 2 holds the module and re-runs the check every few minutes until the coordinator signs off or refuses. Every hold, refusal and release goes to the orchestrator's review queue.
-- Run every gate and fast suite through the applier's per-set database.
+- Run no database-backed test outside the test coordinator: it runs every such test on the one database, against one merged build per batch.
 - Builders write a schema change as a new numbered file and end their final answer with a `## Data changes` section: `module | file | table.column | why the criterion needs it`. They never apply migrations to a shared database.
 
 ## Talking to it
@@ -63,3 +63,8 @@ The owner: "Yes build data inbox, in fact a repo where everything is written by 
 - **Sign-off** is a commit to that ledger, released to `live`. It covers one file content.
 - **Who writes migrations:** builders draft, the coordinator owns. Nothing with a new migration merges unsigned. For a needed correction the coordinator may commit on the held candidate's branch and sign it, so the builder's round is not wasted; the lane's recheck takes that branch's newer tip.
 - **Product paths** under `tooling/ops/data/` are refused: there is one copy of the tools.
+
+
+## Correction, 7 Dec 2026
+
+For part of 7 Dec every gate built a database per migration set, and template copies were proposed. That went against the owner's standing rule of one database, which had not been passed to the coordinator. Put the rule in every brief that touches test databases, before the session designs anything.
