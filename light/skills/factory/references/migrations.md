@@ -21,4 +21,4 @@ Record runtime and resource implications, validation output and a rehearsed reco
 
 ## Exit evidence
 
-In `3-build.md` record migration IDs, engine/version, starting schema, commands, fixture characteristics, resulting invariants, compatibility window and recovery limitations. Unrun production-scale or restoration checks remain unverified. Hand the usable storage contract and any rollout constraints to `factory-business-logic`.
+In `3-build.md` record migration IDs, engine/version, starting schema, commands, fixture characteristics, resulting invariants, compatibility window and recovery limitations. Unrun production-scale or restoration checks remain unverified. Hand the usable storage contract and any rollout constraints to the `factory` skill's `references/business-logic.md`.

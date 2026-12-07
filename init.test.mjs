@@ -17,12 +17,18 @@ test('a fresh install writes the entry files, the skills, the methods and the to
   assert.equal(kept.length, 0);
   assert.equal(written.length, plan().length);
   for (const f of ['AGENTS.md', 'CLAUDE.md', 'factory/tools/gate.mjs', 'factory/tools/seal.mjs', 'factory/tools/preflight.mjs', 'factory/tools/tickets.mjs', 'factory/methods/slice-tickets.md', 'factory/tools/tokens.mjs', 'factory/methods/every-step.md', 'factory/methods/throughput.md',
-    'factory/council/SEATS.md', 'factory/decisions/README.md', 'work/README.md', 'work/.gitignore', '.claude/skills/council/SKILL.md', '.claude/skills/factory-build/SKILL.md',
+    'factory/council/SEATS.md', 'factory/decisions/README.md', 'work/README.md', 'work/.gitignore', '.claude/skills/council/SKILL.md', '.claude/skills/factory/references/build.md',
     '.claude/skills/project-manager/SKILL.md', '.claude/skills/coding/references/backend.md', '.claude/skills/coding/references/frontend.md',
     '.claude/skills/builder/SKILL.md', 'factory/skills/builder/SKILL.md', 'factory/skills/coding/references/deep-modules-and-ports.md', 'factory/skills/coding/references/contracts.md', 'factory/skills/coding/references/domain-glossary.md']) {
     assert.ok(fs.existsSync(path.join(target, f)), f);
   }
   assert.ok(!written.some((f) => f.endsWith('.test.mjs')), 'the kit keeps its own tests');
+  // The skills fold: ten skills and the council, in both destinations; the steps and the layers are the factory skill's references.
+  for (const dest of ['factory/skills', '.claude/skills']) {
+    assert.deepEqual(fs.readdirSync(path.join(target, dest)).sort(), ['builder', 'coding', 'council', 'factory', 'factory-onboard', 'planning', 'product-manager', 'project-manager', 'review', 'testing', 'writing-for-agents']);
+    assert.deepEqual(fs.readdirSync(path.join(target, dest, 'factory/references')).sort(), ['backend', 'backend.md', 'build.md', 'business-logic.md', 'integrate.md', 'migrations.md', 'orchestrate.md', 'process.md', 'release.md', 'review.md', 'sealed-tests.md', 'seams.md', 'slice-tickets.md', 'spec.md']);
+    assert.equal(fs.readdirSync(path.join(target, dest, 'factory/references/backend')).length, 5);
+  }
 });
 
 test('every skill AGENTS.md routes to is installed', () => {
@@ -58,10 +64,10 @@ test('portable and selected host installs include complete skills and their refe
       const result = install(target, { profile, skillsDir });
       assert.equal(new Set(result.written).size, result.written.length, 'no duplicate destinations');
       assert.ok(fs.existsSync(path.join(target, 'factory/project.md')));
-      for (const relative of ['factory/SKILL.md', 'council/SKILL.md', 'factory-process/SKILL.md', 'factory-orchestrate/SKILL.md',
+      for (const relative of ['factory/SKILL.md', 'council/SKILL.md', 'factory/references/process.md', 'factory/references/orchestrate.md',
         'factory-onboard/references/interview.md', 'factory-onboard/references/council-selection.md',
-        'factory-seams/SKILL.md', 'factory-integrate/SKILL.md', 'factory-migrations/SKILL.md', 'factory-slice-tickets/SKILL.md',
-        'factory-business-logic/SKILL.md', 'factory-backend/references/data-and-consistency.md']) {
+        'factory/references/seams.md', 'factory/references/integrate.md', 'factory/references/migrations.md', 'factory/references/slice-tickets.md',
+        'factory/references/business-logic.md', 'factory/references/backend.md', 'factory/references/backend/data-and-consistency.md']) {
         const canonical = fs.readFileSync(path.join(target, 'factory/skills', relative));
         if (skillsDir !== 'none') assert.deepEqual(fs.readFileSync(path.join(target, skillsDir, relative)), canonical);
       }
@@ -310,5 +316,5 @@ test('a fresh install holds the example cannot-fail cards where the testing skil
   install(target);
   const cards = JSON.parse(fs.readFileSync(path.join(target, 'factory/decisions/cannot-fail.example.json'), 'utf8')).decisions;
   assert.ok(cards.length >= 2);
-  assert.match(fs.readFileSync(path.join(target, 'factory/skills/factory-sealed-tests/SKILL.md'), 'utf8'), /factory\/decisions\/cannot-fail\.example\.json/);
+  assert.match(fs.readFileSync(path.join(target, 'factory/skills/factory/references/sealed-tests.md'), 'utf8'), /factory\/decisions\/cannot-fail\.example\.json/);
 });

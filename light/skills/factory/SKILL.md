@@ -1,6 +1,6 @@
 ---
 name: factory
-description: Explain how the software factory works and route a project to onboarding, orchestration, delivery or backend skills. Use when adopting the factory or deciding which factory workflow to run.
+description: Explain how the software factory works and route a project to onboarding, orchestration, delivery or backend skills. Holds the factory's steps (spec, sealed tests, build, review, release), its process, orchestration and ticket-cutting, and its build layers (seams, integration, migrations, business logic, backend) as reference files. Use when adopting the factory, deciding which factory workflow to run, or working any step or layer of a work item.
 ---
 
 # Use the software factory
@@ -13,21 +13,23 @@ Read the project's AGENTS.md. If its profile is unfilled, use `factory-onboard` 
 
 ## Choose the workflow
 
-| Request | Skill | Result |
+| Request | Skill or reference | Result |
 |---|---|---|
 | I want to build software; help me get started | `factory-onboard` | Questions answered, project profile, council and first journey |
-| How does the process work; what comes next? | `factory-process` | Next station, inputs and exit evidence |
-| Run or resume the work | `factory-orchestrate` | Ready work dispatched within authority and resources |
-| Turn a requirement into a work item | `factory-spec` | Observable criteria with counterfactuals |
-| Cut an approved design into a milestone's tickets | `factory-slice-tickets` | A pre-flight fact sheet, then tickets one review can pass |
+| How does the process work; what comes next? | `references/process.md` | Next station, inputs and exit evidence |
+| Run or resume the work | `references/orchestrate.md` | Ready work dispatched within authority and resources |
+| Turn a requirement into a work item | `references/spec.md` | Observable criteria with counterfactuals |
+| Cut an approved design into a milestone's tickets | `references/slice-tickets.md` | A pre-flight fact sheet, then tickets one review can pass |
 | Resolve a material requirement or design gap | `council` | Recorded, bounded decision |
-| Implement a work item | `factory-build` | The applicable layers and build evidence |
-| Design boundaries and contracts | `factory-seams` | Owned, compatible interfaces |
-| Connect components | `factory-integrate` | A real entry path through the composition root |
-| Change persistent data | `factory-migrations` | Rehearsed schema/data transition |
-| Implement domain rules | `factory-business-logic` | Invariants and observable behavior |
-| Backend depth across those layers | `factory-backend` | Risk-specific checks and evidence |
-| Prove, review or ship | `factory-sealed-tests`, `factory-review`, `factory-release` | Independent proof, verdict and release record |
+| Implement a work item | `references/build.md` | The applicable layers and build evidence |
+| Design boundaries and contracts | `references/seams.md` | Owned, compatible interfaces |
+| Connect components | `references/integrate.md` | A real entry path through the composition root |
+| Change persistent data | `references/migrations.md` | Rehearsed schema/data transition |
+| Implement domain rules | `references/business-logic.md` | Invariants and observable behavior |
+| Backend depth across those layers | `references/backend.md` | Risk-specific checks and evidence |
+| Prove, review or ship | `references/sealed-tests.md`, `references/review.md`, `references/release.md` | Independent proof, verdict and release record |
+
+The steps and the layers are reference files of this skill, under `references/` (installed at `factory/skills/factory/references/<name>.md`); `factory-onboard`, `council` and the scenario skills are skills of their own. Load only the reference the current step or layer needs, not the folder; `references/backend.md` points to its own depth under `references/backend/`.
 
 Load only the selected skill and the references it needs. These workflows share the installed factory; copying one SKILL.md without its dependencies is not a standalone installation.
 

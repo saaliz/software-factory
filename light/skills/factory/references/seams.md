@@ -15,6 +15,6 @@ Read the item, its requirements and decisions, `factory/methods/layered-build.md
 
 ## Exit evidence
 
-In `3-build.md`, record the changed seams, owners, requirement links, compatibility choices and command results. Every required operation has a provider or an explicitly refusing skeleton. Name unresolved gaps. Hand the contracts and expected failures to `factory-integrate`.
+In `3-build.md`, record the changed seams, owners, requirement links, compatibility choices and command results. Every required operation has a provider or an explicitly refusing skeleton. Name unresolved gaps. Hand the contracts and expected failures to the `factory` skill's `references/integrate.md`.
 
 Avoid implementation-leaking schemas, DTOs coupled to ORM models, speculative service splits and silent error-shape changes. A missing boundary found later comes back here, with affected consumers rechecked.

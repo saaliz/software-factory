@@ -27,7 +27,7 @@ Write the chair, tailored seats, rationale, decision rights, real-human reservat
 2. Fill or propose the relevant project description, sources and commands in AGENTS.md, within the user's existing authority. Verify commands against the repository before calling them ready. Do not overwrite unrelated rules.
 3. Choose light or harness from the work's coordination needs. For the harness, fill `factory/harness.json` and follow `factory/harness/interfaces.md`; absent required adapters are gaps, not green checks. No external model account is required for onboarding.
 4. For new installations use layered delivery: seams, integration wiring, migrations if applicable, business logic. Preserve an existing tests-first choice unless the user changes it. Record any layer that is not applicable and why.
-5. Capture the first journey and observable acceptance examples in the project's requirements source. Confirm material product choices not already supplied; continue independent work while a blocking question is pending. The first `factory-spec` task cites these requirements.
+5. Capture the first journey and observable acceptance examples in the project's requirements source. Confirm material product choices not already supplied; continue independent work while a blocking question is pending. The first spec task (the `factory` skill's `references/spec.md`) cites these requirements.
 
 ## Exit evidence
 

@@ -6,7 +6,7 @@ Follow `factory/methods/every-step.md`, `factory/methods/test-first.md` and `fac
 
 ## Order
 
-`factory/build-order` decides acceptance timing. Implement through `factory/methods/layered-build.md`: seams and contracts, integration wiring, data migrations when needed, then business logic. Load the corresponding skill (`factory-seams`, `factory-integrate`, `factory-migrations`, `factory-business-logic`) only for the current layer; use `factory-backend` for relevant backend depth. Run unit/contract/integration checks during development. Repeat integration with real implementations after data and logic. Existing components can satisfy a layer after verification.
+`factory/build-order` decides acceptance timing. Implement through `factory/methods/layered-build.md`: seams and contracts, integration wiring, data migrations when needed, then business logic. Load the corresponding reference (the `factory` skill's `references/seams.md`, `references/integrate.md`, `references/migrations.md`, `references/business-logic.md`) only for the current layer; use `references/backend.md` for relevant backend depth. Run unit/contract/integration checks during development. Repeat integration with real implementations after data and logic. Existing components can satisfy a layer after verification.
 
 In `layered` mode no acceptance seal is required before the initial build. Record each layer's evidence in `3-build.md`; once all applicable layers are verified, hand off to a fresh acceptance-test writer. The gate detects this note, not the completeness of its layer rows: the orchestrator checks that explicitly. In `tests-first` mode acceptance is sealed before build. Once a seal exists, all seal/proof requirements below apply in either mode.
 

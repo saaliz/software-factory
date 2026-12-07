@@ -23,7 +23,7 @@ A review is for meaning. Scripts check facts first, and the review reads what sc
 7. **Every later round is delta-only**: review only the diff since the reviewed commit, and say fixed or not fixed for each listed finding.
 8. **A docs or process branch gets one full review and one delta, then the owner.** Run reviews through `run-agent.mjs --review-of <branch>`: `reviewcap.mjs` classifies the branch from `factory/review-cap.json` (docs only when every path is a `.md` or `.txt` file under a docs root, is not executable, and is not a contract, schema, `.yml` or `.yaml` contract, ADR, migration, access path, hook, settings file or `review-cap.json`; the kit's protected list always applies, and the config is read from the base ref, not the branch under review) and refuses a third round on a docs branch with exit 4. Only the owner's recorded words lift it: `--owner-override <record>`. A code branch is never capped here.
 
-The `factory-review` step skill holds the steps for a work item; `factory/methods/review.md` holds the method.
+The `factory` skill's `references/review.md` holds the steps for a work item; `factory/methods/review.md` holds the method.
 
 ## Acting on the verdict
 

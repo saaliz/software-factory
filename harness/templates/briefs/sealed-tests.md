@@ -1,6 +1,6 @@
 # Sealed tests — the brief for one module's next packages
 
-The lane starts a fresh non-builder context with this brief and the work item. A different provider is optional. The base is `factory-sealed-tests`; it decides acceptance timing from `factory/build-order`.
+The lane starts a fresh non-builder context with this brief and the work item. A different provider is optional. The base is the `factory` skill's `references/sealed-tests.md`; it decides acceptance timing from `factory/build-order`.
 
 ONE GOAL. Write and seal the current item's independent acceptance tests from its criteria. In layered mode implementation already exists; prove each counterexample against a broken copy and restore it. In tests-first mode show the tests fail at behavior before implementation.
 
@@ -10,7 +10,7 @@ SKILLS: `context-engineering`, `test-driven-development`; `security-and-hardenin
 
 THE PACKAGE. Use the specified demonstrable work item, within the gate's cap (15 by default, FACTORY_MAX_CRITERIA if explicitly configured). There is no criterion floor. Do not expand scope just to fill a package.
 
-OPTIONAL DEPTH. The third-party skills below are optional when installed. Otherwise follow the installed acceptance skill, proof-table method and the relevant `factory-backend` references. A skeleton or generator is not required.
+OPTIONAL DEPTH. The third-party skills below are optional when installed. Otherwise follow `references/sealed-tests.md`, proof-table method and the relevant `references/backend.md` references. A skeleton or generator is not required.
 
 READ, by search: the design parts the package's criteria name; their requirements; the module's `GAPS.md` answers that name a test or a criterion; the skeleton's `SCAFFOLD.md` and its stand-ins; one existing test of the same kind, as the form.
 

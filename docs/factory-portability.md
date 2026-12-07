@@ -38,13 +38,13 @@ flowchart TD
 
 The diagram shows layered acceptance timing. Tests-first moves independent acceptance authoring before implementation; checks still run throughout either workflow. A simple tool can omit migration work with a reason. A data service can omit frontend work. A monolith can have well-defined seams without creating network services.
 
-The new skill entrypoints are `factory`, `factory-onboard`, `factory-orchestrate`, `factory-process`, `factory-seams`, `factory-integrate`, `factory-migrations`, `factory-business-logic` and `factory-backend`. They extend the existing specification, acceptance, build, review, release and council skills instead of replacing the working gate infrastructure.
+The new skill entrypoints are `factory` and `factory-onboard`; orchestration, process, the four layers and backend depth are the `factory` skill's `references/orchestrate.md`, `references/process.md`, `references/seams.md`, `references/integrate.md`, `references/migrations.md`, `references/business-logic.md` and `references/backend.md`. They extend the existing specification, acceptance, build, review, release and council skills instead of replacing the working gate infrastructure.
 
 The council is selected from evidence: intended users, data consequences, integrations, accessibility, reliability, domain risk and the owner's constraints. Overlapping perspectives can share a seat. A council seat is a simulated advisory perspective unless an actual human participated; recorded votes cannot grant human authorization. A council decision, an orchestrator dispatch and a worker completion are three different events.
 
 ## How to package the build into skills
 
-Each stage skill has a trigger, minimum inputs, allowed work, expected artifacts, concrete verification and a next handoff. Keep stage order in the shared layered method. Keep domain choices in the project profile and sources. Keep host-specific tools behind adapters. Store backend depth in small references selected by the feature's risks.
+Each stage reference has a trigger, minimum inputs, allowed work, expected artifacts, concrete verification and a next handoff. Keep stage order in the shared layered method. Keep domain choices in the project profile and sources. Keep host-specific tools behind adapters. Store backend depth in small references selected by the feature's risks.
 
 The backend pack covers contracts, jobs/events, authorization/privacy, persistence/concurrency, migrations/recovery, external side effects, operability/performance and release evidence. It does not prescribe libraries or implement a recipient's application. Its presentation draws cues from [Addy Osmani's modular skills](https://github.com/addyosmani/agent-skills); exact source links and the original-work distinction are in `THIRD-PARTY.md`.
 

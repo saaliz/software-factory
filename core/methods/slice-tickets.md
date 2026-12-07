@@ -1,6 +1,6 @@
 # Slice tickets, right first time
 
-For whoever cuts an approved design into a milestone's work items (slice tickets), and whoever reviews them. A pre-flight fact sheet comes first, the tickets are written from it, and one review with a fixed scope then passes. The `factory-slice-tickets` skill runs this method. Two scripts do its mechanical parts: `node factory/tools/preflight.mjs` before the tickets are written, and `node factory/tools/tickets.mjs` on the written set.
+For whoever cuts an approved design into a milestone's work items (slice tickets), and whoever reviews them. A pre-flight fact sheet comes first, the tickets are written from it, and one review with a fixed scope then passes. The `factory` skill's `references/slice-tickets.md` runs this method. Two scripts do its mechanical parts: `node factory/tools/preflight.mjs` before the tickets are written, and `node factory/tools/tickets.mjs` on the written set.
 
 On the project this comes from (December 2026), review rounds on four ticket sets rarely found bad design. They found claims nobody had checked before writing:
 
@@ -48,7 +48,7 @@ Done when: each of the eleven has a line, the scan's tables are pasted with the 
 
 ## 2. Slice
 
-Cut vertical slices, each one fresh build session, in the layered order (`layered-build.md`): contracts, then database, then seams, then logic, then acceptance. Size by the spec step's limit (`factory-spec`) and split by journey step (`user-journeys.md`). Tickets that edit the same files are ordered, never parallel.
+Cut vertical slices, each one fresh build session, in the layered order (`layered-build.md`): contracts, then database, then seams, then logic, then acceptance. Size by the spec step's limit (`references/spec.md`) and split by journey step (`user-journeys.md`). Tickets that edit the same files are ordered, never parallel.
 
 Done when: every ticket has its blocking edges, and no two tickets that can run at once share a writable path. `node factory/tools/tickets.mjs <tickets folder, or each work item folder of the milestone>` checks both and prints the waves the set can run in. Name the set and nothing else: where tickets are work items, pass the milestone's own folders (`work/12-tags work/13-find ...`), never `work` alone, which would read every item the project has.
 
@@ -86,7 +86,7 @@ The set check reads Blocked by, Carries and Writable paths across the tickets: a
 ## 5. Database work
 
 - Migrate only what this milestone needs; a later milestone's tables wait for it, so nothing is built on guesses.
-- Every migration is add-first: the previous release still runs against it. A rule that replaces another lands one release later, after a catch-up back-fill (`factory-migrations`).
+- Every migration is add-first: the previous release still runs against it. A rule that replaces another lands one release later, after a catch-up back-fill (`references/migrations.md`).
 - Number a migration only when the branches that hold numbers have landed; the scan shows which do.
 - A migration on the main branch is never edited or renamed; a ticket that must change one writes a new migration. `preflight.mjs --applied --migrations <dir>` exits 1 when a branch breaks this.
 - A new table carries the project's access rule (row policies, grants) in the same migration, checked by a live test.

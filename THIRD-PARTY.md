@@ -52,4 +52,4 @@ Reviewed Addy Osmani's primary sources on 27 November 2026. The new factory work
 - [Deprecation and migration](https://github.com/addyosmani/agent-skills/blob/main/skills/deprecation-and-migration/SKILL.md): compatibility during transitions.
 - [Observability and instrumentation](https://github.com/addyosmani/agent-skills/blob/main/skills/observability-and-instrumentation/SKILL.md): signals that answer operational questions.
 
-The reviewed catalog distributes backend concerns across these skills; it does not supply a single backend skill copied into this kit. `factory-backend` composes this factory's stage skills and original risk-specific references. It does not imply affiliation or endorsement.
+The reviewed catalog distributes backend concerns across these skills; it does not supply a single backend skill copied into this kit. The `factory` skill's `references/backend.md` composes this factory's layer references and original risk-specific references. It does not imply affiliation or endorsement.

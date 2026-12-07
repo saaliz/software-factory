@@ -19,4 +19,4 @@ After migrations and business logic, replace relevant temporary doubles with rea
 
 ## Exit evidence
 
-Record the path, exercised components, temporary doubles, commands and results in `3-build.md`. Early exit is “wired; behavior pending,” not “feature complete.” If there is no separate integration boundary, record the verified in-process caller path. Hand off schema needs to `factory-migrations` and rules to `factory-business-logic`.
+Record the path, exercised components, temporary doubles, commands and results in `3-build.md`. Early exit is “wired; behavior pending,” not “feature complete.” If there is no separate integration boundary, record the verified in-process caller path. Hand off schema needs to the `factory` skill's `references/migrations.md` and rules to `references/business-logic.md`.

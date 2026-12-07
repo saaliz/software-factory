@@ -23,7 +23,7 @@ Each criterion under `## Criteria` is one line, starting `- `:
 | (e) Readable without opening another file | not an identifier alone | "- QRY-AC-042" |
 | (f) No implementation words | none of: create, add, implement, migrate, refactor, scaffold, wire, write the code | "then implement the verifier" |
 
-Form: `- Given <starting state>, when <action>, then <observable result>.` Criteria are numbered by their order: the first is C1. A requirement that already states its example in this form is copied word for word, as `factory-spec` says.
+Form: `- Given <starting state>, when <action>, then <observable result>.` Criteria are numbered by their order: the first is C1. A requirement that already states its example in this form is copied word for word, as the `factory` skill's `references/spec.md` says.
 
 Build steps are not criteria. They go in the item's note or brief as a checklist (contract, database, seams, logic: `layered-build.md`).
 

@@ -21,7 +21,7 @@ Use names, not bare codes, in everything a person reads. Leave out: praise, "be 
 
 | Writing | Also do | Method |
 |---|---|---|
-| A brief for a builder or test writer | Name the step skill, the layer and the parallel slot's files | `factory/brief.md`, `factory/methods/writing-for-agents.md` |
+| A brief for a builder or test writer | Name the step reference, the layer and the parallel slot's files | `factory/brief.md`, `factory/methods/writing-for-agents.md` |
 | A review request | Fixed scope, the bar for must-fix, no "anything else"; a re-review is delta-only | `review` skill |
 | A handoff or a final note | What is true now, what is not done or not verified, where the evidence is | `factory/methods/handoff.md`, `factory/methods/worker-handoffs.md` |
 | A question for the owner | One decision per question, a recommendation first, what it blocks; record the exact answer | `factory/methods/questionnaire.md` |

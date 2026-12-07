@@ -2,7 +2,7 @@
 
 For concurrent work with clear ownership and resumable supervision. One **super orchestrator** coordinates the whole and owns merges; **lane orchestrators** run bounded work through independent builder, acceptance and review contexts, with CI through machine slots. A second model provider is optional. It reuses the portable skills, profile, work items, gate, seal, methods and tailored council.
 
-Start with `factory-onboard`, then `factory-orchestrate`. The default implementation order is seams/contracts, integration wiring, data migrations when needed and business logic, followed by independent acceptance. Tests-first remains supported. The gate enforces lifecycle/proof checks; the orchestrator inspects internal layer evidence. Third-party skills named in older briefs are optional depth; `factory-backend` and the installed stage skills supply the portable workflow.
+Start with `factory-onboard`, then the `factory` skill's `references/orchestrate.md`. The default implementation order is seams/contracts, integration wiring, data migrations when needed and business logic, followed by independent acceptance. Tests-first remains supported. The gate enforces lifecycle/proof checks; the orchestrator inspects internal layer evidence. Third-party skills named in older briefs are optional depth; `references/backend.md` and the other references of the `factory` skill supply the portable workflow.
 
 ## Install
 

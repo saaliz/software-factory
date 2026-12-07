@@ -44,7 +44,7 @@ The pure core: the rules, as functions over typed values. Then wire it to the se
 - Models behind a port, with model, prompt and parser versions pinned and recorded. Model output is untrusted input: validate it, and never let it widen access.
 - One trace span per request, job step and model call; logs on an allow-list, never secrets, personal data or document text.
 
-Done when: the logic layer's check passes (`factory-build`) and `decisions.mjs --check` holds. With `factory/build-order` `tests-first`, also when the work item's sealed tests are green; in the default layered order they are sealed after this layer.
+Done when: the logic layer's check passes (the `factory` skill's `references/build.md`) and `decisions.mjs --check` holds. With `factory/build-order` `tests-first`, also when the work item's sealed tests are green; in the default layered order they are sealed after this layer.
 
 ## 5. Tests
 
