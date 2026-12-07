@@ -75,13 +75,13 @@ Plans in the first two projects also failed in their pieces: criteria that descr
 5. **Size.** Within the spec step's limit of criteria (`factory-spec`); one item may cross every module its journey steps touch. Split by journey step, not by module.
 6. **Register the branch** when it is cut, and end it merged, closed or archived (`factory/methods/branch-lifecycle.md`, `node factory/tools/orphans.mjs`).
 
-Cutting a milestone into several tickets on a repository with other branches or lanes: the `factory-slice-tickets` skill, a pre-flight fact sheet first (`factory/methods/slice-tickets.md`, `node factory/tools/preflight.mjs`). The `factory-spec` step skill turns an approved plan record into a work item; the gate says what is next. The spec's gaps go to the `council` skill as a panel before the build (layered) or before the tests are sealed (tests-first).
+Cutting a milestone into several tickets on a repository with other branches or lanes: the `factory-slice-tickets` skill, a pre-flight fact sheet first (`factory/methods/slice-tickets.md`, `node factory/tools/preflight.mjs`), then `node factory/tools/tickets.mjs <tickets folder>` on the written set: every blocker is a ticket of the set or carries its own check, nothing is carried twice, and no two tickets that can run at once share a path. The `factory-spec` step skill turns an approved plan record into a work item; the gate says what is next. The spec's gaps go to the `council` skill as a panel before the build (layered) or before the tests are sealed (tests-first).
 
 ## When the plan is wrong
 
 - A defect found late goes back to the step that made it, and that step's check gains a rule (`factory/methods/factory-line.md`). Do not patch it where it was found and move on.
 - Many items released and no journey running: stop adding items and walk one journey end to end (`factory/methods/parts-not-whole.md`).
-- A whole-plan audit is a last resort. Scripts first (the plan check, criteria, journeys, orphans, the requirements check of the `product-manager` skill), then a reading of only what they flag.
+- A whole-plan audit is a last resort. Scripts first (the plan check, the ticket-set check, criteria, journeys, orphans, the requirements check of the `product-manager` skill), then a reading of only what they flag.
 - Trying a new way of delivering: run it as a time-boxed trial with its measure fixed first (`factory/methods/delivery-trial.md`).
 
 ## What planning never does

@@ -1,6 +1,6 @@
 ---
 name: factory-slice-tickets
-description: Write a milestone's slice tickets so one fixed-scope review passes - a pre-flight fact sheet first (baseline, code facts as ref:path:line, branch and migration collisions, locks and byte pins, live or frozen tests, behaviour that already exists, start-up dependencies), then tickets from it, mechanical checks, one review and delta checks. Use when turning an approved design into several work items for a milestone, on a repository with more than one branch or lane.
+description: Write a milestone's slice tickets so one fixed-scope review passes - a pre-flight fact sheet first (baseline, code facts as ref:path:line, branch and migration collisions, locks and byte pins, live or frozen tests, behaviour that already exists, start-up dependencies), then tickets from it, a script that checks the set (every blocker named or checked, no loop, nothing carried twice, no shared path between tickets that run at once), one review and delta checks. Use when turning an approved design into several work items for a milestone, on a repository with more than one branch or lane.
 ---
 
 # Slice tickets
@@ -18,7 +18,13 @@ Follow `factory/methods/every-step.md`. Model: the high tier. The method is `fac
 3. Slice by the method's section 2. Where installed, load Matt Pocock's `to-tickets` for slicing and agent-skills `planning-and-task-breakdown` for size and order.
 4. Write each ticket as a work item (`factory-spec` for the folder, branch and criteria) with the method's section 3 added. Where installed, load `writing-for-agents`.
    Done when: `node factory/tools/criteria.mjs work/<item>` prints `criteria hold` for each.
-5. Run the mechanical checks, then one full review on another model (`factory-review` brief, the bar in the method's section 4), then delta-only checks until clear.
+5. Check the set:
+   ```bash
+   node factory/tools/tickets.mjs <tickets folder>
+   ```
+   Fix every line it prints in the ticket it names; never loosen a ticket to pass.
+   Done when: it prints `tickets hold` and the waves. Then run it once with `--verify`: each ticket it names waits on an outside blocker that has not landed, and goes in the note.
+6. Run the other mechanical checks, then one full review on another model (`factory-review` brief, the bar in the method's section 4), then delta-only checks until clear.
 
 ## Commit
 
