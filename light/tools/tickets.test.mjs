@@ -175,3 +175,26 @@ test('the command line takes the fact sheet with --covers, and a sheet named amo
   assert.equal(run('set', '--covers').status, 2);
   assert.match(run('set', '--covers', 'set/none.md').stderr, /no fact sheet at set\/none\.md/);
 });
+
+test('a line that names a ticket of the set and also carries a check keeps the check, and --verify runs it', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'factory-tickets-'));
+  const tickets = set(T('MS-1-01'), T('MS-1-02', { blocked: '- MS-1-01 and the gateway route - check: `node -e "process.exit(3)"` => exit 0' }));
+  const r = setProblems(tickets);
+  assert.deepEqual(r.problems, []);
+  assert.equal(r.summary, '2 tickets, 1 blocking edges, 1 outside blockers');
+  assert.match(verifyOutside(tickets, r.of, dir)[0], /^MS-1-02 waits on an outside blocker that has not landed: .*should give exit 0; it exited 3/);
+});
+
+test('ids that begin alike stay apart, "(shared)" counts as a share, and a plain-word file name is not an id', () => {
+  const r = setProblems(set(T('MS-V3-01'), T('MS-V3-010'), T('MS-V3-02', { blocked: '- MS-V3-010.' })));
+  assert.deepEqual(r.problems, []);
+  assert.deepEqual(r.of.get(r.waves[1][0]).inside.map((b) => b.ticket.id), ['MS-V3-010']);
+  assert.equal(said(T('MS-1-01', { carries: '- `auditLog` (shared with MS-1-02)' }), T('MS-1-02', { carries: '- `auditLog` (shared)' })), '');
+  const db = parseTicket('# The database is ready\n\n## Blocked by\n- none\n\n## Carries\n- `app.tag`\n\n## Writable paths\n- `db/`\n', 'tickets/db.md');
+  assert.deepEqual(db.aliases, ['db.md']);
+  const other = parseTicket(T('MS-1-02', { blocked: "- the platform team's db failover, not built yet" }), 'tickets/MS-1-02.md');
+  assert.match(setProblems([db, other]).problems.join('\n'), /MS-1-02: a blocker names no ticket of this set and has no check/);
+  assert.deepEqual(setProblems([db, parseTicket(T('MS-1-02', { blocked: '- [the database](db.md)' }), 'tickets/MS-1-02.md')]).problems, []);
+  assert.equal(parseTicket('# 3-step checkout\n\n## Blocked by\n- none\n', 'work/07-checkout/item.md').id, '07-checkout');
+  assert.deepEqual([...parseCovers('# Sheet\n\n## 10. Delivers\n- `createTag`\n\n## 11. Findings\n- none\n').delivers], ['createTag']);
+});

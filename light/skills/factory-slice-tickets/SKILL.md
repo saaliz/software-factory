@@ -1,6 +1,6 @@
 ---
 name: factory-slice-tickets
-description: Write a milestone's slice tickets so one fixed-scope review passes - a pre-flight fact sheet first (baseline, code facts as ref:path:line, branch and migration collisions, locks and byte pins, live or frozen tests, behaviour that already exists, start-up dependencies), then tickets from it, a script that checks the set (complete against the milestone's list, every blocker named or checked, no loop, nothing carried twice, no shared path between tickets that run at once), one review and delta checks. Use when turning an approved design into several work items for a milestone, on a repository with more than one branch or lane.
+description: Write a milestone's slice tickets so one fixed-scope review passes - a pre-flight fact sheet first (baseline, code facts as ref:path:line, branch and migration collisions, locks and byte pins, live or frozen tests, behaviour that already exists, start-up dependencies), then tickets from it, a script that checks the set (complete against the milestone's list, every blocker named or checked, no loop, nothing carried whole by two tickets, no shared path between tickets that run at once), one review and delta checks. Use when turning an approved design into several work items for a milestone, on a repository with more than one branch or lane.
 ---
 
 # Slice tickets
@@ -20,9 +20,9 @@ Follow `factory/methods/every-step.md`. Model: the high tier. The method is `fac
    Done when: `node factory/tools/criteria.mjs work/<item>` prints `criteria hold` for each.
 5. Check the set:
    ```bash
-   node factory/tools/tickets.mjs <tickets folder> --covers <plan folder>/<milestone>/preflight.md
+   node factory/tools/tickets.mjs <tickets folder, or each work item folder of the milestone> --covers <plan folder>/<milestone>/preflight.md
    ```
-   Fix every line it prints in the ticket it names; never loosen a ticket to pass.
+   Name this milestone's tickets and nothing else (`work/12-tags work/13-find ...`, never `work` alone): an item of another milestone is not this set's to fix. Fix every line it prints in the ticket it names; never loosen a ticket to pass.
    Done when: it prints `tickets hold` and the waves. Then run it once with `--verify`: each ticket it names waits on an outside blocker that has not landed, and goes in the note.
 6. Run the other mechanical checks, then one full review on another model (`factory-review` brief, the bar in the method's section 4), then delta-only checks until clear.
 

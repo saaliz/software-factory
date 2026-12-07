@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "about": "The process as data: each station names the skill to load, who may do it, the command that lets work in and the command that proves it is done. `node factory/tools/process.mjs` reads it. A project changes a station's skill here; it never drops a check. <item> is a work item folder, <plan> a plan file, <n> a step number, <tickets> the folder that holds a milestone's tickets, <sheet> its pre-flight fact sheet.",
+  "about": "The process as data: each station names the skill to load, who may do it, the command that lets work in and the command that proves it is done. `node factory/tools/process.mjs` reads it. A project changes a station's skill here; it never drops a check. <item> is a work item folder, <plan> a plan file, <n> a step number, <tickets> the folder that holds a milestone's tickets, or each of its work item folders, <sheet> its pre-flight fact sheet.",
   "stations": [
     {
       "id": "plan",

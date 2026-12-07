@@ -1,10 +1,13 @@
 // The ticket-set check: what a script can check of a milestone's tickets read together, before the one review reads them.
 //   node factory/tools/tickets.mjs <folder | ticket.md ...>   "tickets hold" and the waves they can run in, or the problems (exit 1)
+//       Name the set and nothing else: a folder of ticket files, or each of the milestone's work item folders (work/NN-words ...).
+//       A folder of work items is read whole, so `work` alone reads every item the project has.
 //   node factory/tools/tickets.mjs <folder> --verify          also runs each outside blocker's check command: has it landed?
 //   node factory/tools/tickets.mjs <folder> --covers <sheet>  also checks the set is complete against the milestone's list
 // A ticket is a work item's item.md (work/NN-words/item.md) or a Markdown file with a Blocked by, Carries or Writable paths
 // part. A part is a heading ("## Blocked by") or a bold label at the start of a line ("**Writable paths:** ..."). A ticket
-// is named by the id that opens its title ("# MS-V3-01 · ...") and by its file name, or its folder for an item.md.
+// is named by the id that opens its title ("# MS-V3-01 · ...") and by its file name, or its folder for an item.md. A file name
+// that is one plain word names its ticket only when written with ".md".
 // It checks, across the set (factory/methods/slice-tickets.md, sections 2 and 3):
 //   - every ticket has the three parts, and Blocked by says "none" or names what it waits for;
 //   - a blocker that is no ticket of this set carries a check that shows it has landed, as a plan's premise does:
@@ -41,7 +44,7 @@ export function parts(text, defs = READ) {
   const out = {};
   let at = null, level = 0, label = false;
   const open = (title, lvl, isLabel, rest) => {
-    const name = defs.find(([, re]) => re.test(title))?.[0];
+    const name = defs.find(([, re]) => re.test(title.replace(/^\d+[.)]\s+/, '')))?.[0];
     at = name && !(name in out) ? name : null; level = lvl; label = isLabel;
     if (at) out[at] = rest ? [rest] : [];
   };
@@ -74,13 +77,13 @@ export function parseTicket(text, file) {
   const p = parts(text);
   const stem = path.basename(file) === 'item.md' ? path.basename(path.dirname(path.resolve(file))) : path.basename(file).replace(/\.md$/i, '');
   const first = text.match(/^#\s+(\S+)/m)?.[1]?.replace(/[:.,]+$/, '');
-  const titled = first && /\d/.test(first) && /^[A-Za-z0-9]+([-.][A-Za-z0-9]+)*$/.test(first) && (/-/.test(first) || /^\d+[a-z]?$/.test(first)) ? first : null;
+  const titled = first && /^[A-Za-z0-9]+([-.][A-Za-z0-9]+)*$/.test(first) && /\d[a-z]?$/.test(first) ? first : null;
   const carries = new Map();
   for (const e of entries(p.carries)) for (const t of ticks(e)) carries.set(t.name, (carries.get(t.name) ?? true) && /^\s*\((part|shared)\b/i.test(t.after));
   const said = entries(p.writable).join('\n');
   const named = ticks(said).map((t) => t.name);
   const writable = [...new Set((named.length ? named : said.match(/[\w.@-]+(?:\/[\w.*@-]+)+/g) ?? []).map(prefix).filter(Boolean))];
-  return { id: titled ?? stem, aliases: [...new Set([titled, stem].filter(Boolean))], file, has: Object.fromEntries(PARTS.map(([n]) => [n, n in p])),
+  return { id: titled ?? stem, aliases: [...new Set([titled, /[\d-]/.test(stem) ? stem : `${stem}.md`].filter(Boolean))], file, has: Object.fromEntries(PARTS.map(([n]) => [n, n in p])),
     blockers: entries(p.blockedBy), carries, writable, uses: new Set(entries(p.criteria).flatMap((e) => ticks(e).map((x) => x.name))), noCarries: entries(p.carries).some(isNone), noWritable: entries(p.writable).some(isNone) };
 }
 
@@ -139,6 +142,7 @@ export function edges(tickets) {
         for (const n of ticks(e).map((x) => x.name).filter((x) => others.length && !skip.has(x) && !/\s|\.md$/i.test(x))) {
           if (!others.some((o) => o.carries.has(n))) problems.push(`${t.id} needs \`${n}\` from ${others.map((o) => o.id).join(' or ')}, which does not carry it: add it to that ticket's Carries, or name the ticket that does`);
         }
+        if (blockerCheck(e)) outside.push({ entry: e, check: blockerCheck(e) }); // the line also waits for something outside the set
         continue;
       }
       const check = blockerCheck(e);

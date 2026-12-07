@@ -50,7 +50,7 @@ Done when: each of the eleven has a line, the scan's tables are pasted with the 
 
 Cut vertical slices, each one fresh build session, in the layered order (`layered-build.md`): contracts, then database, then seams, then logic, then acceptance. Size by the spec step's limit (`factory-spec`) and split by journey step (`user-journeys.md`). Tickets that edit the same files are ordered, never parallel.
 
-Done when: every ticket has its blocking edges, and no two tickets that can run at once share a writable path. `node factory/tools/tickets.mjs <tickets folder>` checks both and prints the waves the set can run in.
+Done when: every ticket has its blocking edges, and no two tickets that can run at once share a writable path. `node factory/tools/tickets.mjs <tickets folder, or each work item folder of the milestone>` checks both and prints the waves the set can run in. Name the set and nothing else: where tickets are work items, pass the milestone's own folders (`work/12-tags work/13-find ...`), never `work` alone, which would read every item the project has.
 
 ## 3. What a ticket contains
 
@@ -69,9 +69,9 @@ A ticket is a work item (`factory/item.md`); the form's sections stay as they ar
 | Not in scope | What a reader might expect here that belongs elsewhere |
 | Notes | Anything held for the owner, such as a correction to an approved record |
 
-Done when: `node factory/tools/criteria.mjs work/<item>` prints `criteria hold` for each ticket, `node factory/tools/tickets.mjs <tickets folder> --covers <the fact sheet>` prints `tickets hold`, and each ticket's facts trace to the sheet.
+Done when: `node factory/tools/criteria.mjs work/<item>` prints `criteria hold` for each ticket, `node factory/tools/tickets.mjs <tickets folder, or each work item folder of the milestone> --covers <the fact sheet>` prints `tickets hold`, and each ticket's facts trace to the sheet.
 
-The set check reads Blocked by, Carries and Writable paths across the tickets: a blocker outside the set with no check, a need its blocker does not carry, a loop, one thing carried whole by two tickets, and two tickets that can run at once on one path. With `--verify` it runs each outside check, so a ticket whose blocker has not landed is named before it is dispatched. With `--covers` it checks the set is complete against the sheet's item 10: every delivered name is in one ticket's Carries, no ticket carries what the sheet leaves out, and a listed name in a ticket's Criteria or Done when is carried by that ticket or by one it waits for. It cannot see a dependency no ticket wrote down, or a name the sheet's list misses; the review still reads for those.
+The set check reads Blocked by, Carries and Writable paths across the tickets: a blocker outside the set with no check, a need its blocker does not carry, a loop, one thing carried whole by two tickets, and two tickets that can run at once on one path. With `--verify` it runs each outside check, so a ticket whose blocker has not landed is named before it is dispatched; a line that names a ticket of the set and also carries a check has that check run too. With `--covers` it checks the set is complete against the sheet's item 10: every delivered name is in one ticket's Carries, no ticket carries what the sheet leaves out, and a listed name in a ticket's Criteria or Done when is carried by that ticket or by one it waits for. It cannot see a dependency no ticket wrote down, or a name the sheet's list misses; the review still reads for those.
 
 ## 4. Order of work
 
