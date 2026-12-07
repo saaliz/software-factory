@@ -7,6 +7,8 @@
 //       a red proof, once for each kind of step the tests cover (entry, denial, data rule): what was run, what was broken to make
 //       the test fail, and the line of output that shows it failing. All four parts are required. Written to seal.json as red.
 //       Repeat the flag for each kind. It also goes with --reseal and the paths.
+//       A reseal that changes a sealed file drops the red proofs held (a test that changed has not been seen to fail): give new ones with it.
+//       A reseal that changes only the commands keeps them.
 //   node factory/tools/seal.mjs work/<item> --red "<kind> :: <command> :: <broken copy> :: <failing line>" [--red "..."]
 //       with no paths, on an item already sealed: adds the proofs to the seal. Nothing is resealed: the files and commands
 //       are unchanged, so the seal's stamp does not change and a green proof.json still counts.
@@ -65,15 +67,19 @@ export function seal(root, item, roots, now = new Date(), why = null, commands =
     const v = String(commands[k] ?? before?.[k] ?? '').trim();
     if (v) record[k] = v;
   }
-  // A reseal keeps the red proofs already held and adds the new ones.
-  const red2 = [...(before?.red ?? []), ...proofs];
+  // A reseal that changes a sealed file has not seen that test fail: it drops the red proofs held, and keeps only the ones it is given.
+  // A reseal that changes only the commands keeps them and adds the new ones.
+  const names = before ? [...new Set([...Object.keys(before.files), ...Object.keys(files)])] : [];
+  const filesChanged = names.some((f) => before.files[f] !== files[f]);
+  const held = before?.red ?? [];
+  const dropped = filesChanged ? held.length : 0;
+  const red2 = [...(filesChanged ? [] : held), ...proofs];
   if (red2.length) record.red = red2;
   if (before) {
     // What the reseal changed, so a reader need not compare two files of hashes.
-    const names = [...new Set([...Object.keys(before.files), ...Object.keys(files)])].sort();
-    const changed = names.filter((f) => before.files[f] !== files[f]);
+    const changed = names.sort().filter((f) => before.files[f] !== files[f]);
     for (const k of ['command', 'whole']) if ((before[k] ?? '') !== (record[k] ?? '')) changed.push(`the ${k === 'command' ? 'sealed' : 'whole'} command`);
-    record.reseals = [...(before.reseals ?? []), { at: now.toISOString(), why: String(why).trim(), was: before.sealedAt, changed }];
+    record.reseals = [...(before.reseals ?? []), { at: now.toISOString(), why: String(why).trim(), was: before.sealedAt, changed, ...(dropped ? { droppedRed: dropped } : {}) }];
   }
   fs.writeFileSync(file, `${JSON.stringify(record, null, 2)}\n`);
   return record;
@@ -142,6 +148,8 @@ if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process
       } else {
         const r = seal(root, item, roots, new Date(), again ? flags.reseal : null, { command: flags.command, whole: flags.whole }, red);
         console.log(`${again ? 'resealed' : 'sealed'} ${Object.keys(r.files).length} files into ${rel(root, sealFile(root, item))}`);
+        const lost = r.reseals?.at(-1)?.droppedRed;
+        if (lost) console.log(`dropped ${lost} red proofs, because a sealed file changed${r.red ? '; the ones given now are kept' : ''}: show the item red again with --red`);
       }
     }
   } catch (e) { console.error(e.message); process.exit(2); }

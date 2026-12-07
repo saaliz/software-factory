@@ -188,3 +188,15 @@ test('the command line groups by who unblocks, exits 1 when something is blocked
   assert.equal(run('--hours').status, 2);
   assert.equal(run('--what').status, 2);
 });
+
+test('an item held only by a missing red proof waits on a test writer, in either build order', () => {
+  const root = project();
+  write(root, 'work/01-total/item.md', ITEM());
+  seal(root, 'work/01-total', ['tests/sealed'], new Date(), null, { command: GREEN });
+  assert.deepEqual(kinds(itemBlocks(root, 'work/01-total', { hours: 0 })), [['no-red-proof', 'test-writer']]);
+  write(root, 'factory/build-order', 'layered\n');
+  write(root, 'work/01-total/3-build.md', 'built\n');
+  assert.deepEqual(kinds(itemBlocks(root, 'work/01-total', { hours: 0 })), [['no-red-proof', 'test-writer']]);
+  seal(root, 'work/01-total', ['tests/sealed'], new Date(), 'the proof was missing', {}, ['entry :: c :: b :: f']);
+  assert.deepEqual(itemBlocks(root, 'work/01-total', { hours: 0 }), []);
+});

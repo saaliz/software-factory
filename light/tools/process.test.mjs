@@ -157,6 +157,7 @@ test('C2 a quantity that is not a number is refused, and a number beside it is n
 `);
   const sealed = `node --test tests/sealed/total.test.mjs`;
   assert.match(run(target, 'seal.mjs', item, '--command', sealed, 'tests/sealed').stdout, /sealed 1 files/);
+  assert.match(p(item).stdout, /the gate says:\n {2}the seal holds no red proof: run node factory\/tools\/seal\.mjs work\/01-invoice-total --red/);
   // Shown red first: the test was run against a broken copy and failed. The gate waits for that proof.
   assert.match(run(target, 'gate.mjs', item, '--can-start', 'review').stderr, /the seal holds no red proof: run node factory\/tools\/seal\.mjs work\/01-invoice-total --red/);
   assert.match(run(target, 'seal.mjs', item, '--red', `entry :: ${sealed} :: the number check removed from total :: not ok 2 - C2 a quantity that is not a number is refused`).stdout, /added 1 red proofs/);

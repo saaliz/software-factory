@@ -61,6 +61,7 @@ export function itemBlocks(root, item, { hours = 24, now = Date.now() } = {}) {
     if (rounds >= 1) add('fix-loop', 'council', `the review is not clear after ${rounds} fix ${rounds === 1 ? 'round' : 'rounds'}: ${short(g.reasons[0])}; a panel decides: fix, split the item, or send it back to its plan`, { size: 'panel' });
     else add('review-not-clear', 'builder', short(g.reasons[0]));
   }
+  if (g.reasons.some((r) => /the seal holds no red proof/.test(r))) add('no-red-proof', 'test-writer', 'the seal holds no red proof: show a test red against a broken copy, then seal.mjs --red');
   if (g.next === 'prove') {
     const red = proofProblems(root, item).filter((r) => /proof is red/.test(r));
     if (red.length) add('red-proof', 'builder', short(red[0]));

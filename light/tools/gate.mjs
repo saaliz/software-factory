@@ -186,6 +186,9 @@ export function state(root, item) {
   if (!seal.sealed) return { next: layered && !built(root, item) ? 'build' : 'tests', reasons: [] };
   if (seal.problems.length) return { next: 'stopped', reasons: seal.problems };
   if (body(s.Release).length) return { next: 'done', reasons: [] };
+  // A form 2 seal with no red proof is not relied on: back to the test writer, or in the layered order on to the proof, which says so.
+  const noRed = redProblems(root, item);
+  if (noRed.length) return layered ? { next: 'prove', reasons: [...noRed, ...proofProblems(root, item)] } : { next: 'tests', reasons: noRed };
   const verdict = body(s.Review)[0] ?? '';
   const proof = proofProblems(root, item);
   if (/^clear\b/i.test(verdict)) return proof.length ? { next: 'prove', reasons: proof } : { next: 'release', reasons: [] };

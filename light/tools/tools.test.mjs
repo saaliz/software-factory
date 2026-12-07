@@ -374,3 +374,54 @@ test('layered: the reason waits for --prove and review, and the build is let sta
   assert.equal(prove(root, item).ok, true);
   assert.equal(canStart(root, item, 'review').ok, true);
 });
+
+test('a reseal that changes a file drops the red proofs; one that changes only the commands keeps them', () => {
+  const root = project();
+  seal(root, item, ['tests/sealed'], new Date(), null, { command: GREEN }, [PROOF, 'denial :: cmd :: x removed :: not ok 2']);
+  const kept = seal(root, item, ['tests/sealed'], new Date(), 'the command was wrong', { command: RED });
+  assert.deepEqual(kept.red.map((x) => x.kind), ['entry', 'denial']);
+  assert.equal(kept.reseals[0].droppedRed, undefined);
+  fs.writeFileSync(path.join(root, 'tests', 'sealed', 'a.test.js'), 'assert(signIn("y"))\n');
+  const dropped = seal(root, item, ['tests/sealed'], new Date(), 'a wrong expected value', {});
+  assert.equal(dropped.red, undefined);
+  assert.equal(dropped.reseals[1].droppedRed, 2);
+  const out = cli(root, '--reseal', 'again', 'tests/sealed');
+  assert.doesNotMatch(out.stdout, /dropped/);
+  fs.writeFileSync(path.join(root, 'tests', 'sealed', 'a.test.js'), 'assert(signIn("z"))\n');
+  cli(root, '--red', PROOF);
+  fs.writeFileSync(path.join(root, 'tests', 'sealed', 'a.test.js'), 'assert(signIn("w"))\n');
+  const said = cli(root, '--reseal', 'changed again', 'tests/sealed');
+  assert.match(said.stdout, /dropped 1 red proofs.*show the item red again with --red/);
+  assert.equal(sealJson(root).red, undefined);
+  // Given new ones with the reseal, only those are held.
+  fs.writeFileSync(path.join(root, 'tests', 'sealed', 'a.test.js'), 'assert(signIn("v"))\n');
+  const again = seal(root, item, ['tests/sealed'], new Date(), 'and again', {}, ['data rule :: c :: b :: f']);
+  assert.deepEqual(again.red.map((x) => x.kind), ['data rule']);
+});
+
+test('state: a form 2 seal with no red proof goes back to the tests in tests-first, and on to the proof in layered; no form is as before', () => {
+  const root = project();
+  write(root, ITEM());
+  seal(root, item, ['tests/sealed'], new Date(), null, { command: GREEN });
+  const s1 = state(root, item);
+  assert.equal(s1.next, 'tests');
+  assert.match(s1.reasons[0], /the seal holds no red proof/);
+  cli(root, '--red', PROOF);
+  assert.equal(state(root, item).next, 'build');
+  const lay = project();
+  write(lay, ITEM());
+  fs.mkdirSync(path.join(lay, 'factory'));
+  fs.writeFileSync(path.join(lay, 'factory', 'build-order'), 'layered\n');
+  fs.writeFileSync(path.join(lay, item, '3-build.md'), 'built\n');
+  seal(lay, item, ['tests/sealed'], new Date(), null, { command: GREEN });
+  const s2 = state(lay, item);
+  assert.equal(s2.next, 'prove');
+  assert.match(s2.reasons.join(' '), /holds no red proof/);
+  const old = project();
+  write(old, ITEM());
+  seal(old, item, ['tests/sealed'], new Date(), null, { command: GREEN });
+  const rec = sealJson(old);
+  delete rec.form;
+  fs.writeFileSync(path.join(old, item, 'seal.json'), JSON.stringify(rec));
+  assert.deepEqual(state(old, item), { next: 'build', reasons: [] });
+});
