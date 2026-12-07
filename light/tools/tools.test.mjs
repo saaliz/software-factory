@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { seal, check, stamp } from './seal.mjs';
 import { canStart, state, criteria, sections, prove, proofProblems, proofFile, buildOrder } from './gate.mjs';
 import { calls, claudeCall, claudeFolder, report, overBudget } from './tokens.mjs';
@@ -424,4 +425,67 @@ test('state: a form 2 seal with no red proof goes back to the tests in tests-fir
   delete rec.form;
   fs.writeFileSync(path.join(old, item, 'seal.json'), JSON.stringify(rec));
   assert.deepEqual(state(old, item), { next: 'build', reasons: [] });
+});
+
+// Rule cards at seal time: a test that cannot fail is refused.
+const CARD = (extra = {}) => ({ decisions: [{ id: 'no-skip', title: 'No skipped tests', status: 'accepted', scope: ['tests/sealed/**'], rule: 'a sealed test is never skipped',
+  forbid: [{ pattern: '\\.skip\\(', in: ['**/*.js'], message: 'a skipped test cannot fail' }], ...extra }] });
+const withCards = (root, cards) => {
+  fs.mkdirSync(path.join(root, 'factory', 'decisions'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'factory', 'decisions', 'rules.json'), typeof cards === 'string' ? cards : JSON.stringify(cards));
+};
+const SKIPPED = 'test("a", () => {});\ntest.skip("b", () => {});\n';
+const TOOL = path.join(path.dirname(fileURLToPath(import.meta.url)), 'seal.mjs');
+
+test('a sealed file with a skip marker is refused at seal time, naming file:line and the card message; nothing is written', () => {
+  const root = project();
+  withCards(root, CARD());
+  fs.writeFileSync(path.join(root, 'tests', 'sealed', 'a.test.js'), SKIPPED);
+  assert.throws(() => seal(root, item, ['tests/sealed']), (e) => e.refused && /tests\/sealed\/a\.test\.js:2 a skipped test cannot fail \(no-skip\)/.test(e.message));
+  assert.equal(fs.existsSync(path.join(root, item, 'seal.json')), false);
+  const r = spawnSync(process.execPath, [TOOL, item, 'tests/sealed'], { cwd: root, encoding: 'utf8' });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /tests\/sealed\/a\.test\.js:2 a skipped test cannot fail/);
+  assert.equal(fs.existsSync(path.join(root, item, 'seal.json')), false);
+  fs.writeFileSync(path.join(root, 'tests', 'sealed', 'a.test.js'), 'test("a", () => {});\ntest("b", () => {});\n');
+  assert.equal(seal(root, item, ['tests/sealed']).form, 2);
+});
+
+test('with no rules.json, or no card that matches the sealed files, sealing is as before', () => {
+  const root = project();
+  fs.writeFileSync(path.join(root, 'tests', 'sealed', 'a.test.js'), SKIPPED);
+  seal(root, item, ['tests/sealed']);
+  const other = project();
+  withCards(other, CARD({ scope: ['web/**'] }));
+  fs.writeFileSync(path.join(other, 'tests', 'sealed', 'a.test.js'), SKIPPED);
+  seal(other, item, ['tests/sealed']);
+  const proposed = project();
+  withCards(proposed, CARD({ status: 'proposed' }));
+  fs.writeFileSync(path.join(proposed, 'tests', 'sealed', 'a.test.js'), SKIPPED);
+  seal(proposed, item, ['tests/sealed']);
+});
+
+test('a rules.json that cannot be read, or holds a bad pattern, stops the seal with an error', () => {
+  const root = project();
+  withCards(root, CARD({ forbid: [{ pattern: '(unclosed', message: 'x' }] }));
+  assert.throws(() => seal(root, item, ['tests/sealed']), (e) => !e.refused && /rules\.json could not be checked, so nothing was sealed/.test(e.message));
+  assert.equal(fs.existsSync(path.join(root, item, 'seal.json')), false);
+  withCards(root, '{ not json');
+  assert.throws(() => seal(root, item, ['tests/sealed']), /could not be checked/);
+  const r = spawnSync(process.execPath, [TOOL, item, 'tests/sealed'], { cwd: root, encoding: 'utf8' });
+  assert.equal(r.status, 2);
+});
+
+test('a reseal runs the check too, and --red alone does not', () => {
+  const root = project();
+  withCards(root, CARD());
+  seal(root, item, ['tests/sealed']);
+  fs.writeFileSync(path.join(root, 'tests', 'sealed', 'a.test.js'), SKIPPED);
+  assert.throws(() => seal(root, item, ['tests/sealed'], new Date(), 'the first test tested nothing'), (e) => e.refused);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(root, item, 'seal.json'), 'utf8')).reseals, undefined);
+  // --red alone seals no files: the held seal is not checked, so a file that changed since is not this check's business.
+  const r = spawnSync(process.execPath, [TOOL, item, '--red', PROOF], { cwd: root, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /added 1 red proofs/);
+  assert.equal(check(root, item).problems.length, 1); // the changed file, as --check says; not this check
 });

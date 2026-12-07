@@ -14,6 +14,11 @@
 //       are unchanged, so the seal's stamp does not change and a green proof.json still counts.
 //   node factory/tools/seal.mjs work/<item> --check               exit 1 if a sealed file changed or vanished, or a file was added to a sealed folder;
 //                                                                 says how many red proofs the seal holds, and for which kinds
+// Sealing or resealing runs the project's accepted rule cards (factory/decisions/rules.json) over the files being sealed, with the
+// check of decisions.mjs. A violation refuses the seal: nothing is written, exit 1, and each is printed as file:line and the card's message.
+// This is how a test that cannot fail (a skip, a non-strict expected failure) is stopped; the example cards are factory/decisions/cannot-fail.example.json.
+// No rules.json, or no card that matches a sealed file: sealing is as before. A rules.json that cannot be read, or a pattern that is not a
+// regular expression, is an error (exit 2), never a seal. --red with no paths seals no files and does not run it. --check does not run it.
 // Every seal is written with "form": 2, and the gate relies on a form 2 seal only once it holds a red proof (a seal with no form is older and is not asked).
 // A second seal without --reseal is refused: a seal that can be rewritten in silence proves nothing about who changed a test.
 // Line endings are read as one, so a checkout on another computer does not break a seal.
@@ -21,6 +26,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { load, inForce, check as checkRules, RULES } from './decisions.mjs';
 
 const walk = (p) => (fs.statSync(p).isDirectory() ? fs.readdirSync(p).sort().flatMap((n) => walk(path.join(p, n))) : [p]);
 const rel = (root, f) => path.relative(root, f).split(path.sep).join('/');
@@ -42,6 +48,20 @@ export function parseRed(text) {
 }
 const redList = (red) => red.map((r) => (typeof r === 'string' ? parseRed(r) : parseRed([r.kind, r.command, r.broken, r.fails].join(' :: '))));
 
+/** The accepted rule cards run over the files being sealed. Throws, with `refused` set, when a file breaks one; throws plainly when the cards cannot be read. */
+export function checkSealRules(root, files) {
+  let cards;
+  try {
+    cards = inForce(load(root));
+    for (const d of cards) for (const r of [...(d.forbid ?? []), ...(d.require ?? [])]) new RegExp(r.pattern, 'm');
+  } catch (e) { throw new Error(`${RULES} could not be checked, so nothing was sealed: ${e.message}`); }
+  const bad = checkRules(root, cards, files);
+  if (!bad.length) return;
+  const e = new Error(`${bad.map((v) => `${v.file}${v.line ? `:${v.line}` : ''} ${v.message} (${v.id})`).join('\n')}\nnot sealed: ${bad.length} violation(s) of accepted decisions. Fix the test; do not loosen the card.`);
+  e.refused = true;
+  throw e;
+}
+
 export const sealFile = (root, item) => path.join(path.resolve(root, item), 'seal.json');
 
 /** Seal the named files and folders for a work item. `why` is the reason for a reseal; a first seal has none. */
@@ -61,6 +81,7 @@ export function seal(root, item, roots, now = new Date(), why = null, commands =
     for (const f of walk(abs)) files[rel(root, f)] = hash(f);
   }
   if (!Object.keys(files).length) throw new Error('nothing to seal: the paths hold no files');
+  checkSealRules(root, Object.keys(files));
   const record = { sealedAt: now.toISOString(), form: 2, roots: roots.map((r) => rel(root, path.resolve(root, r))), files };
   // The commands that prove the work item, named by whoever sealed it. A reseal keeps them unless it names new ones.
   for (const k of ['command', 'whole']) {
@@ -152,5 +173,5 @@ if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process
         if (lost) console.log(`dropped ${lost} red proofs, because a sealed file changed${r.red ? '; the ones given now are kept' : ''}: show the item red again with --red`);
       }
     }
-  } catch (e) { console.error(e.message); process.exit(2); }
+  } catch (e) { console.error(e.message); process.exit(e.refused ? 1 : 2); }
 }

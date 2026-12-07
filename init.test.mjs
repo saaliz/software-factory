@@ -300,3 +300,11 @@ test('an install writes the review cap config from the kit and the kit commit it
     assert.match(r.stderr, /usage|missing/i, tool);
   }
 });
+
+test('a fresh install holds the example cannot-fail cards where the testing skill says they are', () => {
+  const target = fresh();
+  install(target);
+  const cards = JSON.parse(fs.readFileSync(path.join(target, 'factory/decisions/cannot-fail.example.json'), 'utf8')).decisions;
+  assert.ok(cards.length >= 2);
+  assert.match(fs.readFileSync(path.join(target, 'factory/skills/factory-sealed-tests/SKILL.md'), 'utf8'), /factory\/decisions\/cannot-fail\.example\.json/);
+});

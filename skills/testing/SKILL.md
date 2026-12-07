@@ -15,6 +15,7 @@ A test that cannot fail proves nothing, and a reviewer reading test names cannot
 4. **Show it fails for the right reason** before sealing: against a broken copy of the code, or before the build, failing at the behaviour, not in setup.
 5. **Record the failure.** Each kind of step sealed (entry, denial, data rule) gets a red proof in the seal: `seal.mjs work/<item> --red "<kind> :: <command> :: <broken copy> :: <failing line>"`; the gate does not rely on a new seal without one.
 6. **Sealed by a session that did not build**, on a model other than the builder's. The `factory-sealed-tests` step skill holds the steps (`factory/methods/test-first.md`). A test whose logic is not built yet is sealed as a strict expected failure, not a skip.
+7. **Sealing refuses what a script can see**: the rule cards in `factory/decisions/cannot-fail.example.json`, once copied into `rules.json`, stop a skip and a non-strict expected failure at seal time. A test whose assertion reads back a value the test itself set on a double stays a reading for the reviewer; the red proof is the evidence against it.
 
 ## Which tests a requirement needs (by risk)
 
