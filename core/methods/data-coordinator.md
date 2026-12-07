@@ -14,7 +14,7 @@ One session; nobody else changes these without its review:
 
 ## Its system
 
-1. **A ledger** of claimed migration numbers per module, with owner and purpose, and the full apply order as it stands in the database. The ledger is read from the coordinator's own branch, so a sign-off takes effect without a merge.
+1. **A ledger** of claimed migration numbers per module, with owner and purpose, and the full apply order as it stands in the database. The ledger is read from the coordinator's released repository, so a sign-off takes effect without a product merge.
 2. **A check on every candidate** (base = integration tip, tip = candidate), with one reason a line:
    - Exit 0, go on: no data change, or every change is signed off.
    - Exit 1, refuse: an edit to or deletion of an applied migration; a duplicate, earlier or badly named number; a table or column another unreleased migration already makes; any change to the coordinator's own files.
@@ -41,7 +41,9 @@ One session; nobody else changes these without its review:
 - Check before you trust a word: "mock" suites in 8 of 10 modules started PostgreSQL.
 - The modules had no in-memory stores; services ran SQL directly. Do not write an in-memory copy of a table: it is a second schema that drifts. Fast tests that need data use the real services on a per-set database.
 - Never rename or "clean up" an applied migration, not even its line endings: checksums are the runner's, and the order already in the database is the truth. Record that order; stop new collisions.
-- The lane depends on the coordinator's tools: keep the checkout they run from working at all times.
+- The lane depends on the coordinator's tools: it runs them from a branch that moves only after their tests pass.
+- A full acceptance run holds the shared test database's lock for its whole length; a job that prepares the shared database waits behind it. That is a live holder, not a dead one: find the process before you kill anything.
+- Every new per-set database also loaded the development seed: over 20 minutes and a server-wide lock each time. No fast test read it. Gate databases skip the seed (a switch the preparer honours for named databases only); the shared database always carries it.
 
 ## When it is invoked (Ammar, 7 Dec 2026)
 
@@ -50,3 +52,14 @@ One session; nobody else changes these without its review:
 - **Architecture and plans:** seam records, shared enums and table ownership are fixed only after the coordinator answers. A plan names each step's tables and migrations and gets the coordinator's answer before the build (skills `factory-seams`, `planning`).
 - **Implementation:** every builder brief carries the coordinator's notes for its module. Builders ask before writing when unsure, write schema changes only as new numbered files, run database-backed tests through the coordinator's gate command, and end with `## Data changes` (skills `builder`, `coding`, `factory-migrations`). The check still gates every candidate.
 - **The channel:** Claude sessions message the coordinator. Headless builders and lanes use the data inbox: `requests/<job>.json` in, `answers/<job>.md` out, plus `modules/<module>.md` notes that the coordinator keeps for each module. The coordinator is the only writer of its data repository.
+
+## Its repository (amendment, 7 Dec 2026)
+
+The owner: "Yes build data inbox, in fact a repo where everything is written by one session and it's the gate keeper." The tools, ledger and records live in their own repository, not in the product.
+
+- **On the first project:** bare `E:/erp/data.git` on the build machine; the coordinator's clone `D:/Documents/Projects/school-erp-data`; the lane and nightly run `E:/erp/data-live/tools`, a checkout of its `live` branch.
+- **Holds:** the check, applier, parity and inbox tools; the claim ledger and apply order; every request and answer; sign-offs; module notes; decisions.
+- **One writer.** The receiving hook refuses a commit without the coordinator's mark, a path outside the layout, a rewritten or deleted branch, and a `live` whose tool tests fail. This stops mistakes, not an attacker: the mark is not a signature.
+- **Sign-off** is a commit to that ledger, released to `live`. It covers one file content.
+- **Who writes migrations:** builders draft, the coordinator owns. Nothing with a new migration merges unsigned. For a needed correction the coordinator may commit on the held candidate's branch and sign it, so the builder's round is not wasted; the lane's recheck takes that branch's newer tip.
+- **Product paths** under `tooling/ops/data/` are refused: there is one copy of the tools.
