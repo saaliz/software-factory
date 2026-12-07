@@ -14,7 +14,7 @@ Read the item, storage contracts, existing migration history and deployment cons
 3. Assess locks, index build behavior, long transactions, unique/foreign-key constraints, default values and null semantics against the chosen engine's official documentation. Do not assume transactional DDL or online index creation is supported.
 4. Decide transaction boundaries, resumability and idempotency. A migration runner may enforce once-only application; that is different from a rerunnable backfill. Capture checkpoints and detect partial completion.
 5. Define verification: old/new record counts and meaning, orphan/duplicate/null checks, representative edge cases and access-denial checks. Multi-tenant row policies, inbox/outbox tables and queues apply only if the project architecture calls for them.
-6. Specify recovery and its limits. Use a tested rollback where it preserves data; otherwise document a forward repair or restore with a recovery point. A down script cannot recover deleted business data by itself.
+6. Specify recovery and its limits. Use a tested rollback where it preserves data; otherwise document a forward repair or restore with a recovery point. A down script cannot recover deleted business data by itself. A migration that has reached the main branch is never edited or renamed again; a fix is a new migration (`node factory/tools/preflight.mjs --applied --migrations <dir>` exits 1 on a breach).
 
 ## Implement and rehearse
 

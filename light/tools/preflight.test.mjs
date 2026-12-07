@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { scan, markdown, globToRegExp, migrationNumber, parseArgs } from './preflight.mjs';
+import { appliedChanges, appliedReport, scan, markdown, globToRegExp, migrationNumber, parseArgs } from './preflight.mjs';
 
 const env = { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' };
 const sh = (cwd, ...args) => {
@@ -111,4 +111,54 @@ test('helpers: glob, migration number and arguments', () => {
   assert.equal(migrationNumber('README.md'), null);
   assert.deepEqual(parseArgs(['--paths', 'a', 'b', '--base', 'trunk']).paths, ['a', 'b']);
   assert.throws(() => parseArgs(['--base', 'main']), /--paths/);
+});
+
+// base: migrations 0001 and 0002, a service file. One branch per case, each cut from main.
+const appliedRepo = (t) => {
+  const root = repo(t);
+  const branch = (name, files, remove = []) => {
+    sh(root, 'switch', '-q', '-c', name, 'main');
+    for (const f of remove) sh(root, 'rm', '-q', f);
+    commit(root, files, name);
+  };
+  branch('edits', { 'db/migrations/0002_users.sql': 'create table u(id int);\n' });
+  sh(root, 'switch', '-q', '-c', 'renames', 'main');
+  sh(root, 'mv', 'db/migrations/0002_users.sql', 'db/migrations/0002_accounts.sql');
+  sh(root, 'commit', '-q', '-m', 'renames');
+  branch('removes', { 'notes.md': 'x\n' }, ['db/migrations/0001_init.sql']);
+  branch('adds', { 'db/migrations/0003_add_roles.sql': 'x\n' });
+  branch('outside', { 'src/accounts/service.ts': 'export const a = 9;\n', 'db/migrations/README.md': 'edited\n' });
+  sh(root, 'switch', '-q', 'main');
+  return root;
+};
+const cliPath = path.join(path.dirname(fileURLToPath(import.meta.url)), 'preflight.mjs');
+
+test('--applied: an applied migration that a branch edits, renames or removes is listed; an added one is not', (t) => {
+  const root = appliedRepo(t);
+  const changes = (ref) => appliedChanges(root, { ref, migrations: 'db/migrations' });
+  assert.deepEqual(changes('edits'), [{ kind: 'changed', file: 'db/migrations/0002_users.sql' }]);
+  assert.deepEqual(changes('renames'), [{ kind: 'renamed', file: 'db/migrations/0002_users.sql', to: 'db/migrations/0002_accounts.sql' }]);
+  assert.deepEqual(changes('removes'), [{ kind: 'removed', file: 'db/migrations/0001_init.sql' }]);
+  assert.deepEqual(changes('adds'), []);
+  assert.deepEqual(changes('outside'), []);
+  assert.match(appliedReport(changes('renames'))[0], /renamed: .*0002_users\.sql -> .*0002_accounts\.sql/);
+  assert.throws(() => appliedChanges(root, {}), /--migrations/);
+});
+
+test('--applied on the command line: exit 1 and the file for an edit, exit 0 and one line for an added migration, exit 2 without --migrations', (t) => {
+  const root = appliedRepo(t);
+  const run = (...args) => spawnSync(process.execPath, [cliPath, '--repo', root, '--applied', ...args], { encoding: 'utf8' });
+  const edited = run('--migrations', 'db/migrations', '--ref', 'edits');
+  assert.equal(edited.status, 1, edited.stderr);
+  assert.match(edited.stdout, /^changed: db\/migrations\/0002_users\.sql$/m);
+  assert.match(edited.stdout, /new migration/);
+  const renamed = run('--migrations', 'db/migrations', '--ref', 'renames');
+  assert.equal(renamed.status, 1);
+  assert.match(renamed.stdout, /^renamed: db\/migrations\/0002_users\.sql -> db\/migrations\/0002_accounts\.sql$/m);
+  assert.equal(run('--migrations', 'db/migrations', '--ref', 'removes').status, 1);
+  const added = run('--migrations', 'db/migrations', '--ref', 'adds');
+  assert.equal(added.status, 0, added.stderr);
+  assert.equal(added.stdout, 'No applied migration was changed.\n');
+  assert.equal(run('--migrations', 'db/migrations', '--ref', 'outside').status, 0);
+  assert.equal(run('--ref', 'edits').status, 2);
 });
