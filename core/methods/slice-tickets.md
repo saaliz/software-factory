@@ -88,6 +88,7 @@ The set check reads Blocked by, Carries and Writable paths across the tickets: a
 - Migrate only what this milestone needs; a later milestone's tables wait for it, so nothing is built on guesses.
 - Every migration is add-first: the previous release still runs against it. A rule that replaces another lands one release later, after a catch-up back-fill (`factory-migrations`).
 - Number a migration only when the branches that hold numbers have landed; the scan shows which do.
+- A migration on the main branch is never edited or renamed; a ticket that must change one writes a new migration. `preflight.mjs --applied --migrations <dir>` exits 1 when a branch breaks this.
 - A new table carries the project's access rule (row policies, grants) in the same migration, checked by a live test.
 
 ## Skills from other authors

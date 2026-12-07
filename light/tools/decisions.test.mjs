@@ -128,3 +128,47 @@ test('--base with no value exits 2 even when there is no rules file', () => {
   assert.equal(r.status, 2);
   assert.match(r.stderr, /--base needs a ref/);
 });
+
+// The example cards the kit ships: loaded from the shipped file, so a wrong pattern fails here.
+const SHIPPED = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'core', 'cannot-fail.example.json');
+const cards = () => JSON.parse(fs.readFileSync(SHIPPED, 'utf8')).decisions;
+const hits = (id, file, text) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cards-'));
+  fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+  fs.writeFileSync(path.join(root, file), text);
+  const d = cards().filter((c) => c.id === id).map((c) => ({ ...c, status: 'accepted' }));
+  return check(root, d, [file]).map((v) => v.line);
+};
+const cannotFail = {
+  'cannot-fail-pytest': ['tests/sealed/test_a.py', [
+    ['@pytest.mark.skip(reason="later")', true], ['@pytest.mark.skipif(sys.platform == "win32", reason="x")', true], ['    pytest.skip("no db")', true], ['@pytest.mark.xfail', true],
+    ['@pytest.mark.xfail(reason="not built")', true], ['    pytest.xfail("later")', true],
+    ['@pytest.mark.xfail(reason="not built", strict=True)', false], ['# @pytest.mark.skip(reason="later")', false], ['# pytest.skip is not used here', false],
+    ['label = "skip"', false], ['def test_skips_nothing():', false], ['pytest.fail("x")', false],
+    ['pytestmark = pytest.mark.skip(reason="later")', true], ['pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="x")', true], ['pytestmark = [pytest.mark.slow, pytest.mark.skip]', true],
+    ['pytestmark = mark.skip', true], ['@mark.skip(reason="later")', true], ['    @mark.skipif(sys.platform == "win32", reason="x")', true],
+    ['pytestmark = pytest.mark.slow', false], ['pytestmark = [pytest.mark.slow, pytest.mark.db]', false], ['# pytestmark = pytest.mark.skip', false],
+    ['@mark.slow', false], ['@mark.skipped_ok = 1', false]]],
+  'cannot-fail-node-test': ['tests/sealed/a.test.mjs', [
+    ['test.skip("a", () => {});', true], ['  it.skip("a", () => {});', true], ['describe.skip("a", () => {});', true], ['test("a", { skip: true }, () => {});', true],
+    ['test("a", { skip: "later" }, () => {});', true], ['test.todo("a");', true], ['test("a", { todo: true }, () => {});', true], ['  t.skip("later");', true],
+    ['// test.skip("a", () => {});', false], ['test("a", { skip: false }, () => {});', false], ['assert.equal(label, "skip");', false],
+    ['const skipped = true;', false], ['test("a", { timeout: 5 }, () => {});', false], ['assert.ok(todoList.length)', false]]],
+  'cannot-fail-xunit': ['tests/sealed/ATests.cs', [
+    ['[Fact(Skip = "later")]', true], ['    [Theory(Skip = "later")]', true], ['    Skip.If(!db.Ready);', true], ['    Assert.Skip("no db");', true],
+    ['[Fact]', false], ['[Theory]', false], ['// [Fact(Skip = "later")]', false], ['var skip = "Skip = x";', false], ['    // Skip.If(x)', false]]],
+};
+for (const [id, [file, lines]] of Object.entries(cannotFail)) {
+  test(`the shipped card ${id} matches its marker lines and not its near-misses`, () => {
+    for (const [text, bad] of lines) assert.deepEqual(hits(id, file, `${text}\n`), bad ? [1] : [], text);
+  });
+}
+
+test('the shipped cards are proposed, scoped by a placeholder, and say so in their rule line', () => {
+  assert.ok(cards().length >= 2);
+  for (const c of cards()) {
+    assert.equal(c.status, 'proposed');
+    assert.match(c.rule, /replace the scope/);
+    assert.equal(hits(c.id, 'elsewhere/x.py', '@pytest.mark.skip\n').length, 0);
+  }
+});

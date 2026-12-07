@@ -2,13 +2,27 @@
 //   node factory/tools/gate.mjs work/<item>                                        where it stands and what is next
 //   node factory/tools/gate.mjs work/<item> --can-start tests|build|review|release   exit 0 yes; exit 1 no, with the reasons
 //   node factory/tools/gate.mjs work/<item> --prove                                the gate itself runs the commands the seal names and keeps the result in proof.json
+//                                                                                  (the whole command only on a machine factory/full-run-host names, where it names one)
+// A seal written with "form": 2 (every seal now) is relied on only once it holds a red proof (seal.mjs --red): in the tests-first
+// order the build waits for it, in the layered order --prove and review do. A seal with no form is older and is not asked.
+// A review also waits for the build note (3-build.md) to hold a line for each port the item delivers, written
+// "Real path: <command> => <its last line>", or "Real path: none - <reason>" for an item with no port (skills/builder/SKILL.md, rung 4). A line still holding <command>, <its last line> or <reason> is malformed.
+// The gate checks that the line is there and well formed; it does not run the command. The line is the builder's claim, read by the reviewer.
+// In state(), an item held only by that goes back to `next: build`, with the reason.
 // Review and release may not start without a green proof that still fits: the same seal, and no code changed since.
 // A build note is a claim. The proof is the gate's own run, with the commit and the seal it ran on.
 // A work item is a folder holding item.md with four headings: Criteria, Seal, Review, Release. An item that also has
 // "## Objective" must pass factory/tools/criteria.mjs (factory/methods/objectives-and-criteria.md) before any step.
+// A project may name the machine, or machines, its full run may run on: factory/full-run-host, one name per line (blank lines and lines
+// starting with # are ignored). No file, or an empty one, means no limit and nothing below applies. This machine is os.hostname(), or
+// FACTORY_HOST when that is set (how a container or a test says which machine it is); names are compared without case and without any
+// domain part (studio.local is studio). On a machine that is not named, --prove runs the sealed tests' command, does not start the
+// seal's whole command, prints one line saying where it must be run, and records "whole": "held" with a "held" object { host, hosts, command }
+// in proof.json. A review may start on such a proof; a release may not until --prove has run on a named machine and the whole run is done.
 // The build order is factory/build-order: `layered` (build first, tests sealed after, factory/methods/layered-build.md)
 // or `tests-first` (tests sealed before the build). Without the file the order is tests-first, as before.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
@@ -27,6 +41,20 @@ export function buildOrder(root) {
   const order = fs.readFileSync(file, 'utf8').trim();
   if (!ORDERS.includes(order)) throw new Error(`factory/build-order holds "${order}": write one of ${ORDERS.join(', ')}`);
   return order;
+}
+/** The machines the project's full run may run on, as written in factory/full-run-host; [] where the file is missing or empty (no limit). */
+export function fullRunHosts(root) {
+  const file = path.join(root, 'factory', 'full-run-host');
+  if (!fs.existsSync(file)) return [];
+  return fs.readFileSync(file, 'utf8').split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
+}
+const hostName = (name) => String(name).trim().toLowerCase().split('.')[0];
+/** This machine's name: FACTORY_HOST when set, else the computer's own. */
+export const thisHost = (env = process.env) => (env.FACTORY_HOST?.trim() || os.hostname());
+/** May this machine start the project's full run? True where no machine is named. */
+export function isFullRunHost(root, env = process.env) {
+  const hosts = fullRunHosts(root);
+  return !hosts.length || hosts.some((h) => hostName(h) === hostName(thisHost(env)));
 }
 const built = (root, item) => fs.existsSync(path.join(path.resolve(root, item), '3-build.md'));
 
@@ -96,25 +124,48 @@ const gitState = (root, item) => {
   return commit ? { commit, uncommitted: lines(git(root, 'status', '--porcelain', ...outside(item))).length } : null;
 };
 
+/** Why a form 2 seal is not relied on yet; empty for a seal that holds a red proof, and for one written before the form. */
+export function redProblems(root, item) {
+  const c = check(root, item);
+  if (!c.sealed || c.form < 2 || c.red.length) return [];
+  return [`the seal holds no red proof: run node factory/tools/seal.mjs ${posix(item)} --red "<kind> :: <command> :: <broken copy> :: <failing line>"`];
+}
+
+const REAL = /^\s*(?:[-*+]\s+)?\**\s*Real path(?:\*\*)?:\**\s*(.*?)\s*$/i;
+const REAL_FORMS = 'write "Real path: <command> => <its last line>" for each port, or "Real path: none - <reason>" when the item delivers none';
+/** Why the build note does not yet hold a well formed real-path line; empty when it does. */
+export function realPathProblems(root, item) {
+  const file = path.join(path.resolve(root, item), '3-build.md');
+  const found = (fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split(/\r?\n/) : []).map((l) => [l, l.match(REAL)]).filter(([, m]) => m);
+  if (!found.length) return [`3-build.md holds no line starting "Real path:": ${REAL_FORMS}`];
+  const bad = found.filter(([, m]) => /<(?:command|its last line|reason)>/.test(m[1]) || (!/^none\s+-\s+\S/i.test(m[1]) && !/^[^=\s].*=>\s*\S/.test(m[1])));
+  return bad.length ? [`a real-path line is malformed: "${bad[0][0].trim().slice(0, 120)}"; ${REAL_FORMS}`] : [];
+}
+
 /** The gate runs the commands the seal names, and writes what happened. Nothing a session says stands in for this. */
 export function prove(root, item, now = new Date()) {
   const { problems } = itemProblems(root, item);
   if (problems.length) return { ok: false, reasons: problems };
   const seal = check(root, item);
   if (seal.problems.length) return { ok: false, reasons: seal.problems };
+  const noRed = redProblems(root, item);
+  if (noRed.length) return { ok: false, reasons: noRed };
   if (!seal.command) return { ok: false, reasons: ['the seal names no command to run: seal with --command "<the sealed tests\' command>", or reseal with --reseal "<why>" --command "<it>"'] };
   const at = gitState(root, item);
   const minutes = Number(process.env.FACTORY_PROVE_MINUTES ?? 60);
   // A test runner that starts the gate marks its children as its own (Node sets NODE_TEST_CONTEXT), and a marked
   // `node --test` reports to its parent and exits 0 even when a test fails. The proof must never inherit that.
   const { NODE_TEST_CONTEXT: _, ...env } = process.env;
-  const runs = [['sealed', seal.command], ...(seal.whole ? [['whole', seal.whole]] : [])].map(([name, command]) => {
+  // The whole run is held on a machine the project does not name: the sealed tests still run here.
+  const hosts = fullRunHosts(root);
+  const held = seal.whole && !isFullRunHost(root) ? { host: thisHost(), hosts, command: seal.whole } : null;
+  const runs = [['sealed', seal.command], ...(seal.whole && !held ? [['whole', seal.whole]] : [])].map(([name, command]) => {
     const r = spawnSync(command, { cwd: root, shell: true, env, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: minutes * 60000 });
     return { name, command, exitCode: r.status ?? -1, tail: lastLines(`${r.stdout ?? ''}\n${r.stderr ?? ''}`) };
   });
   const record = {
     at: now.toISOString(), commit: at?.commit ?? null, uncommitted: at?.uncommitted ?? null,
-    sealedAt: seal.sealedAt, seal: seal.stamp, whole: seal.whole ? 'run' : 'not named in the seal',
+    sealedAt: seal.sealedAt, seal: seal.stamp, whole: held ? 'held' : seal.whole ? 'run' : 'not named in the seal', ...(held && { held }),
     runs, ok: runs.every((r) => r.exitCode === 0),
   };
   fs.writeFileSync(proofFile(root, item), `${JSON.stringify(record, null, 2)}\n`);
@@ -142,6 +193,15 @@ export function proofProblems(root, item) {
   return problems;
 }
 
+/** Why a release waits: the proof holds the whole run back, because it was made on a machine the project does not name. Empty otherwise. */
+export function wholeProblems(root, item) {
+  const file = proofFile(root, item);
+  const record = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null;
+  if (record?.whole !== 'held') return [];
+  const h = record.held ?? {};
+  return [`the whole run has not run: the proof was made on ${h.host}, and the full run is limited to ${(h.hosts ?? []).join(', ')}; run on one of them: node factory/tools/gate.mjs ${posix(item)} --prove`];
+}
+
 /** May the step start? */
 export function canStart(root, item, step) {
   if (!STEPS.includes(step)) return { ok: false, reasons: [`unknown step "${step}": one of ${STEPS.join(', ')}`] };
@@ -155,8 +215,13 @@ export function canStart(root, item, step) {
     // Building before the seal is the layered order; once sealed, the seal must still hold.
     if (!reasons.length && check(root, item).sealed) reasons.push(...check(root, item).problems);
   } else if (step !== 'tests' && !reasons.length) reasons.push(...check(root, item).problems);
+  // The first step that relies on the seal: the build in tests-first, the proof and so the review in layered.
+  if (!reasons.length && (layered ? step === 'review' || step === 'release' : step !== 'tests')) reasons.push(...redProblems(root, item));
   // In either order, review and release wait for the gate's own green run on the same seal.
   if ((step === 'review' || step === 'release') && !reasons.length) reasons.push(...proofProblems(root, item));
+  // The builder's claim about each port, read by the reviewer; the gate only checks that it is there.
+  if (step === 'release' && !reasons.length) reasons.push(...wholeProblems(root, item));
+  if (step === 'review' && !reasons.length) reasons.push(...realPathProblems(root, item));
   if (step === 'release' && !reasons.length) {
     const verdict = body(s.Review)[0] ?? '';
     if (!/^clear\b/i.test(verdict)) reasons.push(verdict ? `the review is not clear: ${verdict}` : 'no review yet: "## Review" is empty');
@@ -173,13 +238,19 @@ export function state(root, item) {
   if (!seal.sealed) return { next: layered && !built(root, item) ? 'build' : 'tests', reasons: [] };
   if (seal.problems.length) return { next: 'stopped', reasons: seal.problems };
   if (body(s.Release).length) return { next: 'done', reasons: [] };
+  // A form 2 seal with no red proof is not relied on: back to the test writer, or in the layered order on to the proof, which says so.
+  const noRed = redProblems(root, item);
+  if (noRed.length) return layered ? { next: 'prove', reasons: [...noRed, ...proofProblems(root, item)] } : { next: 'tests', reasons: noRed };
   const verdict = body(s.Review)[0] ?? '';
   const proof = proofProblems(root, item);
-  if (/^clear\b/i.test(verdict)) return proof.length ? { next: 'prove', reasons: proof } : { next: 'release', reasons: [] };
+  if (/^clear\b/i.test(verdict)) {
+    const hold = proof.length ? proof : wholeProblems(root, item);
+    return hold.length ? { next: 'prove', reasons: hold } : { next: 'release', reasons: [] };
+  }
   if (verdict) return { next: 'build', reasons: [`the review named: ${verdict}`] };
   // The build's note says it is done; that is a claim. The review waits for the gate's own run.
   // Layered: the build came before the seal, so a sealed item goes on to that run the same way.
-  if (!proof.length) return { next: 'review', reasons: [] };
+  if (!proof.length) { const real = realPathProblems(root, item); return real.length ? { next: 'build', reasons: real } : { next: 'review', reasons: [] }; }
   if (built(root, item)) return { next: 'prove', reasons: proof };
   return { next: 'build', reasons: [] };
 }
@@ -191,6 +262,7 @@ if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process
   if (flag === '--prove') {
     const r = prove(root, item);
     (r.record?.runs ?? []).forEach((x) => console.log(`${x.name}: exit ${x.exitCode}  ${x.command}`));
+    if (r.record?.held) console.log(`the full run is limited to ${r.record.held.hosts.join(', ')}: not started on ${r.record.held.host}; run it there with the same command (node factory/tools/gate.mjs ${item} --prove)`);
     if (r.ok) console.log(`proven at ${r.record.commit ?? 'no commit (not a git repository)'}; the whole command: ${r.record.whole}`);
     else { console.error('not proven:'); r.reasons.forEach((x) => console.error(`  ${x}`)); process.exit(1); }
   } else if (flag) {

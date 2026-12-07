@@ -71,8 +71,8 @@ test('open gaps go to the council, a ruling for one and a panel for several; the
 test('a broken seal goes to a test writer, a red proof to the builder, and a bad item to the spec step', () => {
   const root = project();
   write(root, 'work/01-total/item.md', ITEM());
-  seal(root, 'work/01-total', ['tests/sealed'], new Date(), null, { command: RED });
-  write(root, 'work/01-total/3-build.md', 'built\n');
+  seal(root, 'work/01-total', ['tests/sealed'], new Date(), null, { command: RED }, ['entry :: c :: b :: f']);
+  write(root, 'work/01-total/3-build.md', 'built\nReal path: none - no port\n');
   prove(root, 'work/01-total');
   assert.deepEqual(kinds(itemBlocks(root, 'work/01-total', { hours: 0 })), [['red-proof', 'builder']]);
   fs.writeFileSync(path.join(root, 'tests', 'sealed', 'a.test.js'), 'assert(true)\n');
@@ -85,13 +85,13 @@ test('a review not clear goes to the builder once; after a fix round that did no
   const root = project();
   const named = 'Principle: a refund shows as a positive total (src/total.js:9)';
   write(root, 'work/01-total/item.md', ITEM());
-  seal(root, 'work/01-total', ['tests/sealed'], new Date(), null, { command: GREEN });
-  write(root, 'work/01-total/3-build.md', 'built\n');
+  seal(root, 'work/01-total', ['tests/sealed'], new Date(), null, { command: GREEN }, ['entry :: c :: b :: f']);
+  write(root, 'work/01-total/3-build.md', 'built\nReal path: none - no port\n');
   prove(root, 'work/01-total');
   assert.deepEqual(itemBlocks(root, 'work/01-total', { hours: 0 }), []);
   write(root, 'work/01-total/item.md', ITEM({ review: named }));
   assert.deepEqual(kinds(itemBlocks(root, 'work/01-total', { hours: 0 })), [['review-not-clear', 'builder']]);
-  write(root, 'work/01-total/3-build.md', 'built\nAfter the review:\nfixed the sign\n');
+  write(root, 'work/01-total/3-build.md', 'built\nReal path: none - no port\nAfter the review:\nfixed the sign\n');
   const loop = itemBlocks(root, 'work/01-total', { hours: 0 });
   assert.deepEqual(loop.map((b) => [b.kind, b.route, b.size]), [['fix-loop', 'council', 'panel']]);
   assert.match(loop[0].what, /not clear after 1 fix round[\s\S]*fix, split the item, or send it back to its plan/);
@@ -187,4 +187,46 @@ test('the command line groups by who unblocks, exits 1 when something is blocked
   assert.deepEqual(j.blocks.map((b) => b.kind).sort(), ['gap', 'owner-decision']);
   assert.equal(run('--hours').status, 2);
   assert.equal(run('--what').status, 2);
+});
+
+test('an item held only by a missing red proof waits on a test writer, in either build order', () => {
+  const root = project();
+  write(root, 'work/01-total/item.md', ITEM());
+  seal(root, 'work/01-total', ['tests/sealed'], new Date(), null, { command: GREEN });
+  assert.deepEqual(kinds(itemBlocks(root, 'work/01-total', { hours: 0 })), [['no-red-proof', 'test-writer']]);
+  write(root, 'factory/build-order', 'layered\n');
+  write(root, 'work/01-total/3-build.md', 'built\nReal path: none - no port\n');
+  assert.deepEqual(kinds(itemBlocks(root, 'work/01-total', { hours: 0 })), [['no-red-proof', 'test-writer']]);
+  seal(root, 'work/01-total', ['tests/sealed'], new Date(), 'the proof was missing', {}, ['entry :: c :: b :: f']);
+  assert.deepEqual(itemBlocks(root, 'work/01-total', { hours: 0 }), []);
+});
+
+test('an item held only by a missing real-path line waits on the builder, in either build order', () => {
+  const root = project();
+  write(root, 'work/01-total/item.md', ITEM());
+  seal(root, 'work/01-total', ['tests/sealed'], new Date(), null, { command: GREEN }, ['entry :: c :: b :: f']);
+  assert.equal(prove(root, 'work/01-total').ok, true);
+  assert.deepEqual(kinds(itemBlocks(root, 'work/01-total', { hours: 0 })), [['no-real-path', 'builder']]);
+  assert.match(itemBlocks(root, 'work/01-total', { hours: 0 })[0].what, /Real path:/);
+  write(root, 'work/01-total/3-build.md', 'built\nReal path: none\n');
+  assert.deepEqual(kinds(itemBlocks(root, 'work/01-total', { hours: 0 })), [['no-real-path', 'builder']]);
+  write(root, 'factory/build-order', 'layered\n');
+  assert.deepEqual(kinds(itemBlocks(root, 'work/01-total', { hours: 0 })), [['no-real-path', 'builder']]);
+  write(root, 'work/01-total/3-build.md', 'built\nReal path: none - no port\n');
+  assert.deepEqual(itemBlocks(root, 'work/01-total', { hours: 0 }), []);
+});
+
+test('an item whose release waits for the whole run on a named machine is listed for the orchestrator, under its own kind', () => {
+  const root = project();
+  write(root, 'work/01-total/item.md', ITEM({ review: 'clear - nothing found' }));
+  write(root, 'work/01-total/3-build.md', 'built\nReal path: none - no port\n');
+  write(root, 'factory/full-run-host', 'studio\n');
+  seal(root, 'work/01-total', ['tests/sealed'], new Date(), null, { command: GREEN, whole: GREEN }, ['entry :: c :: b :: f']);
+  const was = process.env.FACTORY_HOST;
+  process.env.FACTORY_HOST = 'laptop';
+  try { prove(root, 'work/01-total'); } finally { if (was === undefined) delete process.env.FACTORY_HOST; else process.env.FACTORY_HOST = was; }
+  const b = itemBlocks(root, 'work/01-total', { hours: 0 });
+  assert.deepEqual(b.map((x) => [x.kind, x.route]), [['whole-run-held', 'orchestrator']]);
+  assert.match(b[0].what, /limited to studio: prove the item there with node factory\/tools\/gate\.mjs work\/01-total --prove/);
+  assert.match(report(scan(root, { hours: 0 })).join('\n'), /for the orchestrator:\n {2}work\/01-total \[whole-run-held\]/);
 });

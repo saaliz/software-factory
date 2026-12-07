@@ -2,6 +2,7 @@
 // factory/methods/slice-tickets.md is the method; this is its mechanical part (steps 1 and 3 of the fact sheet).
 //   node factory/tools/preflight.mjs --paths <path> [<path> ...] [--base main] [--repo .] [--remotes]
 //        [--migrations <dir>] [--successors '<glob>'] [--lock-words lock,pin,...] [--json]
+//   node factory/tools/preflight.mjs --applied --migrations <dir> [--base main] [--ref HEAD] [--repo .]
 // For every branch ahead of the base (local; with --remotes, remote-tracking too) it reports:
 //   - which of the given paths the branch changes (against its merge base with the base);
 //   - with --migrations: migration numbers (the leading digits of each file name) per ref, and every number held by
@@ -11,6 +12,11 @@
 //   - with --successors: files matching the glob (* stays inside a folder, ** crosses folders), for example
 //     'contracts/*-r*.yaml', on every ref.
 // Output is Markdown to paste into the fact sheet, or with --json the same data. Exit 0 with a report, 2 on a usage error.
+// --applied is its own mode (no collision scan, no --paths): a migration is applied once its file is on the base. It lists
+// every migration file on the merge base of the base and --ref (default HEAD) that --ref changed, renamed or removed, one
+// line each; a rename counts even with the content unchanged, since a ledger keeps the file name; a file added on --ref
+// passes. It is the one mode that exits 1: 1 when any file is listed, 0 when none is, 2 on a usage error, and 2 when the --migrations
+// folder holds no file on the merge base or on --ref (a typo in the name must not read as "nothing changed").
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -124,6 +130,33 @@ export function scan(repo, { base: named, paths, migrations, successors, remotes
   return report;
 }
 
+/** Migration files on the merge base of the base and ref that ref changed, renamed or removed: [{ kind, file, to? }]. */
+export function appliedChanges(repo, { base: named, ref = 'HEAD', migrations } = {}) {
+  if (!migrations) throw new Error('--applied needs --migrations <dir>');
+  const base = resolveBase(repo, named);
+  const mb = git(repo, ['merge-base', base, ref]);
+  if (!mb) throw new Error(`no merge base of "${base}" and "${ref}"`);
+  const dir = migrations.replace(/\/+$/, '');
+  const held = (r) => git(repo, ['ls-tree', '-r', '--name-only', r, '--', `${dir}/`]);
+  if (!held(mb) && !held(ref)) throw new Error(`no file under ${dir}/ on the merge base or on ${ref}: check the --migrations folder`);
+  const f = git(repo, ['diff', '--name-status', '-z', '-M', mb, ref, '--', `${dir}/`]).split('\0').filter(Boolean);
+  const out = [];
+  for (let i = 0; i < f.length; i++) {
+    const status = f[i][0], from = f[++i], to = status === 'R' ? f[++i] : undefined;
+    if (status === 'A' || migrationNumber(from) === null) continue;
+    out.push({ kind: status === 'D' ? 'removed' : status === 'R' ? 'renamed' : 'changed', file: from, ...(to && { to }) });
+  }
+  return out.sort((a, b) => a.file.localeCompare(b.file));
+}
+
+export function appliedReport(changes) {
+  if (!changes.length) return ['No applied migration was changed.'];
+  return [
+    ...changes.map((c) => `${c.kind}: ${c.file}${c.to ? ` -> ${c.to}` : ''}`),
+    'An applied migration is never edited. Write a new migration that makes the change, and put each file above back as it is on the base.',
+  ];
+}
+
 const code = (s) => `\`${s}\``;
 const codes = (xs) => xs.map(code).join(', ');
 
@@ -163,7 +196,7 @@ export function markdown(r) {
 }
 
 export function parseArgs(argv) {
-  const o = { paths: [], remotes: false, json: false, repo: '.' };
+  const o = { paths: [], remotes: false, json: false, applied: false, repo: '.' };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const value = () => { const v = argv[++i]; if (v === undefined || v.startsWith('--')) throw new Error(`${a} needs a value`); return v; };
@@ -173,10 +206,13 @@ export function parseArgs(argv) {
     else if (a === '--migrations') o.migrations = value();
     else if (a === '--successors') o.successors = value();
     else if (a === '--lock-words') o.lockWords = value().split(',').map((w) => w.trim().toLowerCase()).filter(Boolean);
+    else if (a === '--ref') o.ref = value();
+    else if (a === '--applied') o.applied = true;
     else if (a === '--remotes') o.remotes = true;
     else if (a === '--json') o.json = true;
     else throw new Error(`unknown option ${a}`);
   }
+  if (o.applied) { if (!o.migrations) throw new Error('--applied needs --migrations <dir>'); return o; }
   if (!o.paths.length) throw new Error('name at least one path with --paths');
   return o;
 }
@@ -185,11 +221,17 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   let o;
   try {
     o = parseArgs(process.argv.slice(2));
+    if (o.applied) {
+      const changes = appliedChanges(path.resolve(o.repo), o);
+      console.log(appliedReport(changes).join('\n'));
+      process.exit(changes.length ? 1 : 0);
+    }
     const r = scan(path.resolve(o.repo), o);
     console.log(o.json ? JSON.stringify(r, null, 2) : markdown(r));
   } catch (e) {
     console.error(`preflight: ${e.message}`);
     console.error("usage: node factory/tools/preflight.mjs --paths <path> [...] [--base main] [--repo .] [--remotes] [--migrations <dir>] [--successors '<glob>'] [--lock-words lock,pin] [--json]");
+    console.error('       node factory/tools/preflight.mjs --applied --migrations <dir> [--base main] [--ref HEAD] [--repo .]');
     process.exit(2);
   }
 }

@@ -99,7 +99,7 @@ One full gate takes 18.0 to 20.8 min. `ci-unit` is 10.4 to 12.2 min of it, about
 - **Count:** 107 on main (graph 26, ingestion 23, usage 23, retrieval 16, processing 11, identity 6, audit 2). Another 17 wait on lane branches, with no number overlap today.
 - **Tests:** per-table tests apply, revert, reapply and compare with `schema.sql` in a throwaway database. A forced row-policy test runs in every `ci-unit`. No back-fill test or record was found.
 - **Numbering:** by hand (`L/lanes/ms-v3/worklist.md:18`); uniqueness is checked only at pre-flight.
-- **Problems:** no collision, failed revert, data loss or lock is recorded. What is recorded: 25 applied up-files edited in place and 10 renamed (commits 4e9916ee, 4981adba, 042f96b0, 24 Nov). The kit session confirmed the commits exist and did not recount the files.
+- **Problems:** no collision, failed revert, data loss or lock is recorded. **Corrected on 7 Dec, after `preflight.mjs --applied` was built and run on these commits.** The research session reported "25 applied up-files edited in place and 10 renamed" in commits 4e9916ee, 4981adba and 042f96b0 (24 Nov). The counts were wrong and so was "applied". Against each commit's own parent, the three commits changed 48 migration files in place (24 up-files), renamed 65 (32 up-files) and removed 1. But they were commits on the lane branch `build/ms-f2-f4`, which reached main on 30 Nov as train-25 (6c9c3520): comparing main just before that landing with main after it, no migration already on main was changed, renamed or removed. So the records show migrations rewritten on a lane branch before it landed, and no case of a migration that had reached main being edited.
 
 **Data and environments**
 - 73 shared fixtures, one seed, run-unique tenants, throwaway databases. Two stacks with one lock each; the identity project is separate.
@@ -169,5 +169,5 @@ One full gate takes 18.0 to 20.8 min. `ci-unit` is 10.4 to 12.2 min of it, about
 
 - The identity project: its token use, test durations and reviews.
 - Tokens per accepted criterion, and tokens per ticket by step.
-- The 25 edited and 10 renamed migration files were not recounted.
+- Whether a migration that has reached main was ever edited before 24 Nov: only the landing of train-25 was compared.
 - Whether a finding class fell because of a rule or because the work changed: the fall of "tests that cannot fail" from 104 to 6 is a before-and-after on different milestones, not a controlled comparison.

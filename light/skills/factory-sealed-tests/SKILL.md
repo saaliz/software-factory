@@ -32,6 +32,8 @@ Under `layered` (`factory/build-order`) this step comes after the build: the cod
 - `## Proof` has a row for every criterion, none blank, every `always` row with its control and every `none` row naming what covers it; the note says who confirmed it.
 - Seal with the tests whatever else judges the work and this step set: the test runner's settings, saved snapshots.
 - `node factory/tools/seal.mjs work/NN-words --command "<the tests' one command>" --whole "<the project's whole test command>" <the tests' folder>` has written `seal.json` with both commands in it (the gate runs them itself at delivery; leave out `--whole` only where the project has no other tests), and `## Seal` in `item.md` names the sealed paths and the command.
+- One red proof for each kind of step the tests cover (entry, denial, data rule): the run against the broken copy, as `node factory/tools/seal.mjs work/NN-words --red "<kind> :: <command> :: <broken copy> :: <failing line>"`. Give the flag with the paths when sealing, or alone afterwards; it does not change the seal. The gate will not rely on a seal with none.
+- Sealing refuses a test that cannot fail: `seal.mjs` runs the project's accepted rule cards over the files it seals, and a skip marker or a non-strict expected failure under a matching card stops the seal, with `file:line`. Example cards for pytest, Node's test runner and xUnit are in `factory/decisions/cannot-fail.example.json`; the project copies them into `factory/decisions/rules.json` with its sealed test paths as the scope and the owner's word (`product-manager`). A refusal is fixed in the test: run it, write it, or take it out of the seal. Never loosen the card.
 - `node factory/tools/gate.mjs work/NN-words --can-start build` prints `build may start`.
 
 ## Commit

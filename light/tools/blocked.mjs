@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { state, itemProblems, gaps, proofProblems } from './gate.mjs';
+import { state, itemProblems, gaps, proofProblems, fullRunHosts } from './gate.mjs';
 import { planProblems, verifyPremises } from './plan.mjs';
 
 // Who unblocks each kind, in the order the orchestrator takes them.
@@ -61,10 +61,13 @@ export function itemBlocks(root, item, { hours = 24, now = Date.now() } = {}) {
     if (rounds >= 1) add('fix-loop', 'council', `the review is not clear after ${rounds} fix ${rounds === 1 ? 'round' : 'rounds'}: ${short(g.reasons[0])}; a panel decides: fix, split the item, or send it back to its plan`, { size: 'panel' });
     else add('review-not-clear', 'builder', short(g.reasons[0]));
   }
+  if (g.reasons.some((r) => /the seal holds no red proof/.test(r))) add('no-red-proof', 'test-writer', 'the seal holds no red proof: show a test red against a broken copy, then seal.mjs --red');
+  if (g.next === 'build' && g.reasons.some((r) => /^3-build\.md holds no line starting "Real path:"|^a real-path line is malformed/.test(r))) add('no-real-path', 'builder', short(g.reasons[0], 120));
   if (g.next === 'prove') {
     const red = proofProblems(root, item).filter((r) => /proof is red/.test(r));
     if (red.length) add('red-proof', 'builder', short(red[0]));
   }
+  if (g.next === 'prove' && g.reasons.some((r) => /^the whole run has not run/.test(r))) add('whole-run-held', 'orchestrator', `the whole run is limited to ${fullRunHosts(root).join(', ')}: prove the item there with node factory/tools/gate.mjs ${item} --prove`);
   if (hours > 0 && !out.length) {
     const idle = idleHours(root, item, now);
     if (idle >= hours) add('idle', 'orchestrator', `nothing has moved for ${Math.floor(idle)} hours; next is "${g.next}"`);

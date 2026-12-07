@@ -18,7 +18,7 @@ Done when: the contract files validate, generated types compile, and every opera
 
 ## 2. Database
 
-- Migrations in order, applied once and never edited; migrate, revert and re-apply cleanly, then compare with the schema file.
+- Migrations in order, applied once and never edited (`node factory/tools/preflight.mjs --applied --migrations <dir>` lists any applied file a branch changed, renamed or removed); migrate, revert and re-apply cleanly, then compare with the schema file.
 - Each module owns its schema; no cross-module joins or writes.
 - **Tenant data (when the product has tenants):** every table with a tenant column gets row-level security, enabled and forced, in the migration that creates it.
 - Append-only where history matters; a correction is a new row or revision.

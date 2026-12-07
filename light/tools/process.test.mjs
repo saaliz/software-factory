@@ -142,7 +142,7 @@ ${release}
   write('package.json', '{ "type": "module" }\n');
   const code = (body) => `export function total(lines) {\n  let sum = 0;\n  for (const l of lines) {\n    ${body}\n    sum += l.quantity * l.price;\n  }\n  return sum.toFixed(2);\n}\n`;
   write('src/total.mjs', code('// no check yet'));
-  write(`${item}/3-build.md`, 'built: seams, logic\n');
+  write(`${item}/3-build.md`, 'built: seams, logic\nReal path: none - no port\n');
 
   // 4. Seal. A session that did not build writes real tests; the seal names the command the gate will run.
   assert.match(p(item).stdout, /station seal - [\s\S]*who: a session that does not build this item/);
@@ -157,6 +157,10 @@ test('C2 a quantity that is not a number is refused, and a number beside it is n
 `);
   const sealed = `node --test tests/sealed/total.test.mjs`;
   assert.match(run(target, 'seal.mjs', item, '--command', sealed, 'tests/sealed').stdout, /sealed 1 files/);
+  assert.match(p(item).stdout, /the gate says:\n {2}the seal holds no red proof: run node factory\/tools\/seal\.mjs work\/01-invoice-total --red/);
+  // Shown red first: the test was run against a broken copy and failed. The gate waits for that proof.
+  assert.match(run(target, 'gate.mjs', item, '--can-start', 'review').stderr, /the seal holds no red proof: run node factory\/tools\/seal\.mjs work\/01-invoice-total --red/);
+  assert.match(run(target, 'seal.mjs', item, '--red', `entry :: ${sealed} :: the number check removed from total :: not ok 2 - C2 a quantity that is not a number is refused`).stdout, /added 1 red proofs/);
   assert.match(run(target, 'seal.mjs', item, '--check').stdout, /the seal holds/);
 
   // 5. Prove. The gate runs the sealed tests itself: red on the unfinished code, green once the builder fixes it.
@@ -167,6 +171,11 @@ test('C2 a quantity that is not a number is refused, and a number beside it is n
   assert.equal(run(target, 'gate.mjs', item, '--can-start', 'review').status, 1);
   write('src/total.mjs', code('if (typeof l.quantity !== \'number\') throw new Error(`line ${lines.indexOf(l) + 1}: the quantity is not a number`);'));
   assert.match(run(target, 'gate.mjs', item, '--prove').stdout, /sealed: exit 0[\s\S]*proven at/);
+
+  // A proven item with no real-path line in its build note is not let into review.
+  write(`${item}/3-build.md`, 'built: seams, logic\n');
+  assert.match(run(target, 'gate.mjs', item, '--can-start', 'review').stderr, /holds no line starting "Real path:"/);
+  write(`${item}/3-build.md`, 'built: seams, logic\nReal path: none - no port\n');
 
   // 6. Review, by a session that did not build; then 7. release.
   assert.match(p(item).stdout, /station review - [\s\S]*skill: factory\/skills\/factory-review\/SKILL\.md/);
