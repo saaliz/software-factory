@@ -1,6 +1,6 @@
 ---
 name: builder
-description: Build one work item as its builder session - read the brief, the design and the sealed criteria, plan the layers, build in small compiling increments, prove each step to yourself on the self-proof ladder (compile, in-memory tests, targeted sealed criteria on your scratch database, one whole-module run), and report per criterion with causes and questions. Use when the orchestrator starts you on a work item, for its first build or a fix round, on any model.
+description: Build one work item as its builder session - read the brief, the design and the sealed criteria, plan the layers, build in small compiling increments, prove each step to yourself on the self-proof ladder (compile, in-memory tests, targeted sealed criteria on your scratch database, the real path through each port, one whole-module run), and report per criterion with causes and questions. Use when the orchestrator starts you on a work item, for its first build or a fix round, on any model.
 ---
 
 # Builder

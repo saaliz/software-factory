@@ -15,7 +15,8 @@
 // --applied is its own mode (no collision scan, no --paths): a migration is applied once its file is on the base. It lists
 // every migration file on the merge base of the base and --ref (default HEAD) that --ref changed, renamed or removed, one
 // line each; a rename counts even with the content unchanged, since a ledger keeps the file name; a file added on --ref
-// passes. It is the one mode that exits 1: 1 when any file is listed, 0 when none is, 2 on a usage error.
+// passes. It is the one mode that exits 1: 1 when any file is listed, 0 when none is, 2 on a usage error, and 2 when the --migrations
+// folder holds no file on the merge base or on --ref (a typo in the name must not read as "nothing changed").
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -136,6 +137,8 @@ export function appliedChanges(repo, { base: named, ref = 'HEAD', migrations } =
   const mb = git(repo, ['merge-base', base, ref]);
   if (!mb) throw new Error(`no merge base of "${base}" and "${ref}"`);
   const dir = migrations.replace(/\/+$/, '');
+  const held = (r) => git(repo, ['ls-tree', '-r', '--name-only', r, '--', `${dir}/`]);
+  if (!held(mb) && !held(ref)) throw new Error(`no file under ${dir}/ on the merge base or on ${ref}: check the --migrations folder`);
   const f = git(repo, ['diff', '--name-status', '-z', '-M', mb, ref, '--', `${dir}/`]).split('\0').filter(Boolean);
   const out = [];
   for (let i = 0; i < f.length; i++) {

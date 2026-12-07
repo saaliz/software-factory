@@ -1,12 +1,15 @@
 // What the agents really used on this project, from their own counters. Nothing is estimated.
 //   node factory/tools/tokens.mjs                         this folder's project, every day, by model
 //   node factory/tools/tokens.mjs --by session|model|day  one row per session, model or day
-//   node factory/tools/tokens.mjs --from 2026-11-01       only calls from that day on
+//   node factory/tools/tokens.mjs --from 2026-11-01       only calls from that day on (with --over: only sessions with a call from that day on)
 //   node factory/tools/tokens.mjs --project <folder>      another project's folder
 //   node factory/tools/tokens.mjs --over <context tokens> [--calls <n>]
 //                                                         list each session past the budget, exit 1; none: say so, exit 0
 //     past the budget = its latest main-thread call carried more than <context tokens> (new input plus sent again), or, with --calls,
 //     it made more than <n> main-thread calls. Helper calls count toward neither. Works with --from and --project.
+//     With --over, --from picks the sessions, not the calls: a session is looked at when it has a call on or after that day, and then all
+//     its main-thread calls count, so a session that runs across several days still reaches --calls. Its latest context is its most recent call.
+//     In every other form --from drops the calls before that day.
 // Reads only counters, identifiers and titles in Claude Code's and Codex's session files on this computer, never what was said.
 // "sent again" is context re-read from cache on a later call: usually most of the total, and the number to bring down.
 import fs from 'node:fs';
@@ -41,8 +44,8 @@ export function claudeCall(line) {
   };
 }
 
-/** Every call made on a project: Claude Code's by call, Codex's by session (its counters are running totals). */
-export async function calls(project, { home = os.homedir(), from = '' } = {}) {
+/** Every call made on a project: Claude Code's by call, Codex's by session (its counters are running totals). With `whole`, `from` is not applied to the calls: overBudget picks the sessions by it. */
+export async function calls(project, { home = os.homedir(), from = '', whole = false } = {}) {
   const out = [];
   const seen = new Set();
   const titles = new Map();
@@ -61,7 +64,7 @@ export async function calls(project, { home = os.homedir(), from = '' } = {}) {
         if (line.startsWith('{"type":"custom-title"')) { try { titles.set(id, JSON.parse(line).customTitle ?? ''); } catch { /* a line cut short */ } continue; }
         if (!cwd && line.includes('"cwd"')) { try { cwd = JSON.parse(line).cwd ?? ''; } catch { /* a line cut short */ } }
         const c = claudeCall(line);
-        if (!c || seen.has(c.key) || c.day < from) continue;
+        if (!c || seen.has(c.key) || (!whole && c.day < from)) continue;
         seen.add(c.key);
         mine.push({ ...c, agent: 'Claude Code', session: id, helper });
       }
@@ -81,7 +84,7 @@ export async function calls(project, { home = os.homedir(), from = '' } = {}) {
       } catch { /* a line cut short */ }
     }
     const at = cwd ? path.resolve(cwd).toLowerCase() : '';
-    if (!last || day < from || !(at === root || at.startsWith(root + path.sep))) continue;
+    if (!last || (!whole && day < from) || !(at === root || at.startsWith(root + path.sep))) continue;
     const cached = last.cached_input_tokens ?? 0;
     out.push({ agent: 'Codex', session: id, title: '', helper: false, model: `codex ${model || 'model not recorded'}`, day, calls: n, newInput: (last.input_tokens ?? 0) - cached, sentAgain: cached, output: last.output_tokens ?? 0 });
   }
@@ -106,11 +109,12 @@ export function report(all, by = 'model') {
   return by === 'day' ? rows.sort((a, b) => (a.day < b.day ? -1 : 1)) : rows.sort((a, b) => b['sent again'] + b['new plus output'] - (a['sent again'] + a['new plus output']));
 }
 
-/** Sessions past the budget: the latest main-thread call's context above `tokens`, or more than `maxCalls` main-thread calls. Codex has no per-call context, so only its calls count. */
-export function overBudget(all, { tokens, maxCalls = Infinity }) {
+/** Sessions past the budget (only those with a main-thread call on or after `from`, counted whole): the latest main-thread call's context above `tokens`, or more than `maxCalls` main-thread calls. Codex has no per-call context, so only its calls count. */
+export function overBudget(all, { tokens, maxCalls = Infinity, from = '' }) {
   const sessions = new Map();
+  const recent = new Set(all.filter((c) => !c.helper && c.day >= from).map((c) => c.session));
   for (const c of all) {
-    if (c.helper) continue;
+    if (c.helper || !recent.has(c.session)) continue;
     const s = sessions.get(c.session) ?? { title: '', calls: 0, context: 0 };
     s.title = c.title || c.session;
     s.calls += c.calls ?? 1;
@@ -138,9 +142,9 @@ if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process
     console.error('usage: tokens.mjs [--by session|model|day] [--from YYYY-MM-DD] [--project <folder>] | --over <context tokens> [--calls <n>]');
     process.exit(2);
   }
-  const all = await calls(opt('--project', process.cwd()), { from });
+  const all = await calls(opt('--project', process.cwd()), { from, whole: over !== undefined });
   if (over !== undefined) {
-    const list = overBudget(all, { tokens: over, maxCalls });
+    const list = overBudget(all, { tokens: over, maxCalls, from });
     if (!list.length) { console.log(`no session is over the budget (${over.toLocaleString('en')} tokens${maxCalls === undefined ? '' : `, ${maxCalls} calls`})`); process.exit(0); }
     for (const s of list) console.log(`${s.title}: ${s.calls} calls, latest context ${s.context.toLocaleString('en')}, ${s.why}`);
     process.exit(1);

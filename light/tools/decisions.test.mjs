@@ -144,7 +144,11 @@ const cannotFail = {
     ['@pytest.mark.skip(reason="later")', true], ['@pytest.mark.skipif(sys.platform == "win32", reason="x")', true], ['    pytest.skip("no db")', true], ['@pytest.mark.xfail', true],
     ['@pytest.mark.xfail(reason="not built")', true], ['    pytest.xfail("later")', true],
     ['@pytest.mark.xfail(reason="not built", strict=True)', false], ['# @pytest.mark.skip(reason="later")', false], ['# pytest.skip is not used here', false],
-    ['label = "skip"', false], ['def test_skips_nothing():', false], ['pytest.fail("x")', false]]],
+    ['label = "skip"', false], ['def test_skips_nothing():', false], ['pytest.fail("x")', false],
+    ['pytestmark = pytest.mark.skip(reason="later")', true], ['pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="x")', true], ['pytestmark = [pytest.mark.slow, pytest.mark.skip]', true],
+    ['pytestmark = mark.skip', true], ['@mark.skip(reason="later")', true], ['    @mark.skipif(sys.platform == "win32", reason="x")', true],
+    ['pytestmark = pytest.mark.slow', false], ['pytestmark = [pytest.mark.slow, pytest.mark.db]', false], ['# pytestmark = pytest.mark.skip', false],
+    ['@mark.slow', false], ['@mark.skipped_ok = 1', false]]],
   'cannot-fail-node-test': ['tests/sealed/a.test.mjs', [
     ['test.skip("a", () => {});', true], ['  it.skip("a", () => {});', true], ['describe.skip("a", () => {});', true], ['test("a", { skip: true }, () => {});', true],
     ['test("a", { skip: "later" }, () => {});', true], ['test.todo("a");', true], ['test("a", { todo: true }, () => {});', true], ['  t.skip("later");', true],

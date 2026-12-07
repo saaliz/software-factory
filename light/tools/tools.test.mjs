@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { seal, check, stamp } from './seal.mjs';
+import { seal, check, stamp, parseRed } from './seal.mjs';
 import { canStart, state, criteria, sections, prove, proofProblems, proofFile, buildOrder, realPathProblems } from './gate.mjs';
 import { calls, claudeCall, claudeFolder, report, overBudget } from './tokens.mjs';
 
@@ -280,6 +280,15 @@ test('--over lists a session past its context or call budget, ignores helpers, a
   assert.match(r.stdout, /Busy one: 3 calls, latest context 110, calls over 2/);
   assert.doesNotMatch(r.stdout, /Helped one/);
 
+  // A session that runs across days: --from picks it by a call on or after that day, and then every main-thread call counts.
+  fs.writeFileSync(path.join(dir, 'long.jsonl'), [title('Long one'), ...['2026-01-01', '2026-01-02', '2026-01-03'].map((d, i) => usage(`f${i}`, 'm', d, 10, 0, 100, 1))].join('\n'));
+  r = run('--over', '500000', '--calls', '2', '--from', '2026-01-03');
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /Long one: 3 calls/);
+  assert.doesNotMatch(r.stdout, /Busy one/); // its calls are all on 2026-01-02: not a session of that window
+  assert.match(run('--over', '500000', '--calls', '2', '--from', '2026-01-04').stdout, /no session is over the budget/);
+  assert.match(run('--from', '2026-01-03').stdout, /total: 1 calls/); // the other forms still drop earlier calls
+
   assert.deepEqual(overBudget([{ session: 'x', helper: true, newInput: 9e9, sentAgain: 0 }], { tokens: 1 }), []);
   for (const bad of [['--over'], ['--over', 'lots'], ['--over', '10', '--calls', 'x'], ['--calls', '5']]) assert.equal(run(...bad).status, 2, bad.join(' '));
 });
@@ -296,7 +305,7 @@ test('a seal with --red records the four fields, and a malformed --red is refuse
   const text = check(root, item);
   assert.deepEqual(text.red.map((x) => x.kind), ['entry', 'denial']);
   const other = project();
-  for (const bad of ['entry :: cmd :: broken', 'entry :: cmd :: broken :: ', ' :: cmd :: broken :: line', 'a :: b :: c :: d :: e', 'no separators']) {
+  for (const bad of ['entry :: cmd :: broken', 'entry :: cmd :: broken :: ', ' :: cmd :: broken :: line', 'no separators']) {
     assert.throws(() => seal(other, item, ['tests/sealed'], new Date(), null, {}, [bad]), /four parts, none empty: --red "<kind> :: <command> :: <broken copy> :: <failing line>"/);
     const c = cli(other, '--red', bad, 'tests/sealed');
     assert.equal(c.status, 2);
@@ -306,6 +315,15 @@ test('a seal with --red records the four fields, and a malformed --red is refuse
   const shown = cli(root, '--check');
   assert.match(shown.stdout, /red proofs: 2 \(entry, denial\)/);
   assert.match(cli(project(), '--red', PROOF, 'tests/sealed').stdout, /sealed 1 files/);
+});
+
+test('a red proof splits only on "::" with a space each side, and only three times: a pytest failing line keeps its own "::"', () => {
+  const pytest = 'entry :: pytest tests/sealed/test_a.py::test_entry :: the tenant filter removed :: FAILED tests/sealed/test_a.py::test_entry - assert 1 == 0';
+  assert.deepEqual(parseRed(pytest), { kind: 'entry', command: 'pytest tests/sealed/test_a.py::test_entry', broken: 'the tenant filter removed', fails: 'FAILED tests/sealed/test_a.py::test_entry - assert 1 == 0' });
+  assert.equal(parseRed('a :: b :: c :: d :: e').fails, 'd :: e');
+  for (const bad of ['entry :: cmd :: broken', 'a::b::c::d', 'entry :: cmd :: broken ::']) assert.throws(() => parseRed(bad), /four parts/, bad);
+  const root = project();
+  assert.equal(seal(root, item, ['tests/sealed'], new Date(), null, {}, [pytest]).red[0].fails, 'FAILED tests/sealed/test_a.py::test_entry - assert 1 == 0');
 });
 
 test('--red alone on a sealed item adds the proof, keeps the stamp, and a proof.json for the seal still counts', () => {
@@ -502,12 +520,12 @@ test('a review is refused with no Real path line, or a malformed one, and allowe
   assert.deepEqual(refused().reasons, ['3-build.md holds no line starting "Real path:": write "Real path: <command> => <its last line>" for each port, or "Real path: none - <reason>" when the item delivers none']);
   NOTE(root, 'built\n');
   assert.match(refused().reasons[0], /holds no line starting "Real path:"/);
-  for (const bad of ['Real path: none', 'Real path: none -', 'Real path: curl localhost/x', 'Real path:', '- Real path: => ok']) {
+  for (const bad of ['Real path: none', 'Real path: none -', 'Real path: curl localhost/x', 'Real path:', '- Real path: => ok', 'Real path: <command> => <its last line>', 'Real path: curl localhost/x => <its last line>', 'Real path: none - <reason>', '**Real path**: <command> => ok']) {
     NOTE(root, `built\n${bad}\n`);
     assert.match(refused().reasons.join(' '), /a real-path line is malformed: ".*"/, bad);
     assert.equal(refused().ok, false, bad);
   }
-  for (const good of ['Real path: curl -s localhost:8080/total => {"total":"11.00"}', '- Real path: none - a library with no port', '**Real path:** npm run job => done 3', '* real path: node cli.mjs => ok']) {
+  for (const good of ['Real path: curl -s localhost:8080/total => {"total":"11.00"}', '- Real path: none - a library with no port', '**Real path:** npm run job => done 3', '* real path: node cli.mjs => ok', '**Real path**: x => y', '- **Real path**: none - a library']) {
     NOTE(root, `built\n${good}\n`);
     assert.deepEqual(realPathProblems(root, item), [], good);
     assert.equal(refused().ok, true, good);

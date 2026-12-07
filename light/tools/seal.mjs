@@ -5,7 +5,7 @@
 //       the commands are kept in seal.json, so the gate's --prove runs what the test writer named and not what a builder wrote later
 //   node factory/tools/seal.mjs work/<item> --red "<kind> :: <command> :: <broken copy> :: <failing line>" [--red "..."] [--command ...] <file-or-folder>...
 //       a red proof, once for each kind of step the tests cover (entry, denial, data rule): what was run, what was broken to make
-//       the test fail, and the line of output that shows it failing. All four parts are required. Written to seal.json as red.
+//       the test fail, and the line of output that shows it failing. All four parts are required; only a "::" with a space on both sides parts them, and the failing line is everything after the third. Written to seal.json as red.
 //       Repeat the flag for each kind. It also goes with --reseal and the paths.
 //       A reseal that changes a sealed file drops the red proofs held (a test that changed has not been seen to fail): give new ones with it.
 //       A reseal that changes only the commands keeps them.
@@ -40,10 +40,13 @@ export function hash(file) {
 }
 
 const RED_FORM = '--red "<kind> :: <command> :: <broken copy> :: <failing line>"';
-/** One --red value as { kind, command, broken, fails }; all four parts must say something. */
+/** One --red value as { kind, command, broken, fails }; all four parts must say something. Only a "::" with a space on both sides parts them, and only the first three do: the failing line may hold "::" (pytest's). */
 export function parseRed(text) {
-  const [kind, command, broken, fails, ...extra] = String(text ?? '').split('::').map((x) => x.trim());
-  if (!kind || !command || !broken || !fails || extra.length) throw new Error(`a red proof has four parts, none empty: ${RED_FORM}`);
+  const parts = [];
+  let rest = String(text ?? '');
+  for (let m; parts.length < 3 && (m = /\s::\s/.exec(rest)); rest = rest.slice(m.index + m[0].length)) parts.push(rest.slice(0, m.index));
+  const [kind, command, broken, fails] = [...parts, rest].map((x) => x.trim());
+  if (parts.length < 3 || !kind || !command || !broken || !fails) throw new Error(`a red proof has four parts, none empty: ${RED_FORM}`);
   return { kind, command, broken, fails };
 }
 const redList = (red) => red.map((r) => (typeof r === 'string' ? parseRed(r) : parseRed([r.kind, r.command, r.broken, r.fails].join(' :: '))));

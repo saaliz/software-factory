@@ -162,3 +162,19 @@ test('--applied on the command line: exit 1 and the file for an edit, exit 0 and
   assert.equal(run('--migrations', 'db/migrations', '--ref', 'outside').status, 0);
   assert.equal(run('--ref', 'edits').status, 2);
 });
+
+test('--applied with a --migrations folder that holds no file on the merge base or the ref exits 2 and names the folder', (t) => {
+  const root = appliedRepo(t);
+  const run = (...args) => spawnSync(process.execPath, [cliPath, '--repo', root, '--applied', ...args], { encoding: 'utf8' });
+  const typo = run('--migrations', 'db/migrtions', '--ref', 'adds');
+  assert.equal(typo.status, 2);
+  assert.match(typo.stderr, /db\/migrtions\//);
+  assert.doesNotMatch(typo.stdout, /No applied migration/);
+  assert.equal(run('--migrations', 'db/migrations/', '--ref', 'adds').status, 0); // a trailing slash is the same folder
+  // A folder that exists only on the ref (every migration new) still passes.
+  sh(root, 'switch', '-q', '-c', 'fresh', 'main');
+  commit(root, { 'services/db/0001_x.sql': 'x\n' }, 'fresh');
+  const fresh = run('--migrations', 'services/db', '--ref', 'fresh');
+  assert.equal(fresh.status, 0, fresh.stderr);
+  assert.equal(fresh.stdout, 'No applied migration was changed.\n');
+});
