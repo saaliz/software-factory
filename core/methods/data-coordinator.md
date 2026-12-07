@@ -42,3 +42,11 @@ One session; nobody else changes these without its review:
 - The modules had no in-memory stores; services ran SQL directly. Do not write an in-memory copy of a table: it is a second schema that drifts. Fast tests that need data use the real services on a per-set database.
 - Never rename or "clean up" an applied migration, not even its line endings: checksums are the runner's, and the order already in the database is the truth. Record that order; stop new collisions.
 - The lane depends on the coordinator's tools: keep the checkout they run from working at all times.
+
+## When it is invoked (Ammar, 7 Dec 2026)
+
+"It's invoked at design, architecture and implementation time." Not only at the gate:
+- **Design:** a module design's data part (tables, columns, keys, constraints, stored enums, seam records) goes to the coordinator before the design is done. Its answer (what exists, what another lane claims, reserved numbers, what must change) goes into the design. The design gate sends back a design whose data part has no coordinator answer (skills `design-new`, `design-amend`, `design-reconcile`, `design-gate`).
+- **Architecture and plans:** seam records, shared enums and table ownership are fixed only after the coordinator answers. A plan names each step's tables and migrations and gets the coordinator's answer before the build (skills `factory-seams`, `planning`).
+- **Implementation:** every builder brief carries the coordinator's notes for its module. Builders ask before writing when unsure, write schema changes only as new numbered files, run database-backed tests through the coordinator's gate command, and end with `## Data changes` (skills `builder`, `coding`, `factory-migrations`). The check still gates every candidate.
+- **The channel:** Claude sessions message the coordinator. Headless builders and lanes use the data inbox: `requests/<job>.json` in, `answers/<job>.md` out, plus `modules/<module>.md` notes that the coordinator keeps for each module. The coordinator is the only writer of its data repository.
