@@ -525,7 +525,7 @@ test('a review is refused with no Real path line, or a malformed one, and allowe
     assert.match(refused().reasons.join(' '), /a real-path line is malformed: ".*"/, bad);
     assert.equal(refused().ok, false, bad);
   }
-  for (const good of ['Real path: curl -s localhost:8080/total => {"total":"11.00"}', '- Real path: none - a library with no port', '**Real path:** npm run job => done 3', '* real path: node cli.mjs => ok', '**Real path**: x => y', '- **Real path**: none - a library']) {
+  for (const good of ['Real path: curl -s localhost:8080/total => {"total":"11.00"}', '- Real path: none - a library with no port', '**Real path:** npm run job => done 3', '* real path: node cli.mjs => ok', '**Real path**: x => y', 'Real path: curl -s localhost/health => </html>', 'Real path: cmd => <ok/>', '- **Real path**: none - a library']) {
     NOTE(root, `built\n${good}\n`);
     assert.deepEqual(realPathProblems(root, item), [], good);
     assert.equal(refused().ok, true, good);
