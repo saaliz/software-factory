@@ -113,4 +113,4 @@ Its answer, word for word:
 ## 8. What was checked, and what was not
 The seats re-ran the plan's command premises and each held: the proof runs two commands; no kit tool runs a mutation; tokens group by session, model and day; the runner writes a usage ledger; the orphan report has no cut or end; the blocked-work scan reads no branches; the trace pins no text; the kit has no CI; the installer never overwrites. Counts corrected by the chair: 21 tools, 32 methods, 9 methods that call themselves proposed, in trial or not yet run, and 23 README lines reading "not yet run". No seat checked the project-side figures (rework, the gate's minutes, the 101 hours, the tokens, the 228 findings, the 775 GB): they are as the research files and the kit session's own count give them.
 
-Confirmed by: the owner's instruction above, given before the sitting. Not yet read by the owner after it.
+Confirmed by: the owner's instruction above, given before the sitting; and, on 8 Dec 2026, asked whether the chair's four tie-breaks stand (T2, M2, M5, N1), the owner answered: "Yes, they stand". Not chosen: "Use the strict rule".
