@@ -19,49 +19,78 @@
   },
   "tests": {
     "dir": "<the sealed acceptance tests' folder>",
-    "ext": ["<a test file ending, e.g. .cs or .test.mjs>"],
-    "paths": ["(^|/)tests?/", "\\.(test|spec)\\.[cm]?[jt]sx?$"],
+    "ext": [
+      "<a test file ending, e.g. .cs or .test.mjs>"
+    ],
+    "paths": [
+      "(^|/)tests?/",
+      "\\.(test|spec)\\.[cm]?[jt]sx?$"
+    ],
     "method": "<in the lines after a marker, the test's name as the log prints it, group 1>",
     "log": "<xunit-sharded or node-tap>",
-    "filter": { "each": "{method}", "join": "|" }
+    "filter": {
+      "each": "{method}",
+      "join": "|"
+    }
   },
   "results": {
     "gate": "{state}/gate/{job}",
-    "flat": ["tmp/ci"],
+    "flat": [
+      "tmp/ci"
+    ],
     "sealed": "sealed-{name}.json"
   },
   "records": {
-    "paths": ["^factory/decisions/[^/]+\\.md$"],
-    "seals": ["(^|/)SEAL\\.md$"],
-    "plans": ["<a plan file, e.g. ^plans/[^/]+/[^/]+\\.md$>"]
+    "paths": [
+      "^factory/decisions/[^/]+\\.md$"
+    ],
+    "seals": [
+      "(^|/)SEAL\\.md$"
+    ],
+    "plans": [
+      "<a plan file, e.g. ^plans/[^/]+/[^/]+\\.md$>"
+    ]
   },
   "freshness": {
-    "stale": ["<a product path, e.g. ^src/>", "(^|/)package(-lock)?\\.json$"]
+    "stale": [
+      "<a product path, e.g. ^src/>",
+      "(^|/)package(-lock)?\\.json$"
+    ]
   },
   "infra": {
     "test": "timed? ?out|timeout|connection (refused|reset)|no space left|out ?of ?memory",
     "gate": "no space left|Cannot connect to the Docker daemon"
   },
   "triage": {
-    "bootReport": { "dirs": [], "name": "" },
+    "bootReport": {
+      "dirs": [],
+      "name": ""
+    },
     "moduleOfTest": [],
     "classes": [],
-    "default": { "name": "code", "owner": "the builder" }
+    "default": {
+      "name": "code",
+      "owner": "the builder"
+    }
   },
   "counterfactual": {
     "product": "<a product path, e.g. ^src/>",
     "tests": "(^|/)tests?/|\\.(test|spec)\\.",
     "doubles": "Fake|Stub|Mock|InMemory|TestDouble|FeatureFlag|FeatureToggle"
   },
+  "failFirst": {
+    "expected": "<pattern: the failure text when the code is simply not there yet, e.g. not built|404|NotImplemented>",
+    "wrong": "<pattern: setup, fixture, infrastructure or compile failures that prove nothing>",
+    "notBuilt": "<optional pattern: says not-built in your own words; wins over wrong>"
+  },
   "commands": {
     "sealLint": "<the seal lint, slot {module}; prints <file>:<line> for each finding and nothing when clean>",
-    "failFirstStatus": "",
-    "failFirst": "",
-    "runItem": "<runs one item's sealed tests and writes sealed-<name>.json and run.out, slot {folder}>",
+    "runItem": "<runs one item's sealed tests; slots {folder} {out} {job}; writes run.out and sealed-<name>.json into {out}>",
     "runCriterion": "",
     "submit": "",
-    "qaPrecision": "",
     "registerText": ""
   },
-  "hints": { "collect": "copy the job's sealed/, quick/ and qa/ folders into {dest}" }
+  "hints": {
+    "collect": "copy the job's sealed/, quick/ and qa/ folders into {dest}"
+  }
 }

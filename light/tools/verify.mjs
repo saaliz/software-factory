@@ -3,6 +3,7 @@
 // Lifted from School ERP's .claude/skills/verify/driver.mjs (proven there 1-8 Dec 2026). Every project name comes from factory/line.json
 // (factory/tools/line.mjs); the rules are factory/tools/verify-rules.mjs, the causes factory/tools/verify-causes.mjs. The skill is skills/verify/SKILL.md.
 //   node factory/tools/verify.mjs verdict <item> [--dir <folder>] [--tip <sha>] [--all]
+//   node factory/tools/verify.mjs fail-first <item> [--base <sha>] | --record <collected run dir>
 //   node factory/tools/verify.mjs approve <item> [--tree <dir>] [--ff-job <fail-first job>]
 //   node factory/tools/verify.mjs approve --change <commit> [--author <name>] [--rows <quick step>,...] [--quick <new quick.json> --previous <old quick.json>] [--record-approve <reviewer>]
 //   node factory/tools/verify.mjs test <item> [--criterion <id>] [--run [--tip <sha>] [--submit]]
@@ -45,7 +46,7 @@ const readText = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { ret
 const short = (s) => String(s ?? '?').slice(0, 8);
 const rel = (p) => path.relative(root, p).replace(/\\/g, '/');
 const [cmd, ...rest] = process.argv.slice(2);
-const VALUED = ['--dir', '--tree', '--criterion', '--tip', '--patch', '--record', '--change', '--reviewer', '--author', '--rows', '--quick', '--previous', '--record-approve', '--by', '--run-out', '--evidence', '--arbiter', '--ff-job'];
+const VALUED = ['--base', '--dir', '--tree', '--criterion', '--tip', '--patch', '--record', '--change', '--reviewer', '--author', '--rows', '--quick', '--previous', '--record-approve', '--by', '--run-out', '--evidence', '--arbiter', '--ff-job'];
 const flag = (n) => { const i = rest.indexOf(n); return i < 0 ? null : (rest[i + 1] ?? true); };
 const strFlag = (n) => { const v = flag(n); return typeof v === 'string' ? v : null; };
 const positional = rest.filter((a, i) => !a.startsWith('--') && !VALUED.includes(rest[i - 1]));
@@ -353,12 +354,10 @@ function approve() {
   // 2. fail-first: every sealed test failed on the base, for the expected reason
   let ffName; try { if (flag('--ff-job') === true) throw new Error('--ff-job needs a job name'); ffName = ffRecordName(job, strFlag('--ff-job') ?? undefined); } catch (e) { die(e.message, 2); }
   const ff = readJson(path.join(STATE, 'fail-first', `${ffName}.json`), null);
-  if (!ff) {
-    const st = command('failFirstStatus', { job: ffName }) ? shell(command('failFirstStatus', { job: ffName }), root) : null;
-    const said = st ? (st.stdout || st.stderr).trim().split(/\r?\n/).pop()?.slice(0, 160) : 'no record';
-    const run = command('failFirst', { job: ffName });
-    refuse.push(`fail-first NOT RUN: ${said}${run ? `; to run it once: ${run}` : ` (no ${path.join(STATE, 'fail-first', `${ffName}.json`)})`}`);
-  } else {
+  const sealedTree = sh('git', ['-C', tree, 'rev-parse', `HEAD:${L.tests.dir}`]).stdout.trim() || null;
+  if (!ff) refuse.push(`fail-first NOT RUN: no record ${rel(path.join(STATE, 'fail-first', `${ffName}.json`))}; to run it once (heavy, takes a slot): node factory/tools/verify.mjs fail-first ${target}`);
+  else if (ff.testsTree && sealedTree && ff.testsTree !== sealedTree) refuse.push(`fail-first is stale: the sealed tests changed since it ran (${ff.at}); run it again: node factory/tools/verify.mjs fail-first ${target}`);
+  else {
     const ffHeld = (ff.rows ?? []).filter((r) => held.has(r.code));
     if (ffHeld.length) {
       ff.counts = { ...(ff.counts ?? {}) };
@@ -433,7 +432,7 @@ function testCmd() {
     const each = L.tests.filter?.each ?? '{method}', join = L.tests.filter?.join ?? '|';
     const methods = crit ? cls.methodsFor(crit) : [];
     if (crit && !methods.length) die(`${crit}: no test names it on ${TESTS_REF}`);
-    const run = crit ? command('runCriterion', { filter: methods.map((m) => fill(each, { method: m })).join(join), criterion: crit, folder: pkg }) : command('runItem', { folder: pkg, job });
+    const run = crit ? command('runCriterion', { filter: methods.map((m) => fill(each, { method: m })).join(join), criterion: crit, folder: pkg }) : command('runItem', { folder: pkg, job, out: path.join(P(L.results.gate, { job }), 'sealed') });
     if (!run) die(`no commands.${crit ? 'runCriterion' : 'runItem'} in ${LINE_FILE}`);
     const name = `verify-${job}${crit ? `-${crit}` : ''}-sealed`;
     const tip = strFlag('--tip');
@@ -501,12 +500,64 @@ function briefCmd() {
   emit({ verdict: v, brief: file, reasons }, [`${v}  brief ${path.basename(file)}`, ...ok.map((l) => `  ok      ${l}`), ...reasons.map((l) => `  REFUSE  ${l}`)].join('\n'), reasons.length ? 1 : 0);
 }
 
-function qaPrecision() {
-  const c = command('qaPrecision', {});
-  if (!c) die(`no commands.qaPrecision in ${LINE_FILE}`);
-  const r = shell(c, root); console.log((r.stdout ?? '').trim()); process.exit(r.status ?? 1);
+// ---------------------------------------------------------------- fail-first: the sealed tests on the pre-build base
+// Every criterion must fail, and for the expected reason (line.json failFirst). Runs commands.runItem once in a scratch worktree on the base with the
+// sealed tests of tests.ref laid over it, or classifies a run collected from elsewhere (--record <dir>). Writes <state>/fail-first/<job>.json, which approve reads.
+function failFirstCmd() {
+  const { job, entry, names } = resolveItem(target);
+  if (!names) die(`${target}: no item folder to run`);
+  const base = strFlag('--base') ?? entry?.base ?? null;
+  const out = path.join(STATE, 'fail-first');
+  const testsTree = sh('git', ['-C', root, 'rev-parse', `${TESTS_REF}:${L.tests.dir}`]).stdout.trim() || null;
+  let runDir = strFlag('--record') ? path.resolve(strFlag('--record')) : null;
+  if (!runDir) {
+    if (!base) die(`${job}: no base: pass --base <the commit the build starts from>, or record it in ${rel(P(L.items.gateState))}`);
+    const baseSha = sh('git', ['-C', root, 'rev-parse', '--verify', '--quiet', `${base}^{commit}`]).stdout.trim();
+    if (!baseSha) die(`--base ${base} is not a commit here`);
+    runDir = path.join(out, job);
+    const wt = path.join(out, `${job}.wt`);
+    fs.rmSync(runDir, { recursive: true, force: true });
+    sh('git', ['-C', root, 'worktree', 'remove', '--force', wt]); fs.rmSync(wt, { recursive: true, force: true });
+    fs.mkdirSync(out, { recursive: true });
+    const add = sh('git', ['-C', root, 'worktree', 'add', '-q', '--detach', wt, baseSha]);
+    if (add.status !== 0) die(`could not make a scratch worktree on the base: ${add.stderr.trim()}`);
+    try {
+      const lay = sh('git', ['-C', wt, 'checkout', TESTS_REF, '--', L.tests.dir, names.plan]);   // the sealed tests and the plan as they are sealed
+      if (lay.status !== 0) die(`could not lay the sealed tests of ${TESTS_REF} over the base: ${lay.stderr.trim()}`);
+      const run = command('runItem', { folder: names.folder, out: runDir, job });
+      if (!run) die(`no commands.runItem in ${LINE_FILE}`);
+      console.error(`fail-first ${job}: ${run}  (on the base ${baseSha.slice(0, 9)})`);
+      shell(run, wt);
+    } finally { sh('git', ['-C', root, 'worktree', 'remove', '--force', wt]); }
+  }
+  const sf = fs.existsSync(runDir) ? fs.readdirSync(runDir).find((f) => /^sealed-.*\.json$/.test(f)) : null;
+  const log = readText(path.join(runDir, 'run.out'));
+  const cls = makeClassifier(L, root, TESTS_REF);
+  const r = R.classifyFailFirst({ sealed: sf ? readJson(path.join(runDir, sf), null) : null, blocks: log ? failBlocks(L, log) : [], methodsFor: cls.methodsFor });
+  const rec = { at: new Date().toISOString(), job, base, testsTree, run: rel(runDir), ...r };
+  fs.mkdirSync(out, { recursive: true });
+  fs.writeFileSync(path.join(out, `${job}.json`), `${JSON.stringify(rec, null, 2)}\n`);
+  const c = r.counts, bad = r.rows.filter((x) => x.kind !== 'expected-fail');
+  const text = [`FAIL-FIRST ${bad.length ? 'REFUSED' : 'OK'}  ${job}  ${c.expectedFail} expected-fail, ${c.wrongReason} wrong-reason, ${c.prematurePass} premature-pass, ${c.noResult} no-result`,
+    ...bad.map((x) => `  ${x.kind.padEnd(15)} ${x.code}${x.test ? ` (${x.test})` : ''}: ${String(x.why).slice(0, 140)}`),
+    `next: ${bad.length ? 'the sealer fixes these tests (a premature pass tests nothing; a wrong reason is setup, not the missing code), then fail-first again' : 'approve may read it'}`].join('\n');
+  fs.writeFileSync(path.join(out, `${job}.txt`), `${text}\n`);
+  emit({ verdict: bad.length ? 'REFUSED' : 'APPROVED', cut: job, base, criteria: r.rows.map((x) => ({ id: x.code, status: x.kind, class: null })), counts: c, next: bad.length ? 'fix the tests' : 'approve' }, text, bad.length ? 1 : 0);
 }
 
-const jobs = { verdict, audit: auditCmd, triage: triageCmd, dispute: disputeCmd, approve, counterfactual, test: testCmd, brief: briefCmd, 'qa-precision': qaPrecision };
-if (!jobs[cmd]) die('usage: verify.mjs verdict|approve|test|triage|dispute|counterfactual|audit|brief|qa-precision <item> ...');
+// ---------------------------------------------------------------- QA precision: of QA's NOT CLEAR lines, how many the sealed run on the same tip confirmed
+function qaPrecision() {
+  const jobs = Object.entries(readJson(P(L.items.gateState), { jobs: {} }).jobs ?? {}).sort(([a], [b]) => a.localeCompare(b)).map(([job, e]) => {
+    const dir = P(L.results.gate, { job });
+    const sd = path.join(dir, 'sealed');
+    const sf = fs.existsSync(sd) ? fs.readdirSync(sd).find((f) => /^sealed-.*\.json$/.test(f)) : null;
+    return { job, tip: e.tip, qaText: readText(path.join(dir, 'qa', 'last.md')), sealed: sf ? readJson(path.join(sd, sf), null) : null };
+  }).filter((j) => j.qaText != null);
+  const r = R.qaPrecision(jobs);
+  fs.mkdirSync(STATE, { recursive: true }); fs.writeFileSync(path.join(STATE, 'qa-precision.txt'), `${r.lines.join('\n')}\n`);
+  emit({ verdict: 'RECORDED', used: r.used, skipped: r.skipped, notClear: r.notClear, confirmed: r.confirmed }, r.lines.join('\n'), 0);
+}
+
+const jobs = { verdict, audit: auditCmd, triage: triageCmd, dispute: disputeCmd, approve, counterfactual, test: testCmd, brief: briefCmd, 'fail-first': failFirstCmd, 'qa-precision': qaPrecision };
+if (!jobs[cmd]) die('usage: verify.mjs verdict|approve|fail-first|test|triage|dispute|counterfactual|audit|brief|qa-precision <item> ...');
 await jobs[cmd]();

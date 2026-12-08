@@ -15,6 +15,7 @@ const BROKEN_SUB = '// The toy product: a calculator. Source: plans/calc/cut-1.m
 const BROKEN_ADD = '// The toy product: a calculator. Source: plans/calc/cut-1.md T1, T2.\nexport const add = (a, b) => a * 3;\nexport const sub = (a, b) => a - b;\n';
 // a nested node --test must not inherit the outer runner's context, or it reports in the runner's own format
 const ENV = Object.fromEntries(Object.entries(process.env).filter(([k]) => !['NODE_TEST_CONTEXT', 'FACTORY_ROOT', 'VERIFY_STATE'].includes(k)));
+const STUB = (why) => `// The toy product before the build: nothing is there yet.\nexport const add = () => { throw new Error('${why}'); };\nexport const sub = () => { throw new Error('${why}'); };\n`;
 const GOOD = fs.readFileSync(path.join(TOY, 'src', 'calc.mjs'), 'utf8');
 
 function project(t) {
@@ -51,15 +52,60 @@ test('the line is read from the project: a placeholder left is a config error, e
   assert.match(r.out, /typo: not a known field/);
 });
 
+test('fail-first: the sealed tests run on the base, red for the expected reason; a premature pass or a wrong reason is refused', (t) => {
+  const p = project(t);
+  const good = p.git('rev-parse', 'HEAD');
+  const stub = p.commit('calc: not built yet', { 'src/calc.mjs': STUB('calc is not built') });
+  const fixture = p.commit('calc: a broken fixture', { 'src/calc.mjs': STUB('fixture missing: numbers.json') });
+  p.commit('calc: back to main', { 'src/calc.mjs': GOOD });
+  // the base where the code is not there yet: every criterion fails, for the expected reason, and approve reads the record
+  let r = p.verify('fail-first', 'calc-1', '--base', stub, '--json');
+  assert.equal(r.code, 0, r.out);
+  assert.deepEqual(r.json.counts, { expectedFail: 2, wrongReason: 0, prematurePass: 0, noResult: 0 });
+  assert.equal(fs.existsSync(path.join(p.dir, 'tmp', 'state', 'fail-first', 'build-calc-1.wt')), false, 'the scratch worktree is removed');
+  const rec = JSON.parse(fs.readFileSync(path.join(p.dir, 'tmp', 'state', 'fail-first', 'build-calc-1.json'), 'utf8'));
+  assert.equal(rec.base, stub);
+  assert.equal(rec.testsTree, p.git('rev-parse', 'HEAD:tests'));
+  assert.equal(rec.rows.find((x) => x.code === 'TOY-001').test, 'adds two numbers');
+  r = p.verify('approve', 'calc-1');
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /fail-first: every test failed on the base for the expected reason/);
+  // a base where the code already works: the tests prove nothing, so approve is refused
+  r = p.verify('fail-first', 'calc-1', '--base', good);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /^FAIL-FIRST REFUSED {2}build-calc-1 {2}0 expected-fail, 0 wrong-reason, 2 premature-pass, 0 no-result/);
+  assert.match(r.out, /premature-pass {2}TOY-001/);
+  r = p.verify('approve', 'calc-1');
+  assert.equal(r.code, 1);
+  assert.match(r.out, /REFUSE {2}fail-first: 0 wrong-reason, 2 premature pass, 0 no result/);
+  // red, but for a setup reason (line.json failFirst.wrong): refused too
+  r = p.verify('fail-first', 'calc-1', '--base', fixture);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /2 wrong-reason/);
+  assert.match(r.out, /wrong-reason {4}TOY-002 \(subtracts two numbers\): .*fixture missing/);
+  // a record from before the sealed tests changed is stale
+  p.verify('fail-first', 'calc-1', '--base', stub);
+  p.commit('tests: clearer name', { 'tests/calc/cut-1/calc.test.mjs': fs.readFileSync(path.join(TOY, 'tests/calc/cut-1/calc.test.mjs'), 'utf8').replace('adds two numbers', 'adds two small numbers') }, 'Sam Sealer');
+  r = p.verify('approve', 'calc-1');
+  assert.equal(r.code, 1);
+  assert.match(r.out, /fail-first is stale: the sealed tests changed since it ran/);
+  // without a base there is nothing to run on
+  r = p.verify('fail-first', 'calc-1');
+  assert.equal(r.code, 2);
+  assert.match(r.out, /no base: pass --base/);
+});
+
 test('approve: seal lint, fail-first and one test per criterion, all read through the line', (t) => {
   const p = project(t);
   let r = p.verify('approve', 'calc-1');
   assert.equal(r.code, 1, r.out);
   assert.match(r.out, /^REFUSED {2}build-calc-1 {2}plans\/calc\/cut-1 {2}\(2 criteria/);
   assert.match(r.out, /ok {6}seal-lint clean for this item/);
-  assert.match(r.out, /REFUSE {2}fail-first NOT RUN/);
+  assert.match(r.out, /REFUSE {2}fail-first NOT RUN: .*node factory\/tools\/verify\.mjs fail-first calc-1/);
   assert.match(r.out, /ok {6}2 criteria, exactly one test each, in 1 file\(s\) from the tasks' sealed tests fields/);
-  p.state('fail-first/build-calc-1.json', { at: '2026-12-08T10:00:00Z', rows: [{ code: 'TOY-001', kind: 'expected-fail' }, { code: 'TOY-002', kind: 'expected-fail' }], counts: { expectedFail: 2, wrongReason: 0, prematurePass: 0, noResult: 0 } });
+  const stub = p.commit('calc: not built yet', { 'src/calc.mjs': STUB('calc is not built') });
+  p.commit('calc: back', { 'src/calc.mjs': GOOD });
+  assert.equal(p.verify('fail-first', 'calc-1', '--base', stub).code, 0);
   r = p.verify('approve', 'plans/calc/cut-1', '--json');
   assert.equal(r.code, 0, r.out);
   assert.equal(r.json.verdict, 'APPROVED');
@@ -195,6 +241,11 @@ test('audit after two rounds, and the QA override, keep their independence check
   r = p.verify('dispute', 'calc-1', 'TOY-001', 'qa-false', '--by', 'arbiter', '--evidence', 'register TOY-001', '--reviewer', 'Rae Reviewer: APPROVE', '--arbiter', 'Lee Lead');
   assert.equal(r.code, 0, r.out);
   assert.match(p.verify('verdict', 'calc-1').out, /QA overridden: TOY-001 \(arbiter, Rae Reviewer\)/);
+  // QA precision: QA said NOT CLEAR on TOY-001, the sealed run on the same tip failed only TOY-002
+  r = p.verify('qa-precision', '--json');
+  assert.equal(r.code, 0, r.out);
+  assert.deepEqual([r.json.used, r.json.notClear, r.json.confirmed], [1, 1, 0]);
+  assert.match(fs.readFileSync(path.join(p.dir, 'tmp', 'state', 'qa-precision.txt'), 'utf8'), /build-calc-1: QA NOT CLEAR 1, confirmed 0, precision 0\.0%/);
 });
 
 test('brief: the register is quoted word for word, and every code fact points at a line that exists', (t) => {

@@ -502,5 +502,60 @@ export function makeRules(L) {
     return { ok: !reasons.length, reasons, lines };
   };
 
-  return { isId, parseQa, parseTasks, heldCodes, isTestPath, isSealRecord, isPlanRecord, isRecordsPath, splitChange, criteriaOfText, targetedCheck, moduleOfTest, triage, checkQaOverride, parseQaOverrides, checkAudit };
+  /**
+   * Fail-first, one criterion: its failure lines against the line's failFirst patterns. A wrong signal (setup, fixture, infrastructure, a compile error)
+   * wins over an expected one unless the text also says not-built in the line's own words (failFirst.notBuilt). -> { kind: expected-fail | wrong-reason, why }
+   */
+  const ffLine = (lines) => {
+    const text = (lines ?? []).join(' | ');
+    const ff = L.rx.ffWrong, fe = L.rx.ffExpected, nb = L.rx.ffNotBuilt;
+    if (ff.test(text) && !(nb && nb.test(text))) return { kind: 'wrong-reason', why: lines?.[0] ?? '' };
+    if (fe.test(text) || (nb && nb.test(text))) return { kind: 'expected-fail', why: lines?.[0] ?? '' };
+    return { kind: 'wrong-reason', why: `unrecognised failure: ${lines?.[0] ?? '(no message)'}` };
+  };
+
+  /**
+   * Fail-first, a whole run on the pre-build base: sealed = its sealed result (or null), blocks = failBlocks of its run.out, methodsFor(code) -> the tests
+   * that carry a criterion. Every criterion must fail for the expected reason: a pass is premature-pass, a failure for another reason wrong-reason, a run
+   * with no result no-result. -> { rows: [{ code, kind, why, test? }], counts: { expectedFail, wrongReason, prematurePass, noResult } }
+   */
+  const classifyFailFirst = ({ sealed, blocks = [], methodsFor }) => {
+    const rows = [];
+    if (!sealed) rows.push({ code: '(run)', kind: 'no-result', why: 'the run on the base left no sealed result' });
+    else for (const r of sealed.rows ?? []) {
+      if (r.result === 'passed') { rows.push({ code: r.code, kind: 'premature-pass', why: 'passes on the pre-build base' }); continue; }
+      if (r.result !== 'failed' && r.result !== 'not run') continue;   // deferred and the like: not scored
+      const ms = new Set(methodsFor(r.code));
+      const ts = blocks.filter((b) => ms.has(b.method));
+      if (!ts.length) { rows.push({ code: r.code, kind: 'wrong-reason', why: `${r.result}: no failing test names this criterion` }); continue; }
+      const cls = ts.map((t) => ffLine(t.msgs));
+      rows.push({ code: r.code, ...(cls.find((c) => c.kind === 'wrong-reason') ?? cls[0]), test: ts[0].method });
+    }
+    const counts = { expectedFail: 0, wrongReason: 0, prematurePass: 0, noResult: 0 };
+    for (const r of rows) counts[{ 'expected-fail': 'expectedFail', 'wrong-reason': 'wrongReason', 'premature-pass': 'prematurePass', 'no-result': 'noResult' }[r.kind]]++;
+    return { rows, counts };
+  };
+
+  /**
+   * QA precision: of the criteria QA called NOT CLEAR, how many failed in the sealed run on the same tip. jobs: [{ job, qaText, sealed, tip }].
+   * A job is skipped when its QA answer has no per-criterion line or its sealed run is not on the QA tip. -> { lines[], used, skipped, notClear, confirmed }
+   */
+  const qaPrecision = (jobs) => {
+    const lines = [];
+    const pct = (a, b) => (b ? `${(100 * a / b).toFixed(1)}%` : 'n/a');
+    let used = 0, skipped = 0, notClear = 0, confirmed = 0;
+    for (const j of jobs) {
+      const qa = parseQa(j.qaText ?? '');
+      if (!qa.length) { skipped++; lines.push(`${j.job}: skipped (QA answer has no per-criterion lines)`); continue; }
+      if (!j.sealed || !j.tip || j.sealed.commit !== j.tip) { skipped++; lines.push(`${j.job}: skipped (no sealed result on the QA tip)`); continue; }
+      const failed = new Set((j.sealed.rows ?? []).filter((r) => r.result === 'failed').map((r) => r.code));
+      const nc = qa.filter((q) => q.notClear), ok = nc.filter((q) => failed.has(q.code));
+      used++; notClear += nc.length; confirmed += ok.length;
+      lines.push(`${j.job}: QA NOT CLEAR ${nc.length}, confirmed ${ok.length}, precision ${pct(ok.length, nc.length)}`);
+    }
+    lines.push(`overall: ${used} candidates used, ${skipped} skipped; QA NOT CLEAR ${notClear}, confirmed ${confirmed}, precision ${pct(confirmed, notClear)}`);
+    return { lines, used, skipped, notClear, confirmed };
+  };
+
+  return { ffLine, classifyFailFirst, qaPrecision, isId, parseQa, parseTasks, heldCodes, isTestPath, isSealRecord, isPlanRecord, isRecordsPath, splitChange, criteriaOfText, targetedCheck, moduleOfTest, triage, checkQaOverride, parseQaOverrides, checkAudit };
 }

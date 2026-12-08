@@ -1,7 +1,10 @@
 // The verify rules, with a toy project's names: the cases School ERP's verdict-lib tests proved, ported.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { compileLine } from './line.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { compileLine, lineProblems } from './line.mjs';
 import {
   approvalsFor, authorsOf, checkReseal, classCounts, criterionClass, decide, findBrief, heldOnlyChange, makeRules, parseBootReport, parseDisputes,
   planLinesOutsideHeld, quickDiff, reviewerIndependent, sealHash, stateRows, gateInfraReason,
@@ -28,6 +31,7 @@ const toy = compileLine({
     default: { name: 'code', owner: 'the builder' },
   },
   counterfactual: { product: '^src/', tests: '(^|/)tests/', doubles: 'Fake|Stub|Mock' },
+  failFirst: { expected: 'is not built|Expected values', wrong: 'fixture missing|ECONNREFUSED', notBuilt: 'NotBuilt\\w*' },
   commands: {},
 });
 const R = makeRules(toy);
@@ -255,4 +259,40 @@ test('the line: item names from a short form or a folder, and freshness by its s
   assert.equal(toy.isFreshChange(['factory/decisions/a.md', 'plans/calc/cut-1.md']), true);
   assert.equal(toy.isFreshChange(['src/calc.mjs']), false);
   assert.equal(R.moduleOfTest('Calc adds'), 'Calc');
+});
+
+test('fail-first: the line decides the reason; a wrong signal wins unless the text says not-built in the line\'s words', () => {
+  assert.equal(R.ffLine(['add is not built']).kind, 'expected-fail');
+  assert.equal(R.ffLine(['fixture missing: numbers.json']).kind, 'wrong-reason');
+  assert.equal(R.ffLine(['fixture missing', 'NotBuiltException: calc']).kind, 'expected-fail');
+  assert.match(R.ffLine(['TypeError: boom']).why, /^unrecognised failure: TypeError: boom/);
+  const methodsFor = (code) => ({ 'TOY-001': ['adds'], 'TOY-002': ['subs'], 'TOY-003': ['muls'] })[code] ?? [];
+  const sealed = { rows: [{ code: 'TOY-001', result: 'failed' }, { code: 'TOY-002', result: 'passed' }, { code: 'TOY-003', result: 'failed' }, { code: 'TOY-004', result: 'deferred' }] };
+  const blocks = [{ method: 'adds', msgs: ['add is not built'] }, { method: 'muls', msgs: ['ECONNREFUSED 127.0.0.1'] }];
+  const r = R.classifyFailFirst({ sealed, blocks, methodsFor });
+  assert.deepEqual(r.rows.map((x) => [x.code, x.kind]), [['TOY-001', 'expected-fail'], ['TOY-002', 'premature-pass'], ['TOY-003', 'wrong-reason']]);
+  assert.deepEqual(r.counts, { expectedFail: 1, wrongReason: 1, prematurePass: 1, noResult: 0 });
+  assert.deepEqual(R.classifyFailFirst({ sealed: null, blocks: [], methodsFor }).counts, { expectedFail: 0, wrongReason: 0, prematurePass: 0, noResult: 1 });
+});
+
+test('QA precision: only jobs whose sealed run is on the QA tip count', () => {
+  const sealed = { commit: 'abc', rows: [{ code: 'TOY-001', result: 'failed' }, { code: 'TOY-002', result: 'passed' }] };
+  const qaText = 'NOT CLEAR\nTOY-001 | NOT CLEAR | x\nTOY-002 | NOT CLEAR | y\n';
+  const r = R.qaPrecision([{ job: 'a', tip: 'abc', qaText, sealed }, { job: 'b', tip: 'def', qaText, sealed }, { job: 'c', tip: 'abc', qaText: 'CLEAR', sealed }]);
+  assert.deepEqual([r.used, r.skipped, r.notClear, r.confirmed], [1, 2, 2, 1]);
+  assert.match(r.lines.at(-1), /precision 50\.0%/);
+});
+
+test('the line refuses to run unsafe: freshness, infra, triage, counterfactual and failFirst are required; patterns that are read by group need one', async () => {
+  const HERE = path.dirname(fileURLToPath(import.meta.url));
+  const toyLine = JSON.parse(fs.readFileSync(path.join(HERE, '..', '..', 'trials', 'toy-line', 'factory', 'line.json'), 'utf8'));
+  assert.deepEqual((await lineProblems(toyLine)), []);
+  for (const k of ['freshness', 'infra', 'triage', 'counterfactual', 'failFirst']) {
+    const { [k]: _, ...rest } = toyLine;
+    assert.ok((await lineProblems(rest)).some((p) => p.includes(k)), `${k} missing is refused`);
+  }
+  assert.ok((await lineProblems({ ...toyLine, freshness: { stale: [] } })).length, 'an empty freshness list is refused');
+  assert.ok((await lineProblems({ ...toyLine, infra: { test: 'x' } })).some((p) => p.includes('gate')), 'infra.gate is required');
+  const noGroup = (await lineProblems({ ...toyLine, criterion: { ...toyLine.criterion, marker: 'criterion:\\s*TOY-\\d{3}' } }));
+  assert.ok(noGroup.some((p) => /criterion\.marker: needs a capture group/.test(p)), noGroup.join('; '));
 });

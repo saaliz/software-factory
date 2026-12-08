@@ -7,7 +7,7 @@ description: Approve (seal) a gated work item's tests, pass or fail its build, r
 
 The rules (one test per criterion, real counterfactuals, sealed by someone who does not build, NOT RUN never rounds up to PASS) are in the `testing` skill. This skill is the commands. One driver, `factory/tools/verify.mjs`, in this order: `brief` before a builder starts; `approve` the tests before the build; `verdict` the build, which also needs a counterfactual. Run it from any checkout of the project.
 
-The driver holds no project names. It reads them from `factory/line.json` (schema `factory/schemas/line.v1.schema.json`): the criterion id and the marker a test uses to name it, the item names (job, folder, plan, suite, result name), the tests folder and log format, the records a test change may carry, what makes a result stale, the infrastructure messages, the triage classes and the commands (seal lint, fail-first status, runs, submit, register text). Check it with `node factory/tools/line.mjs`; a value still in angle brackets is refused, and so is a field the schema does not know. Every command then exits 2.
+The driver holds no project names. It reads them from `factory/line.json` (schema `factory/schemas/line.v1.schema.json`): the criterion id and the marker a test uses to name it, the item names (job, folder, plan, suite, result name), the tests folder and log format, the records a test change may carry, what makes a result stale, the infrastructure messages, the triage classes, the counterfactual's paths, what counts as failing for the expected reason before the build (`failFirst`) and the commands (seal lint, runs, submit, register text). Check it with `node factory/tools/line.mjs`; a value still in angle brackets is refused, and so is a field the schema does not know, a missing `freshness`, `infra`, `triage`, `counterfactual` or `failFirst` section (without them a stale result could pass and an infrastructure failure would count as a real red), and a criterion marker, test method or module pattern with no capture group. Every command then exits 2.
 
 `<item>` is a gate job (`build-calc-1`), its short form (`calc-1`, by `items.short`) or the item's folder (`items.folder`, e.g. `plans/calc/cut-1`). The line's state (`state` in line.json, never committed) lives in the main checkout and is found from any worktree; `FACTORY_ROOT` and `VERIFY_STATE` override it for tests only.
 
@@ -51,8 +51,16 @@ node factory/tools/verify.mjs approve calc-1
 `APPROVED`, or `REFUSED` with one reason per failed check:
 
 1. The seal lint (`commands.sealLint`, slot `{module}`) has no `<file>:<line>` finding in the item's test files. The files come from each task's `sealed tests` field; an item with no such field falls back to its suite folder (`items.suite`). No lint command is REFUSED.
-2. Fail-first shows every test failing on the pre-build base for the expected reason: `<state>/fail-first/<job>.json`, `{ at, rows: [{ code, kind }], counts: { wrongReason, prematurePass, noResult } }`. With no record it prints `commands.failFirstStatus` and `commands.failFirst`; no record is REFUSED, never assumed. `--ff-job <name>` reads another job's record.
+2. Fail-first shows every test failing on the pre-build base for the expected reason: the record `<state>/fail-first/<job>.json` that `fail-first` (below) writes. No record is REFUSED, never assumed, and so is a record made before the sealed tests last changed (its `testsTree` is not the tree of `tests.dir` now). `--ff-job <name>` reads another job's record.
 3. Every criterion of the plan has exactly one test, counted by the line's marker in those files (held criteria are exempt; in the item's own suite a criterion not in the plan is refused too).
+
+**Fail-first.** Run once per sealing, before approve. It is heavy and takes a slot:
+
+```powershell
+node factory/tools/verify.mjs fail-first calc-1 --base <the commit the build starts from>
+```
+
+The base defaults to the item's `base` in the gate state. The driver makes a scratch worktree on the base, lays the sealed tests and plan of `tests.ref` over it, runs `commands.runItem` with `{out}` set to `<state>/fail-first/<job>/`, removes the worktree, and classifies each criterion from the sealed result and the failing tests' messages in `run.out`: `expected-fail` (matches `failFirst.expected`, or `failFirst.notBuilt`), `wrong-reason` (matches `failFirst.wrong`, or nothing the line knows), `premature-pass` (it passes before the code exists, so it tests nothing) or `no-result`. A wrong signal wins over an expected one unless the text also matches `failFirst.notBuilt`. Anything but expected-fail is REFUSED and goes back to the sealer. A run made elsewhere is classified with `--record <its out folder>` instead.
 
 The plan is a markdown file (`items.plan`) whose task lines read `T<n> <outcome> · criteria <id>, <id> · sealed tests <file>#<token>, ... · files ...`, with an optional `## Held` section naming criteria or tasks that are held, not missed.
 
@@ -127,6 +135,8 @@ node factory/tools/verify.mjs dispute calc-1 "adds two numbers" suspect-test "th
 ```
 
 QA wrong on one criterion? `dispute <item> <id> qa-false --by arbiter --evidence "<design line>" --reviewer "<name>: APPROVE ..." --arbiter <name>` drops QA's NOT CLEAR on that criterion only. It is refused when the reviewer is the arbiter or an author of the flagged change. `fail-first-override` does the same for one wrong-reason fail-first row.
+
+**QA precision.** `node factory/tools/verify.mjs qa-precision` reads every gate job's QA answer and sealed result: of the criteria QA called NOT CLEAR, how many failed in the sealed run on the same tip. Jobs whose sealed run is not on the QA tip are skipped and counted. It writes `<state>/qa-precision.txt`.
 
 ## Check the rules
 

@@ -75,6 +75,9 @@ export function compileLine(raw, { root = process.cwd() } = {}) {
       cfProduct: re(raw.counterfactual?.product),
       cfTests: re(raw.counterfactual?.tests, 'i'),
       cfDoubles: re(raw.counterfactual?.doubles, 'i'),
+      ffExpected: re(raw.failFirst?.expected, 'i'),
+      ffWrong: re(raw.failFirst?.wrong, 'i'),
+      ffNotBuilt: re(raw.failFirst?.notBuilt, 'i'),
     },
   };
   /** The names of one item: { module, k, job, folder, plan, suite, name }. */
@@ -106,6 +109,11 @@ export async function lineProblems(doc) {
   const validate = await validator();
   const out = validate('line', doc);
   for (const p of placeholders(doc)) out.push(`${p}: still a placeholder; fill it in`);
+  // a pattern whose group 1 the tools read must have one, or the first match would throw
+  const groups = (src) => { try { return new RegExp(`${src}|`).exec('').length - 1; } catch { return null; } };
+  for (const [at, src] of [['criterion.marker', doc?.criterion?.marker], ['tests.method', doc?.tests?.method], ...(doc?.triage?.moduleOfTest ?? []).map((x, i) => [`triage.moduleOfTest[${i}]`, x])]) {
+    if (typeof src === 'string' && groups(src) === 0) out.push(`${at}: needs a capture group (group 1 is what the tools read)`);
+  }
   if (doc?.items?.short) { try { const g = new RegExp(doc.items.short).source; if (!/\(\?<module>/.test(g) || !/\(\?<k>/.test(g)) out.push('items.short: needs the named groups module and k'); } catch { /* the schema said so */ } }
   return out;
 }
