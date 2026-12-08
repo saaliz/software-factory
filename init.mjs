@@ -187,6 +187,8 @@ function unsafe(root, dest) {
     if (st.isSymbolicLink()) return 'a link: not followed, so nothing is written through it';
     if (i < parts.length - 1 && !st.isDirectory()) return 'a file stands where a folder is needed';
     if (i === parts.length - 1 && !st.isFile()) return 'not a regular file';
+    // A second name for the same file may lie outside the project, and writing here would change it there too.
+    if (i === parts.length - 1 && st.nlink > 1) return 'a file with another hard link: not written, since its other name would change too';
   }
   return null;
 }
@@ -255,7 +257,7 @@ export function upgrade(target, { dryRun = false, from, skillsDir } = {}) {
   const atHead = filesAt(head, froms);
   const atOld = old ? filesAt(old, froms) : {};
   const r = { from: old, to: head, release: kitRelease(), skills: unmanaged ? 'no folder this upgrade manages (--skills-dir none)' : oneCopy ? hosts : `factory/skills${hosts === 'none' ? '' : ` and ${hosts}`}`,
-    added: [], updated: [], current: [], kept: [], removed: [], versionWritten: false };
+    added: [], updated: [], current: [], kept: [], removed: [], versionWritten: false, versionWhy: '' };
   // Decide everything first, reading only; write afterwards, so a surprise half-way leaves the project as it was.
   const writes = [];
   for (const [dest, src] of entries) {
@@ -281,9 +283,10 @@ export function upgrade(target, { dryRun = false, from, skillsDir } = {}) {
   }
   // The recorded version says which kit the project's untouched files equal. With nothing to compare with, that is only
   // true when no file differs; otherwise the record would be false, and the next upgrade would keep every old file.
-  r.versionWritten = Boolean(old) || r.kept.length === 0;
-  if (r.versionWritten && !unsafe(root, 'factory/KIT_VERSION')) writes.push(['factory/KIT_VERSION', Buffer.from(versionLine(head))]);
-  else r.versionWritten = false;
+  const versionPath = unsafe(root, 'factory/KIT_VERSION');
+  r.versionWritten = !versionPath && (Boolean(old) || r.kept.length === 0);
+  r.versionWhy = versionPath ? `factory/KIT_VERSION is ${versionPath}` : r.versionWritten ? '' : 'the project\'s files are not known to equal this kit: name the commit with --from';
+  if (r.versionWritten) writes.push(['factory/KIT_VERSION', Buffer.from(versionLine(head))]);
   if (!dryRun) {
     const top = fs.realpathSync(root);
     for (const [dest, content] of writes) {
@@ -324,7 +327,7 @@ if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process
     list('kept: changed here, so not replaced (lines only here / only in the kit)', r.kept.map((k) => `${k.dest}  ${k.why}; ${k.here} / ${k.kit}`));
     list('the kit once shipped a file at each of these paths and no longer does: kept, remove them yourself if unused', r.removed);
     if (!r.from) console.log('Nothing was replaced: with no kit commit to compare with, a changed file cannot be told from an old one. Name the commit the project came from: --from <commit>.');
-    if (!r.versionWritten) console.log(`factory/KIT_VERSION ${dryRun ? 'would not be' : 'was not'} written: the project's files are not known to equal this kit. Name the commit with --from.`);
+    if (!r.versionWritten) console.log(`factory/KIT_VERSION ${dryRun ? 'would not be' : 'was not'} written: ${r.versionWhy}.`);
     console.log('CHANGELOG.md in the kit says what each release asks of a project.');
     process.exit(0);
   }

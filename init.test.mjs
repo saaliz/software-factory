@@ -441,7 +441,7 @@ test('with no recorded version an upgrade replaces nothing, until the commit the
   const cli = run(k.dir, path.join(k.dir, 'init.mjs'), target, '--upgrade', '--dry-run');
   assert.match(cli.stdout, /from no recorded commit/);
   assert.match(cli.stdout, /Nothing was replaced/);
-  assert.match(cli.stdout, /factory\/KIT_VERSION would not be written/);
+  assert.match(cli.stdout, /factory\/KIT_VERSION would not be written: the project's files are not known to equal this kit/);
   const named = k.mod.upgrade(target, { from: k.v1 });
   assert.ok(named.updated.includes('factory/tools/gate.mjs'));
   assert.match(text(target, 'factory/tools/gate.mjs'), /version two/);
@@ -494,6 +494,32 @@ test('an upgrade never writes through a link or over a folder, never installs an
     const viaLink = k.mod.upgrade(other, { from: v2 });
     assert.ok(viaLink.kept.some((x) => x.dest === 'factory/methods/review.md' && /a link: not followed/.test(x.why)));
     assert.doesNotMatch(text(outside, 'methods/review.md'), /version three/);
+  }
+  // A second hard link to a file outside the project is another name for it: it is not written either.
+  const hard = fresh();
+  k.mod.install(hard);
+  const before = text(hard, 'factory/tools/criteria.mjs');
+  let hardLinked = true;
+  try { fs.linkSync(path.join(hard, 'factory/tools/criteria.mjs'), path.join(outside, 'criteria.mjs')); } catch { hardLinked = false; }
+  fs.appendFileSync(path.join(k.dir, 'light/tools/criteria.mjs'), '\n// the kit, one more version\n');
+  k.git('add', '-A'); k.git('commit', '-q', '-m', 'one more');
+  const viaHard = k.mod.upgrade(hard);
+  if (hardLinked) {
+    assert.ok(viaHard.kept.some((x) => x.dest === 'factory/tools/criteria.mjs' && /another hard link/.test(x.why)));
+    assert.equal(text(outside, 'criteria.mjs'), before);
+  }
+  // The version file itself reached through a link is not written, and the reason given is that one.
+  const vlink = fresh();
+  k.mod.install(vlink);
+  fs.writeFileSync(path.join(outside, 'version'), 'ORIG\n');
+  fs.rmSync(path.join(vlink, 'factory/KIT_VERSION'));
+  let vLinked = true;
+  try { fs.symlinkSync(path.join(outside, 'version'), path.join(vlink, 'factory/KIT_VERSION')); } catch { vLinked = false; }
+  if (vLinked) {
+    const rv = k.mod.upgrade(vlink, { from: k.v1 });
+    assert.equal(rv.versionWritten, false);
+    assert.match(rv.versionWhy, /factory\/KIT_VERSION is a link/);
+    assert.equal(text(outside, 'version'), 'ORIG\n');
   }
   // The kit checkout goes back to version one while the project is at version two: that is no upgrade.
   k.git('checkout', '-q', '--', '.'); k.git('checkout', '-q', k.v1);
