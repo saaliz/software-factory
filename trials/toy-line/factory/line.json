@@ -1,0 +1,49 @@
+{
+  "_": "The toy project's line: a second project, so the kit's verify is proven on names that are not School ERP's.",
+  "schema": "factory/line@1",
+  "project": "toy: a calculator, the proof project for the kit's line tools",
+  "mainRef": "main",
+  "state": "tmp/state",
+  "criterion": { "id": "TOY-\\d{3}", "marker": "criterion:\\s*(TOY-\\d{3})" },
+  "items": {
+    "job": "build-{module}-{k}",
+    "short": "^(?<module>[a-z0-9-]+?)-(?<k>\\d+)r?$",
+    "folder": "plans/{module}/cut-{k}",
+    "plan": "{folder}.md",
+    "suite": "tests/{module}/cut-{k}",
+    "name": "{module}-cut-{k}",
+    "gateState": "{state}/gate-state.json"
+  },
+  "tests": {
+    "dir": "tests",
+    "ext": [".test.mjs"],
+    "paths": ["(^|/)tests/", "\\.test\\.mjs$"],
+    "method": "\\btest\\(\\s*['\"]([^'\"]+)['\"]",
+    "log": "node-tap",
+    "filter": { "each": "{method}", "join": "|" }
+  },
+  "results": { "gate": "{state}/gate/{job}", "flat": ["tmp/ci"], "sealed": "sealed-{name}.json" },
+  "records": { "paths": ["^register\\.md$"], "seals": ["(^|/)SEAL\\.md$"], "plans": ["^plans/[^/]+/[^/]+\\.md$"] },
+  "freshness": { "stale": ["^src/", "^scripts/", "(^|/)package\\.json$"] },
+  "infra": { "test": "timed? ?out|ECONNREFUSED", "gate": "no space left|ENOSPC" },
+  "triage": {
+    "bootReport": { "dirs": [], "name": "" },
+    "moduleOfTest": [],
+    "classes": [{ "name": "suspect-test", "owner": "the sealer", "patterns": ["fixture missing"] }],
+    "default": { "name": "code", "owner": "the builder" }
+  },
+  "counterfactual": { "product": "^src/", "tests": "(^|/)tests/", "doubles": "Fake|Stub|Mock" },
+  "commands": {
+    "sealLint": "node scripts/seal-lint.mjs {module}",
+    "failFirstStatus": "",
+    "failFirst": "",
+    "runItem": "node scripts/sealed.mjs {folder} tmp/ci",
+    "runCriterion": "node --test --test-reporter=tap --test-name-pattern=\"{filter}\" tests",
+    "submit": "",
+    "qaPrecision": "",
+    "registerText": "node scripts/register.mjs {id}"
+  },
+  "hints": { "collect": "copy the job's sealed/, quick/ and qa/ folders into {dest}" },
+  "modules": ["calc"],
+  "register": { "path": "register.md", "cite": "by criterion id" }
+}

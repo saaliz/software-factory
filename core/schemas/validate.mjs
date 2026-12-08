@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Checks a status document against the kit's schema for its kind. No packages: a small reader of the
 // JSON Schema words these schemas use ($ref, type, required, properties, items, additionalProperties,
-// const, enum, minimum, maximum, format date-time). Extra fields are allowed on purpose.
+// const, enum, minimum, maximum, minItems, minLength, format date-time and regex). Extra fields are allowed on purpose,
+// except where a schema says additionalProperties: false (the line's config, factory/line.json, where a typo must not pass).
 //
 //   node core/schemas/validate.mjs tmp/ci/progress.json            (kind from the "schema" field or the file name)
 //   node core/schemas/validate.mjs some.json --kind lanes
@@ -11,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const VERSION = 1;
-export const KINDS = ['progress', 'lanes', 'pulse', 'walks', 'decisions', 'signals', 'main-merge-queue'];
+export const KINDS = ['progress', 'lanes', 'pulse', 'walks', 'decisions', 'signals', 'main-merge-queue', 'line'];
 
 const cache = new Map();
 const load = (file) => {
@@ -64,12 +65,16 @@ function check(schema, value, at, file, out) {
     if (schema.minimum !== undefined && value < schema.minimum) out.push(`${at}: ${value} is below ${schema.minimum}`);
     if (schema.maximum !== undefined && value > schema.maximum) out.push(`${at}: ${value} is above ${schema.maximum}`);
   }
+  if (typeof value === 'string' && schema.minLength !== undefined && value.length < schema.minLength) out.push(`${at}: is empty`);
+  if (schema.format === 'regex' && typeof value === 'string') { try { new RegExp(value); } catch (e) { out.push(`${at}: not a regular expression (${e.message})`); } }
+  if (Array.isArray(value) && schema.minItems !== undefined && value.length < schema.minItems) out.push(`${at}: needs at least ${schema.minItems}`);
   if (schema.format === 'date-time' && typeof value === 'string' && Number.isNaN(Date.parse(value))) out.push(`${at}: "${value}" is not a date and time`);
   if (typeOf(value) === 'object') {
     for (const k of schema.required ?? []) if (!(k in value)) out.push(`${at ? `${at}.` : ''}${k}: missing`);
     for (const [k, v] of Object.entries(value)) {
       const sub = schema.properties?.[k] ?? (typeOf(schema.additionalProperties) === 'object' ? schema.additionalProperties : null);
       if (sub) check(sub, v, at ? `${at}.${k}` : k, file, out);
+      else if (schema.additionalProperties === false && schema.properties) out.push(`${at ? `${at}.` : ''}${k}: not a known field (${Object.keys(schema.properties).join(', ')})`);
     }
   }
   if (Array.isArray(value) && schema.items) value.forEach((v, i) => check(schema.items, v, `${at}[${i}]`, file, out));
