@@ -1,5 +1,7 @@
 # Objectives and criteria: one yardstick, set before writing
 
+State: trial on one project since 2026-11-24, review by 2026-12-22
+
 Used by whoever writes a milestone, a work item or a requirement, and by every review. `node factory/tools/criteria.mjs work/NN-words` checks the parts a script can check.
 
 THE PROBLEM IT STOPS. On its second project the kit's owner saw eight whole-plan audits in six weeks, then two full rewrites of ticket sets, one taking eleven review rounds. Each audit measured against a different idea of "good", so each found what the last had not looked for. The criteria described build steps ("create the conversation migration"), which no user could notice failing. A clear objective, criteria a user could observe, and a script for what a script can check stop the loop together. Any one alone does not.

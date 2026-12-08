@@ -1,5 +1,7 @@
 # Machine capacity: the laptop is the limit
 
+State: trial on one project since 2026-11-25, review by 2026-12-22
+
 For the orchestrator, before adding a lane or a vendor lane, and whenever the machine is slow. With several lanes on one computer the binding limit is the machine, not the tokens. Source: the School ERP trial, 25–26 November 2026: four lanes at once left the computer at 99% CPU and about 0.2 GB of free memory, and one subagent's walk retry loop held a walk environment for about 50 minutes and left the main branch red. `throughput.md` measures the ceiling; this method keeps work under it.
 
 ## The rules

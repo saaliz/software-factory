@@ -1,0 +1,26 @@
+# Changelog
+
+One entry for each release of the kit, newest first. Each says what changed and, under "What a project must do", what a project that takes the release has to do for each tool and skill. A project takes a release with `node init.mjs <project folder> --upgrade`, which replaces only the kit files the project has not changed and lists the rest.
+
+## 0.1.0 (first tagged release)
+
+The first release with a version. Before it a project could not tell which kit it had, and the installer never updated a file that was already there.
+
+**Added**
+- `VERSION`, this file, and a release written beside the commit in a project's `factory/KIT_VERSION`.
+- `node init.mjs <project folder> --upgrade [--dry-run] [--from <kit commit>]`. It replaces a kit file only where the project's copy still equals the kit's file at the commit the project came from. A file the project changed is kept and listed; a file the kit no longer ships is listed and never deleted; what a project fills in is never touched.
+- Every method opens with a `State:` line: proposed and not yet run, in trial on one project, proven on one project, or proven on two. A proposal and a trial carry a review date, and the kit's own test fails once it has passed.
+- A CI workflow that runs the kit's tests on macOS, Windows and Linux.
+- The project profile's "What applies here" list, and one line in the entry file: a rule that names a setting applies only where that setting is on.
+
+**Changed**
+- `kitcheck.mjs` compares the kit's files even when a project has no `factory/KIT_VERSION` (each file that is not the kit's is listed as `differs`), and compares a project's skills with its own main branch before its remote.
+- `factory/KIT_VERSION` holds the kit commit, then a space and the release. The commit is still first.
+
+**What a project must do**
+- **A project installed before this release** has no release in its `factory/KIT_VERSION`, and may have no such file at all. Run `--upgrade --dry-run` first and read its lists. With no `factory/KIT_VERSION`, name the kit commit the project came from with `--from <commit>`; without it nothing is replaced, because a file the project changed cannot be told from an old one.
+- **Each file under "kept":** it was changed in the project. Compare it with the kit's file and merge by hand, or keep the project's copy on purpose.
+- **Each file under "no longer shipped by the kit":** remove it if nothing in the project still names it. The list is printed by the upgrade that crosses the removal and not again, so read the dry run. The step and layer skills (`factory-spec`, `factory-build`, `factory-review` and the rest) became reference files of the one `factory` skill in an earlier change; a project's `factory/process.json` must name `factory` at those stations.
+- **Tools:** nothing to configure for this release. The gate, the seal and the plan check behave as before.
+- **Skills:** nothing to do beyond the upgrade. A skill a project has changed is kept and listed like any other file.
+- **Methods:** the `State:` line is the kit's own. A project that keeps its own methods need not add one.

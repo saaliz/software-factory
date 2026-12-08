@@ -128,7 +128,7 @@ test('a checkout with no git or no main branch says so instead of failing, and -
   assert.match(localSkills(plain, '.claude/skills').note, /not a git checkout/);
   const dir = tmp();
   sh(dir, 'init', '-q', '-b', 'trunk'); write(dir, 'a.txt', 'x\n'); sh(dir, 'add', '-A'); sh(dir, 'commit', '-q', '-m', 'a');
-  assert.match(localSkills(dir, '.claude/skills').note, /no origin\/HEAD, main or master/);
+  assert.match(localSkills(dir, '.claude/skills').note, /no main, master or origin\/HEAD/);
   write(dir, '.claude/skills/s/SKILL.md', 'x\n');
   assert.equal(localSkills(dir, '.claude/skills', 'trunk').skills[0].untracked, 1);
 });
@@ -168,4 +168,33 @@ test('F10: the comparison is with the kit at --ref (default origin/master), not 
   await assert.rejects(kitcheck(dir, { kit: k.dir }), /has no origin\/master: fetch the kit/);
   assert.equal(cli(dir, '--kit', k.dir).status, 2);
   assert.match(cli(dir, '--kit', k.dir).stderr, /has no origin\/master/);
+});
+
+test('with no KIT_VERSION the kit files are still compared: what the project lacks is missing, what is not the kit\'s differs', async () => {
+  const k = kit();
+  // Synced by hand long ago: plan.mjs is the old version, review.md was edited here, and no version was ever written.
+  const dir = project('x', { 'factory/KIT_VERSION': null, 'factory/methods/review.md': 'review, edited here\n', 'factory/skills/planning/SKILL.md': null });
+  const r = await kitcheck(dir, { kit: k.dir, ref: 'main' });
+  assert.match(r.problems[0], /no factory\/KIT_VERSION/);
+  assert.ok(r.problems.some((p) => /^differs: factory\/tools\/plan\.mjs is not the kit's file at main/.test(p)), r.problems.join('\n'));
+  assert.ok(r.problems.some((p) => /^differs: factory\/methods\/review\.md/.test(p)));
+  assert.ok(r.problems.some((p) => /^missing: factory\/skills\/planning\/SKILL\.md/.test(p)));
+  assert.match(r.summary, /1 kit files current with kit main [0-9a-f]{8}; no version recorded/);
+  const run = cli(dir, '--kit', k.dir, '--ref', 'main');
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /4 thing\(s\) behind or local/);
+});
+
+test('skills are compared with the project\'s own main branch, not with a remote that is behind it', () => {
+  const remote = tmp();
+  sh(remote, 'init', '-q', '--bare', '-b', 'main');
+  const dir = project('x');
+  sh(dir, 'remote', 'add', 'origin', remote); sh(dir, 'push', '-q', 'origin', 'main'); sh(dir, 'remote', 'set-head', 'origin', 'main');
+  // The project's main moves on; nothing is pushed. The checkout holds exactly what main holds.
+  write(dir, '.claude/skills/planning/SKILL.md', 'planning v2, agreed on main\n');
+  sh(dir, 'add', '-A'); sh(dir, 'commit', '-q', '-m', 'skills move on main');
+  const s = localSkills(dir, '.claude/skills');
+  assert.equal(s.ref, 'main');
+  assert.deepEqual(s.skills, []);
+  assert.equal(localSkills(dir, '.claude/skills', 'origin/HEAD').skills[0].modified, 1);
 });

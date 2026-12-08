@@ -1,5 +1,7 @@
 # One shared test database for every lane
 
+State: trial on one project since 2026-11-25, review by 2026-12-22
+
 For the orchestrator and a tooling session, when several lanes each start, migrate, seed and drop their own database for every test run, and the machine spends its minutes and memory there. Source: the School ERP trial, 25–26 November 2026.
 
 **In trial: being built, not yet measured.** The owner approved the design on 25 November and it was not yet on the main branch when this was written. Do not adopt its gains; measure them (last section).

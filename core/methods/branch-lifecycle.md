@@ -1,5 +1,7 @@
 # Branch lifecycle: every branch ends
 
+State: proposed, not yet run, review by 2027-01-05
+
 Read by whoever cuts a branch, and by the session that merges. `node factory/tools/orphans.mjs` lists the branches and worktrees that have no owner or no end.
 
 THE PROBLEM IT STOPS. On the kit's second project, one day's count found 160 local branches, 68 of them not on the main branch, and 83 worktrees, 33 of them detached copies made for reviews. Nothing said which branch belonged to which work item or session, or when it should end. A clean-up of worktrees then deleted ignored journals that a running test stack still needed.

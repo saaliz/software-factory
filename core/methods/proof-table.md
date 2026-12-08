@@ -1,5 +1,7 @@
 # The proof table: what each claim owes before anyone calls it done
 
+State: proposed, not yet run, review by 2027-01-05
+
 For whoever proves a piece of work, before the first test is written; for the builder, who builds to it; for the reviewer, who reads it first. It answers three things a session otherwise decides by habit: which claims need a test, which are already proved by something else, and which need none. **Proposed, not yet run** on any project. The idea of agreeing where the tests go before writing them, with what each catches and misses, is adapted from Matt Pocock's `tdd` skill (see `README.md`, Credits).
 
 A **claim** is one thing that must be true when the work is done: a criterion of a work item, or, where the work has no criteria (a repair, a refactor, a tool, a record), one line the session writes itself. Work with no claim cannot be proved and is not started.

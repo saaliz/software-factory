@@ -1,5 +1,7 @@
 # A vendor lane: a second vendor builds a whole module
 
+State: trial on one project since 2026-11-25, review by 2026-12-22
+
 For the orchestrator and the lane's driver session, when a second vendor's agent builds a whole module in a lane of its own. The builder writes product code. Claude seals the tests, runs them, reads the result and merges. Source: the School ERP trial, 25–26 November 2026. The design was a council's advice and its smoke runs found the Windows faults below; no cut has yet been built and merged this way, so every measure here is still to be taken.
 
 Nothing here lets the builder judge its own work. Judging stays with the other vendor's sessions and with scripts run from the main branch's tools.

@@ -1,5 +1,7 @@
 # Data coordinator
 
+State: trial on one project since 2026-12-07, review by 2026-12-22
+
 New 7 December 2026, in trial. The owner asked for "one coordinator session among all lanes for 1. Db migration 2. Class and data changes. So one session becomes the data expert."
 
 **Why.** When several lanes build in parallel, each picks the module's "next" migration number and adds the tables it needs. On the first project this left 21 groups of duplicate migration numbers. Two lanes could add the same column. A candidate's unreviewed migration could reach the shared test database and break everyone's runs.

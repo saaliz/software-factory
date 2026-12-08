@@ -1,5 +1,7 @@
 # Delivery plan: one train per window, planned before the window
 
+State: trial on one project since 2026-12-06, review by 2026-12-22
+
 The orchestrator, before each test window and whenever a result does not match the plan. The `planning` skill plans one work item: its objective, criteria, journey and slice. This plans the line: which finished items land together, which run uses which test stack, and what the owner is asked, across every lane.
 
 WHY. On the second project, the project manager routed each event alone: a run finished, so review; review clear, so land. Every item that passed became its own train to main. Thirty-three trains landed in nine working days, ten on one day; 24 of them carried no product code. Each train ran the merge gate's full suite once more, and two of them collided on one shared test stack. Every activity had its own checked plan, but no plan spanned the lanes, so the event decided, not the plan.

@@ -1,5 +1,7 @@
 # Mirror tests
 
+State: trial on one project since 2026-12-07, review by 2026-12-22
+
 New 7 December 2026, in trial. The owner asked for "heavy and complete mock tests".
 
 **What.** Every sealed acceptance criterion gets a mirror test: a fast twin that checks the same behaviour through the module's public interface. It uses the module's fast setup (in-memory, stand-ins, or a database built for this test run) instead of the full acceptance environment. Same scenario, same expected outcome, same refusal or error key: a twin, not a weaker cousin.

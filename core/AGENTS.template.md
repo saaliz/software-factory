@@ -38,6 +38,8 @@ A build runs in layers, each with its reference in the `factory` skill: `referen
 10. **Stop rules.** A step that fails twice moves up one model tier; a third failure stops and says so. Past its budget, a session writes one line with the spend and what remains, and asks; a coordinating session listed by `tokens.mjs --over 300000 --calls 500` finishes its step, writes a hand-over note and restarts fresh; it routes on the middle tier.
 11. **Off limits:** `<environments, accounts, ports or data no agent may touch. Replace this line.>`
 
+A rule that names a setting applies only where that setting is on: the answers under "What applies here" in `factory/project.md`, and the settings files under `factory/`, each off when absent.
+
 ## 4. Where things are
 
 `work/` the work items · `factory/skills/` the skills (host copies in `.claude/skills/` by default) · `factory/methods/` the methods the skills point to · `factory/decisions/rules.json` the decisions in force, one card each · `factory/tools/` the gate, seal, checks, decisions (`decisions.mjs`), runner (`run-agent.mjs`), role hook (`rolehook.mjs`), review cap (`reviewcap.mjs`), kit check (`kitcheck.mjs`), monitor (`monitor.mjs`), heartbeat and token counter · `factory/council/SEATS.md` who sits · `factory/decisions/` what was decided · `factory/brief.md` the form of a brief.
