@@ -23,7 +23,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { showAll } from './light/tools/kitcheck.mjs';
 
 const kit = path.dirname(fileURLToPath(import.meta.url));
 const files = (dir) => fs.readdirSync(path.join(kit, dir), { withFileTypes: true }).filter((e) => e.isFile()).map((e) => e.name);
@@ -156,6 +155,41 @@ const PROJECT_OWNED = new Set(['AGENTS.md', 'CLAUDE.md', 'factory/project.md', '
 const norm = (buf) => (buf && !buf.subarray(0, 8000).includes(0) ? Buffer.from(buf.toString('utf8').replace(/\r\n/g, '\n')) : buf);
 const same = (a, b) => Boolean(a && b) && Buffer.compare(norm(a), norm(b)) === 0;
 const kitGit = (...args) => { const r = spawnSync('git', ['-C', kit, ...args], { encoding: 'utf8' }); return { ok: r.status === 0, out: (r.stdout ?? '').trim() }; };
+/** The kit's files at a commit, { path: Buffer | null }, through one git process. Kept here so the installer imports no tool. */
+function filesAt(commit, paths) {
+  const out = {};
+  if (!paths.length) return out;
+  const r = spawnSync('git', ['-C', kit, 'cat-file', '--batch'], { input: paths.map((p) => `${commit}:${p}\n`).join(''), maxBuffer: 1 << 28 });
+  const buf = r.stdout ?? Buffer.alloc(0);
+  let at = 0;
+  for (const p of paths) {
+    const nl = buf.indexOf(10, at);
+    if (nl < 0) { out[p] = null; continue; }
+    const m = buf.subarray(at, nl).toString('utf8').match(/^\S+ (\w+) (\d+)$/);
+    if (!m) { out[p] = null; at = nl + 1; continue; }
+    const size = Number(m[2]);
+    out[p] = m[1] === 'blob' ? buf.subarray(nl + 1, nl + 1 + size) : null;
+    at = nl + 1 + size + 1;
+  }
+  return out;
+}
+/**
+ * Why a destination must not be written, or null. An upgrade writes only a regular file, or a new file, reached through
+ * real folders inside the project: a link anywhere on the way could lead outside it.
+ */
+function unsafe(root, dest) {
+  let at = root;
+  const parts = dest.split('/');
+  for (let i = 0; i < parts.length; i++) {
+    at = path.join(at, parts[i]);
+    const st = fs.lstatSync(at, { throwIfNoEntry: false });
+    if (!st) return null; // nothing there yet: it and what is under it will be made inside the project
+    if (st.isSymbolicLink()) return 'a link: not followed, so nothing is written through it';
+    if (i < parts.length - 1 && !st.isDirectory()) return 'a file stands where a folder is needed';
+    if (i === parts.length - 1 && !st.isFile()) return 'not a regular file';
+  }
+  return null;
+}
 /** Lines the project's copy has that the kit's does not, and the other way round: enough to say how far apart they are. */
 function apart(mine, theirs) {
   const count = (buf) => { const m = new Map(); for (const l of norm(buf).toString('utf8').split('\n')) m.set(l, (m.get(l) ?? 0) + 1); return m; };
@@ -173,6 +207,8 @@ function oldDests(from, profile, skillsDir) {
   if ((rest = under('light/skills/')) || (rest = under('skills/'))) return hosts.map((h) => `${h}/${rest}`);
   if (from === 'council/SKILL.md') return hosts.map((h) => `${h}/council/SKILL.md`);
   if ((rest = under('council/seats/')) && !rest.includes('/')) return [`factory/council/seats/${rest}`];
+  const light = ['config', 'handoffs', 'project-heartbeat', 'signals', 'supervise'];
+  if ((rest = under('harness/plugin/scripts/')) && light.includes(rest.replace(/\.mjs$/, '')) && rest.endsWith('.mjs')) return [`factory/tools/${rest}`];
   if (profile === 'harness') {
     if ((rest = under('harness/templates/briefs/'))) return [`factory/harness/briefs/${rest}`];
     if ((rest = under('harness/templates/')) && !rest.includes('/') && rest.endsWith('.md')) return [`factory/harness/${rest}`];
@@ -200,33 +236,64 @@ export function upgrade(target, { dryRun = false, from, skillsDir } = {}) {
     if (!r.ok) throw new Error(`${named} is not a commit in the kit checkout: fetch the kit, or name the commit the project came from with --from`);
     old = r.out;
   }
+  // The project must have come from a commit this kit has behind it: otherwise "upgrading" would put older files back.
+  if (old && !kitGit('merge-base', '--is-ancestor', old, head).ok) {
+    throw new Error(`the project came from kit commit ${old.slice(0, 8)}, which is not behind this kit's HEAD (${head.slice(0, 8)}): update the kit checkout first (git pull), or name an earlier commit with --from`);
+  }
   const profile = fs.existsSync(path.join(root, 'factory', 'harness.json')) ? 'harness' : 'light';
-  const hosts = skillsDir ?? (fs.existsSync(path.join(root, '.claude', 'skills')) ? '.claude/skills' : 'none');
-  // A project that keeps its skills in one place (a host folder, and no factory/skills) keeps that layout: no second copy is added.
-  const oneCopy = hosts !== 'none' && !fs.existsSync(path.join(root, 'factory', 'skills'));
-  const entries = plan({ profile, skillsDir: hosts }).filter(([dest, src]) => src.from && !PROJECT_OWNED.has(dest) && !(oneCopy && dest.startsWith('factory/skills/')));
-  const atOld = old ? showAll(kit, old, [...new Set(entries.map(([, src]) => src.from))]) : {};
-  const r = { from: old, to: head, release: kitRelease(), skills: oneCopy ? hosts : `factory/skills${hosts === 'none' ? '' : ` and ${hosts}`}`, added: [], updated: [], current: [], kept: [], removed: [] };
-  const put = (dest, content) => { if (dryRun) return; fs.mkdirSync(path.dirname(path.join(root, dest)), { recursive: true }); fs.writeFileSync(path.join(root, dest), content); };
+  const there = (rel) => fs.existsSync(path.join(root, rel));
+  const known = ['.claude/skills', '.agents/skills'];
+  const hosts = skillsDir ?? known.find(there) ?? 'none';
+  // A project keeps its skills where it keeps them. With no factory/skills and a host folder, the host folder is the one
+  // copy and no second is added; told "none" while a host folder exists, the upgrade leaves skills alone altogether.
+  const portable = there('factory/skills');
+  const oneCopy = !portable && hosts !== 'none';
+  const unmanaged = !portable && hosts === 'none' && known.some(there);
+  const entries = plan({ profile, skillsDir: hosts }).filter(([dest, src]) => src.from && !PROJECT_OWNED.has(dest) && !((oneCopy || unmanaged) && dest.startsWith('factory/skills/')));
+  const froms = [...new Set(entries.map(([, src]) => src.from))];
+  // The new content is the kit at HEAD, the commit that is then recorded: an uncommitted edit in the kit is never installed.
+  const atHead = filesAt(head, froms);
+  const atOld = old ? filesAt(old, froms) : {};
+  const r = { from: old, to: head, release: kitRelease(), skills: unmanaged ? 'no folder this upgrade manages (--skills-dir none)' : oneCopy ? hosts : `factory/skills${hosts === 'none' ? '' : ` and ${hosts}`}`,
+    added: [], updated: [], current: [], kept: [], removed: [], versionWritten: false };
+  // Decide everything first, reading only; write afterwards, so a surprise half-way leaves the project as it was.
+  const writes = [];
   for (const [dest, src] of entries) {
-    const now = fs.readFileSync(path.join(kit, src.from));
+    const now = atHead[src.from];
+    if (!now) continue; // in the kit's working folder but not committed: not part of the version being installed
+    const why = unsafe(root, dest);
+    if (why) { r.kept.push({ dest, why, here: 0, kit: 0 }); continue; }
     const file = path.join(root, dest);
-    if (!fs.existsSync(file)) { r.added.push(dest); put(dest, now); continue; }
+    if (!fs.existsSync(file)) { r.added.push(dest); writes.push([dest, now]); continue; }
     const mine = fs.readFileSync(file);
     if (same(mine, now)) r.current.push(dest);
-    else if (old && same(mine, atOld[src.from])) { r.updated.push(dest); put(dest, now); }
+    else if (old && same(mine, atOld[src.from])) { r.updated.push(dest); writes.push([dest, now]); }
     else r.kept.push({ dest, why: old ? `changed in this project since ${old.slice(0, 8)}` : 'no kit commit to compare with (--from <commit>)', ...apart(mine, now) });
   }
   if (old) {
     const shipped = new Set(entries.map(([dest]) => dest));
     const before = kitGit('ls-tree', '-r', '--name-only', old).out.split('\n').filter(Boolean);
     for (const dest of new Set(before.flatMap((f) => oldDests(f, profile, hosts)))) {
-      if (oneCopy && dest.startsWith('factory/skills/')) continue;
-      if (!shipped.has(dest) && fs.existsSync(path.join(root, dest))) r.removed.push(dest);
+      if ((oneCopy || unmanaged) && dest.startsWith('factory/skills/')) continue;
+      if (!shipped.has(dest) && there(dest)) r.removed.push(dest);
     }
     r.removed.sort();
   }
-  put('factory/KIT_VERSION', versionLine(head));
+  // The recorded version says which kit the project's untouched files equal. With nothing to compare with, that is only
+  // true when no file differs; otherwise the record would be false, and the next upgrade would keep every old file.
+  r.versionWritten = Boolean(old) || r.kept.length === 0;
+  if (r.versionWritten && !unsafe(root, 'factory/KIT_VERSION')) writes.push(['factory/KIT_VERSION', Buffer.from(versionLine(head))]);
+  else r.versionWritten = false;
+  if (!dryRun) {
+    const top = fs.realpathSync(root);
+    for (const [dest, content] of writes) {
+      const file = path.join(root, dest);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      const parent = fs.realpathSync(path.dirname(file));
+      if (parent !== top && !parent.startsWith(top + path.sep)) throw new Error(`${dest} would be written outside the project (${parent}): nothing more was written`);
+      fs.writeFileSync(file, content);
+    }
+  }
   return r;
 }
 
@@ -242,7 +309,7 @@ if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process
   try { skillPlan(skillsDir); } catch { invalidSkills = true; }
   const missingValue = valued.some((n) => args.includes(n) && (!opt(n) || opt(n).startsWith('--')));
   if (!target || !fs.existsSync(target) || !fs.statSync(target).isDirectory() || !PROFILES.includes(profile) || unknown.length || missingValue || invalidSkills || path.resolve(target) === kit) {
-    console.error('usage: node init.mjs <project folder> [--dry-run] [--profile light|harness] [--marketplace <owner/repo>] [--skills-dir <relative folder|none>]\n       node init.mjs <project folder> --upgrade [--dry-run] [--from <kit commit>] [--skills-dir <relative folder|none>]  (not the kit itself)');
+    console.error('usage: node init.mjs <project folder> [--dry-run] [--profile light|harness] [--marketplace <owner/repo>] [--skills-dir <relative folder|none>]\n       node init.mjs <project folder> --upgrade [--dry-run] [--from <kit commit>] [--skills-dir <relative folder|none>]  (not the kit itself; name --skills-dir again where the host copies are not in .claude/skills or .agents/skills)');
     process.exit(2);
   }
   const dryRun = args.includes('--dry-run');
@@ -255,8 +322,9 @@ if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process
     list(`${did}updated: the project had not changed them`, r.updated);
     list(`${did}added: the kit ships them and the project had none`, r.added);
     list('kept: changed here, so not replaced (lines only here / only in the kit)', r.kept.map((k) => `${k.dest}  ${k.why}; ${k.here} / ${k.kit}`));
-    list('no longer shipped by the kit: kept, remove them yourself if unused', r.removed);
+    list('the kit once shipped a file at each of these paths and no longer does: kept, remove them yourself if unused', r.removed);
     if (!r.from) console.log('Nothing was replaced: with no kit commit to compare with, a changed file cannot be told from an old one. Name the commit the project came from: --from <commit>.');
+    if (!r.versionWritten) console.log(`factory/KIT_VERSION ${dryRun ? 'would not be' : 'was not'} written: the project's files are not known to equal this kit. Name the commit with --from.`);
     console.log('CHANGELOG.md in the kit says what each release asks of a project.');
     process.exit(0);
   }

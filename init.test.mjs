@@ -377,7 +377,7 @@ test('an upgrade replaces what the project left alone, keeps what it changed, ad
   assert.match(cli.stdout, /would be updated[^\n]*\n(?: {2}[^\n]*\n)* {2}factory\/tools\/gate\.mjs/);
   assert.match(cli.stdout, /would be added[^\n]*\n {2}factory\/tools\/newtool\.mjs/);
   assert.match(cli.stdout, /kept: changed here[^\n]*\n {2}factory\/tools\/seal\.mjs/);
-  assert.match(cli.stdout, /no longer shipped by the kit[^\n]*\n {2}factory\/methods\/retro\.md/);
+  assert.match(cli.stdout, /the kit once shipped a file at each of these paths[^\n]*\n {2}factory\/methods\/retro\.md/);
   assert.equal(text(target, 'factory/KIT_VERSION').split(' ')[0], k.v1);
 
   const r = k.mod.upgrade(target);
@@ -430,19 +430,121 @@ test('with no recorded version an upgrade replaces nothing, until the commit the
   fs.rmSync(path.join(target, 'factory/KIT_VERSION'));
   fs.appendFileSync(path.join(k.dir, 'light/tools/gate.mjs'), '\n// the KIT, version two\n');
   k.git('add', '-A'); k.git('commit', '-q', '-m', 'v2');
-  const blind = k.mod.upgrade(target, { dryRun: true });
+  const blind = k.mod.upgrade(target);
   assert.equal(blind.from, '');
   assert.deepEqual(blind.updated, []);
+  // Nothing was compared, and a file differs: recording this kit as the project's version would be false.
+  assert.equal(blind.versionWritten, false);
+  assert.equal(fs.existsSync(path.join(target, 'factory/KIT_VERSION')), false);
+  assert.doesNotMatch(text(target, 'factory/tools/gate.mjs'), /version two/);
   assert.ok(blind.kept.some((x) => x.dest === 'factory/tools/gate.mjs' && /no kit commit to compare with/.test(x.why)));
   const cli = run(k.dir, path.join(k.dir, 'init.mjs'), target, '--upgrade', '--dry-run');
   assert.match(cli.stdout, /from no recorded commit/);
   assert.match(cli.stdout, /Nothing was replaced/);
+  assert.match(cli.stdout, /factory\/KIT_VERSION would not be written/);
   const named = k.mod.upgrade(target, { from: k.v1 });
   assert.ok(named.updated.includes('factory/tools/gate.mjs'));
   assert.match(text(target, 'factory/tools/gate.mjs'), /version two/);
   assert.throws(() => k.mod.upgrade(target, { from: '0123456789abcdef0123456789abcdef01234567' }), /is not a commit in the kit checkout/);
   assert.throws(() => k.mod.upgrade(fresh()), /install the kit first/);
   assert.equal(run(k.dir, path.join(k.dir, 'init.mjs'), target, '--upgrade', '--from').status, 2);
+});
+
+test('an upgrade never writes through a link or over a folder, never installs an uncommitted kit edit, and never goes backwards', async (t) => {
+  if (spawnSync('git', ['--version']).status !== 0) return t.skip('no git on this machine');
+  const k = await kitCopy(t);
+  const target = fresh();
+  k.mod.install(target);
+  const outside = fs.realpathSync(fresh());
+  const kitGate = text(k.dir, 'light/tools/gate.mjs');
+  // gate.mjs in the project is a link to a file outside it, holding exactly the old kit's text; a folder stands where a tool should be.
+  let linked = true;
+  fs.writeFileSync(path.join(outside, 'gate.mjs'), kitGate);
+  fs.rmSync(path.join(target, 'factory/tools/gate.mjs'));
+  try { fs.symlinkSync(path.join(outside, 'gate.mjs'), path.join(target, 'factory/tools/gate.mjs')); } catch { linked = false; fs.writeFileSync(path.join(target, 'factory/tools/gate.mjs'), kitGate); }
+  fs.rmSync(path.join(target, 'factory/tools/seal.mjs'));
+  fs.mkdirSync(path.join(target, 'factory/tools/seal.mjs'));
+  fs.appendFileSync(path.join(k.dir, 'light/tools/gate.mjs'), '\n// the kit, version two\n');
+  fs.appendFileSync(path.join(k.dir, 'light/tools/seal.mjs'), '\n// the kit, version two\n');
+  fs.appendFileSync(path.join(k.dir, 'light/tools/plan.mjs'), '\n// the kit, version two\n');
+  k.git('add', '-A'); k.git('commit', '-q', '-m', 'v2');
+  const v2 = k.git('rev-parse', 'HEAD');
+  // An edit in the kit's working folder that was never committed is not part of the version being installed.
+  fs.appendFileSync(path.join(k.dir, 'light/tools/plan.mjs'), '\n// DIRTY, never committed\n');
+  const r = k.mod.upgrade(target);
+  const kept = Object.fromEntries(r.kept.map((x) => [x.dest, x.why]));
+  assert.match(kept['factory/tools/seal.mjs'], /not a regular file/);
+  assert.ok(fs.statSync(path.join(target, 'factory/tools/seal.mjs')).isDirectory());
+  if (linked) {
+    assert.match(kept['factory/tools/gate.mjs'], /a link: not followed/);
+    assert.equal(text(outside, 'gate.mjs'), kitGate, 'the file outside the project is as it was');
+  }
+  assert.match(text(target, 'factory/tools/plan.mjs'), /version two/);
+  assert.doesNotMatch(text(target, 'factory/tools/plan.mjs'), /DIRTY/);
+  assert.equal(text(target, 'factory/KIT_VERSION').split(' ')[0], v2);
+  // A whole folder that is a link is not written through either.
+  if (linked) {
+    const other = fresh();
+    k.mod.install(other);
+    fs.cpSync(path.join(other, 'factory/methods'), path.join(outside, 'methods'), { recursive: true });
+    fs.rmSync(path.join(other, 'factory/methods'), { recursive: true });
+    fs.symlinkSync(path.join(outside, 'methods'), path.join(other, 'factory/methods'));
+    fs.appendFileSync(path.join(k.dir, 'core/methods/review.md'), '\nA line from version three.\n');
+    k.git('add', '-A'); k.git('commit', '-q', '-m', 'v3');
+    const viaLink = k.mod.upgrade(other, { from: v2 });
+    assert.ok(viaLink.kept.some((x) => x.dest === 'factory/methods/review.md' && /a link: not followed/.test(x.why)));
+    assert.doesNotMatch(text(outside, 'methods/review.md'), /version three/);
+  }
+  // The kit checkout goes back to version one while the project is at version two: that is no upgrade.
+  k.git('checkout', '-q', '--', '.'); k.git('checkout', '-q', k.v1);
+  const older = await import(`${pathToFileURL(path.join(k.dir, 'init.mjs')).href}?older=${path.basename(k.dir)}`);
+  assert.throws(() => older.upgrade(target), /is not behind this kit's HEAD/);
+  assert.match(text(target, 'factory/tools/plan.mjs'), /version two/, 'and nothing was put back');
+});
+
+test('told the skills have no host folder while one exists, an upgrade leaves the skills alone; with none at all it adds the portable copy', async (t) => {
+  if (spawnSync('git', ['--version']).status !== 0) return t.skip('no git on this machine');
+  const k = await kitCopy(t);
+  const target = fresh();
+  k.mod.install(target);
+  fs.rmSync(path.join(target, 'factory/skills'), { recursive: true });
+  const r = k.mod.upgrade(target, { skillsDir: 'none' });
+  assert.match(r.skills, /no folder this upgrade manages/);
+  assert.deepEqual(r.added.filter((d) => d.includes('skills/')), []);
+  assert.equal(fs.existsSync(path.join(target, 'factory/skills')), false);
+  const bare = fresh();
+  k.mod.install(bare, { skillsDir: 'none' });
+  fs.rmSync(path.join(bare, 'factory/skills'), { recursive: true });
+  assert.ok(k.mod.upgrade(bare).added.includes('factory/skills/planning/SKILL.md'));
+  // A light project is told when the kit drops one of the five supervision scripts it installs under factory/tools.
+  fs.rmSync(path.join(k.dir, 'harness/plugin/scripts/handoffs.mjs'));
+  fs.rmSync(path.join(k.dir, 'harness/plugin/scripts/handoffs.test.mjs'));
+  const init = text(k.dir, 'init.mjs').replace("'config', 'handoffs', 'project-heartbeat'", "'config', 'project-heartbeat'");
+  fs.writeFileSync(path.join(k.dir, 'init.mjs'), init);
+  k.git('add', '-A'); k.git('commit', '-q', '-m', 'the kit drops a script');
+  const dropped = await import(`${pathToFileURL(path.join(k.dir, 'init.mjs')).href}?dropped=${path.basename(k.dir)}`);
+  assert.deepEqual(dropped.upgrade(bare).removed, ['factory/tools/handoffs.mjs']);
+});
+
+test('the kit\'s own copy of the drift check runs against the kit: the installer imports no tool, so there is no cycle', async (t) => {
+  if (spawnSync('git', ['--version']).status !== 0) return t.skip('no git on this machine');
+  const k = await kitCopy(t);
+  const target = fresh();
+  k.mod.install(target);
+  const r = spawnSync(process.execPath, [path.join(k.dir, 'light/tools/kitcheck.mjs'), '--kit', k.dir, '--ref', 'master'], { cwd: target, encoding: 'utf8', timeout: 60000 });
+  assert.equal(r.status, 0, `${r.stdout}${r.stderr}`);
+  assert.match(r.stdout, /kit files current with kit master/);
+  assert.doesNotMatch(text(KIT, 'init.mjs'), /^import .* from '\.\/light\/tools\//m);
+});
+
+test('the profile asks what applies, the entry file says a rule follows its setting, and CI names three systems', () => {
+  const profile = text(KIT, 'core/project.template.md');
+  assert.match(profile, /^## What applies here$/m);
+  for (const q of ['Several lanes working at once:', 'A database, or any stored data with migrations:', 'Releases to users']) assert.ok(profile.includes(`- ${q}`), q);
+  assert.match(text(KIT, 'core/AGENTS.template.md'), /A rule that names a setting applies only where that setting is on/);
+  const ci = text(KIT, '.github/workflows/test.yml');
+  for (const os of ['ubuntu-latest', 'macos-latest', 'windows-latest']) assert.ok(ci.includes(os), os);
+  assert.match(ci, /pull_request/);
 });
 
 // Every method says how far it has been tried.

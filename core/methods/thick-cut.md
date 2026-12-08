@@ -1,6 +1,6 @@
 # The thick cut: the order of work, from interfaces to a walked screen
 
-State: trial on one project since 2026-11-22, review by 2026-12-22
+State: proposed, not yet run, review by 2027-01-05
 
 This is an optional historical recipe for products with screens and a database, not the factory default. For other product shapes use `layered-build.md` and the project profile. Its sizing estimates below do not override the gate's configured cap (15 by default); adopt a larger cap explicitly before using them.
 
