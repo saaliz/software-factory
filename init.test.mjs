@@ -25,7 +25,7 @@ test('a fresh install writes the entry files, the skills, the methods and the to
   assert.ok(!written.some((f) => f.endsWith('.test.mjs')), 'the kit keeps its own tests');
   // The skills fold: ten skills and the council, in both destinations; the steps and the layers are the factory skill's references.
   for (const dest of ['factory/skills', '.claude/skills']) {
-    assert.deepEqual(fs.readdirSync(path.join(target, dest)).sort(), ['builder', 'coding', 'council', 'factory', 'factory-onboard', 'planning', 'product-manager', 'project-manager', 'review', 'testing', 'writing-for-agents']);
+    assert.deepEqual(fs.readdirSync(path.join(target, dest)).sort(), ['builder', 'coding', 'council', 'factory', 'factory-onboard', 'planning', 'product-manager', 'project-manager', 'review', 'testing', 'verify', 'writing-for-agents']);
     assert.deepEqual(fs.readdirSync(path.join(target, dest, 'factory/references')).sort(), ['backend', 'backend.md', 'build.md', 'business-logic.md', 'integrate.md', 'migrations.md', 'orchestrate.md', 'process.md', 'release.md', 'review.md', 'sealed-tests.md', 'seams.md', 'slice-tickets.md', 'spec.md']);
     assert.equal(fs.readdirSync(path.join(target, dest, 'factory/references/backend')).length, 5);
   }
@@ -289,6 +289,23 @@ test('installed, the merge tools import what they need from factory/tools and pr
     assert.equal(r.status, code, `${tool}: ${r.stderr}`);
     assert.match(r.stderr, /usage: node factory\/tools\//, tool);
   }
+});
+
+test('installed, verify reads factory/line.json through the installed schema checker, and refuses the unfilled template', () => {
+  const kit = path.dirname(fileURLToPath(import.meta.url));
+  const target = fresh();
+  install(target);
+  for (const f of ['factory/line.json', 'factory/schemas/validate.mjs', 'factory/schemas/line.v1.schema.json', 'factory/tools/verify.mjs', 'factory/tools/verify-rules.mjs', 'factory/tools/verify-causes.mjs', 'factory/skills/verify/SKILL.md']) assert.ok(fs.existsSync(path.join(target, f)), f);
+  let r = run(target, 'factory/tools/line.mjs', target);
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stderr, /criterion\.id: still a placeholder/);
+  r = run(target, 'factory/tools/verify.mjs', 'verdict', 'calc-1');
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /factory[\\/]line\.json does not hold/);
+  fs.copyFileSync(path.join(kit, 'trials/toy-line/factory/line.json'), path.join(target, 'factory/line.json'));
+  r = run(target, 'factory/tools/line.mjs', target);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /^line holds: toy/);
 });
 
 test('an install writes the review cap config from the kit and the kit commit it came from, and the new tools', () => {
