@@ -133,7 +133,8 @@ test('dry run changes nothing; the main checkout and unknown paths are refused',
 test('a worktree named through a linked folder is the same worktree', () => {
   const { root, wt } = withWorktree('linked', { merge: true });
   // The folder above the worktree reached by another name: a link here, a short name (RUNNER~1) on Windows.
-  const above = `${path.dirname(wt)}-above-${path.basename(wt)}`;
+  // The link sits in a folder of its own: beside the temp folder (/tmp on Linux) nothing may be written.
+  const above = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'factory-above-')), 'up');
   fs.symlinkSync(path.dirname(wt), above, 'junction');
   const r = removeWorktree(root, path.join(above, path.basename(wt)), { probes: quiet, dryRun: true });
   fs.rmSync(above, { force: true });
