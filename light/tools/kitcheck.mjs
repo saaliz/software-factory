@@ -22,7 +22,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 // What the installer writes from a template, for the project to fill in or own: never "behind" the kit.
-const PROJECT_OWNED = new Set(['AGENTS.md', 'CLAUDE.md', 'factory/project.md', 'factory/affected.json', 'factory/process.json', 'factory/council/SEATS.md',
+const PROJECT_OWNED = new Set(['AGENTS.md', 'CLAUDE.md', 'factory/project.md', 'factory/affected.json', 'factory/process.json', 'factory/line.json', 'factory/council/SEATS.md',
   'factory/review-cap.json', 'factory/harness.json', '.claude/settings.json']);
 
 const DEFAULT_REF = 'origin/master';

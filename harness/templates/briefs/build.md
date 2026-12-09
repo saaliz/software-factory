@@ -14,6 +14,12 @@ SKILLS: `context-engineering`, `incremental-implementation`, `api-and-interface-
 
 READ FIRST, after any compaction too: the module's `factory/records/<module>/BUILDER-NOTES.md`, which you keep under 150 lines (conventions, decisions, traps). Then, by search: the module's whole design front page and its seams both ways; the requirements behind the package's criteria; the architecture's headings; the package's `item.md` and `2-sealed-tests.md`; its sealed tests, read only; the design parts its criteria name; the skeleton's `SCAFFOLD.md` and the generated code you replace.
 
+REGISTER, word for word. One line per criterion of the package, the register's text unchanged, never a summary: `> <id>: <text>`. The lane fills it from `commands.registerText` in `factory/line.json`; `node factory/tools/verify.mjs brief <this brief>` refuses the brief when a criterion it names is not quoted or a quote differs from the register.
+> <id>: <the register's text>
+
+CODE FACTS. What the builder must not guess, each checked by the lane in the code before the brief goes out: the names, signatures, tables, routes and settings the package touches, one line each with where it is, `- <fact> (<file>:<line>)`. `verify brief` refuses a fact whose line does not exist. A fact nobody checked is not written; it is a question in `3-build.md`.
+- <fact> (<file>:<line>)
+
 DO.
 0. **Contract first.** The skeleton already holds the module's interfaces, routes and records. Add the logic behind them; do not design them again. A hand-written contract keeps the generated one's names, signature and shape exactly; one that cannot carry a criterion is a note for the lane in `3-build.md`, never a change you make.
 0a. **Sources.** At the head of each hand-written class, endpoint group, migration and job, one comment: `Source: <design file and section>; <requirement ids>; <principle, if any>`. A piece with no design line behind it is not built; it is a note.

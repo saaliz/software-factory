@@ -7,7 +7,9 @@
 //       package-tests and sweep scripts, factory/records/, and .claude/settings.json
 //       naming the factory-harness plugin (only if absent; otherwise it prints what to add)
 // What it writes: AGENTS.md and CLAUDE.md (if absent), factory/ (methods, tools, forms, council seats, decisions),
-// factory/review-cap.json (the review cap's docs roots and protected paths), factory/KIT_VERSION (the kit commit it came from),
+// factory/review-cap.json (the review cap's docs roots and protected paths), factory/line.json (the line's project names, which
+// factory/tools/verify.mjs and the other line tools read; fill in every <...>), factory/schemas/ (the JSON schemas and their checker),
+// factory/KIT_VERSION (the kit commit it came from),
 // factory/skills/ (portable: the council, the scenario skills AGENTS.md routes to, the onboarding skill and the factory skill,
 // each with its references; the factory skill's references hold the steps, the process and the layers), optional host
 // copies, and work/ with a .gitignore for each item's tmp folder.
@@ -109,6 +111,7 @@ export function plan({ profile = 'light', marketplace, skillsDir = '.claude/skil
     ['factory/token-economy.md', { from: 'core/token-economy.md' }],
     ['factory/affected.json', { from: 'core/affected.template.json' }],
     ['factory/affected.example.json', { from: 'core/affected.example.json' }],
+    ['factory/line.json', { from: 'core/line.template.json' }],
     ['factory/decisions/cannot-fail.example.json', { from: 'core/cannot-fail.example.json' }],
     ['factory/review-cap.json', { from: 'core/review-cap.json' }],
     ['factory/council/SEATS.md', { from: 'council/SEATS.template.md' }],
@@ -120,6 +123,7 @@ export function plan({ profile = 'light', marketplace, skillsDir = '.claude/skil
     ['work/.gitignore', { text: '# long output a step sends to a file; never committed\n*/tmp/\n' }],
   ];
   for (const f of files('core/methods')) out.push([`factory/methods/${f}`, { from: `core/methods/${f}` }]);
+  for (const f of files('core/schemas').filter((n) => !n.endsWith('.test.mjs'))) out.push([`factory/schemas/${f}`, { from: `core/schemas/${f}` }]);
   for (const f of files('council/seats')) out.push([`factory/council/seats/${f}`, { from: `council/seats/${f}` }]);
   for (const f of files('light/tools').filter((n) => !n.endsWith('.test.mjs'))) out.push([`factory/tools/${f}`, { from: `light/tools/${f}` }]);
   out.push(...skillPlan(skillsDir));

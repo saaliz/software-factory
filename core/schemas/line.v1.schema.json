@@ -1,0 +1,484 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "factory/line@1",
+  "title": "The line: every project name the factory's line tools read",
+  "description": "factory/line.json. One file per project. The kit's line tools (verify first) hold no project names; they read modules, test projects and commands, paths, the state folder, database lanes, the run window and the register from here. Patterns are regular expressions as JavaScript reads them. A template is text with {name} slots the tool fills.",
+  "type": "object",
+  "required": [
+    "schema",
+    "project",
+    "mainRef",
+    "state",
+    "criterion",
+    "items",
+    "tests",
+    "results",
+    "commands",
+    "freshness",
+    "infra",
+    "triage",
+    "counterfactual",
+    "failFirst"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "_": {
+      "description": "A note for people; the tools ignore it."
+    },
+    "schema": {
+      "const": "factory/line@1"
+    },
+    "project": {
+      "type": "string",
+      "minLength": 1,
+      "description": "One line: what this project is."
+    },
+    "mainRef": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The main branch, e.g. main."
+    },
+    "state": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The line's state folder (gate results, fail-first records, verify's own records), relative to the main checkout, which every worktree shares. Never committed."
+    },
+    "criterion": {
+      "type": "object",
+      "required": [
+        "id",
+        "marker"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/regex",
+          "description": "One criterion id, whole, e.g. REQ-\\d{6}-\\d{2}."
+        },
+        "marker": {
+          "$ref": "#/$defs/regex",
+          "description": "How a test file names the criterion its test proves; group 1 is the id. One marker per test. It must have a capture group."
+        }
+      }
+    },
+    "items": {
+      "type": "object",
+      "description": "A work item (a cut) and its names. Slots: {module}, {k}, {folder}, {state}.",
+      "required": [
+        "job",
+        "short",
+        "folder",
+        "plan",
+        "suite",
+        "name"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "job": {
+          "$ref": "#/$defs/template",
+          "description": "Its gate job name, e.g. build-{module}-{k}."
+        },
+        "short": {
+          "$ref": "#/$defs/regex",
+          "description": "The short form people type, with named groups module and k, e.g. ^(?<module>[a-z0-9-]+?)-(?<k>\\d+)r?$."
+        },
+        "folder": {
+          "$ref": "#/$defs/template",
+          "description": "Its folder, e.g. plans/{module}/cut-{k}."
+        },
+        "plan": {
+          "$ref": "#/$defs/template",
+          "description": "Its plan file: task lines and an optional ## Held section, e.g. {folder}.md."
+        },
+        "suite": {
+          "$ref": "#/$defs/template",
+          "description": "Its own sealed test folder, used when no task names its sealed tests."
+        },
+        "name": {
+          "$ref": "#/$defs/template",
+          "description": "Its result name, as sealed-<name>.json carries it, e.g. {module}-cut-{k}."
+        },
+        "gateState": {
+          "$ref": "#/$defs/template",
+          "description": "The gate's job file ({ jobs: { <job>: { tip, base, package, jobs } } }). Default {state}/gate-state.json."
+        }
+      }
+    },
+    "tests": {
+      "type": "object",
+      "required": [
+        "dir",
+        "ext",
+        "paths",
+        "method",
+        "log"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "dir": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The sealed acceptance tests' folder."
+        },
+        "ref": {
+          "type": "string",
+          "description": "The branch that holds sealed tests and plans when it is not mainRef (a lead's branch). verify reads from its worktree."
+        },
+        "ext": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Test file endings, e.g. .cs or .test.mjs."
+        },
+        "paths": {
+          "$ref": "#/$defs/regexList",
+          "description": "A path is a test file when one matches."
+        },
+        "method": {
+          "$ref": "#/$defs/regex",
+          "description": "In the lines after a marker: the test's own name, group 1 (a method or a test title). A failure is matched to its criterion by it. It must have a capture group."
+        },
+        "log": {
+          "enum": [
+            "xunit-sharded",
+            "node-tap"
+          ],
+          "description": "The failure log format of run.out."
+        },
+        "filter": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "each": {
+              "$ref": "#/$defs/template",
+              "description": "One test in a filter, slot {method}, e.g. FullyQualifiedName~{method}."
+            },
+            "join": {
+              "type": "string",
+              "description": "Between two of them, e.g. |."
+            }
+          }
+        }
+      }
+    },
+    "results": {
+      "type": "object",
+      "required": [
+        "gate",
+        "flat",
+        "sealed"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "gate": {
+          "$ref": "#/$defs/template",
+          "description": "A collected gate job's folder, with sealed/, quick/ and qa/ inside, e.g. {state}/gate/{job}."
+        },
+        "flat": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Folders that hold flat results (sealed-<name>.json, quick.json), relative to the checkout or the main checkout."
+        },
+        "sealed": {
+          "$ref": "#/$defs/template",
+          "description": "The sealed result file name, e.g. sealed-{name}.json."
+        }
+      }
+    },
+    "records": {
+      "type": "object",
+      "description": "Files a test-only change may carry because they change no behaviour.",
+      "additionalProperties": false,
+      "properties": {
+        "paths": {
+          "$ref": "#/$defs/regexList",
+          "description": "Records files: rulings, decisions."
+        },
+        "seals": {
+          "$ref": "#/$defs/regexList",
+          "description": "Seal records (hash tables): accepted only as a verified reseal."
+        },
+        "plans": {
+          "$ref": "#/$defs/regexList",
+          "description": "Plan files: accepted only when the change stays inside ## Held, Merge: and Version: lines."
+        }
+      }
+    },
+    "freshness": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "stale": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/regex"
+          },
+          "description": "A result stays fresh across commits that change none of these paths (product, test machinery, dependencies). Required: without it every old result would count as fresh."
+        }
+      },
+      "required": [
+        "stale"
+      ]
+    },
+    "infra": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "test": {
+          "$ref": "#/$defs/regex",
+          "description": "A failing test's first lines match: the failure is infrastructure, never a red."
+        },
+        "gate": {
+          "$ref": "#/$defs/regex",
+          "description": "A failed gate job's text matches: rerun it once, never red."
+        }
+      },
+      "required": [
+        "test",
+        "gate"
+      ],
+      "description": "Required: without it an infrastructure failure would count as a real red."
+    },
+    "triage": {
+      "type": "object",
+      "description": "Every failing sealed test into one class. The first class whose pattern matches decides; else the default.",
+      "additionalProperties": false,
+      "properties": {
+        "bootReport": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "dirs": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "name": {
+              "type": "string"
+            }
+          }
+        },
+        "moduleOfTest": {
+          "$ref": "#/$defs/regexList",
+          "description": "A test's full name to its module, group 1."
+        },
+        "classes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "patterns"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "enum": [
+                  "not-built",
+                  "wiring",
+                  "suspect-test"
+                ]
+              },
+              "owner": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "needsBoot": {
+                "type": "boolean"
+              },
+              "patterns": {
+                "$ref": "#/$defs/regexList"
+              }
+            }
+          },
+          "description": "May be empty: then every failing test is the default class."
+        },
+        "default": {
+          "type": "object",
+          "required": [
+            "name"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "const": "code"
+            },
+            "owner": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        }
+      },
+      "required": [
+        "classes",
+        "default"
+      ]
+    },
+    "counterfactual": {
+      "type": "object",
+      "description": "A counterfactual patch breaks the real input: product code only, never a test or a test double.",
+      "additionalProperties": false,
+      "properties": {
+        "product": {
+          "$ref": "#/$defs/regex",
+          "description": "A product path."
+        },
+        "tests": {
+          "$ref": "#/$defs/regex",
+          "description": "A test path the patch may not touch."
+        },
+        "doubles": {
+          "$ref": "#/$defs/regex",
+          "description": "Words of a test double or a feature flag in the changed lines."
+        }
+      },
+      "required": [
+        "product",
+        "tests",
+        "doubles"
+      ]
+    },
+    "failFirst": {
+      "type": "object",
+      "description": "Fail-first: on the pre-build base every sealed test must fail, and for the expected reason. verify fail-first classifies each failing test by these patterns.",
+      "required": [
+        "expected",
+        "wrong"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "expected": {
+          "$ref": "#/$defs/regex",
+          "description": "The failure says the code is not there yet (an assertion on a missing result, a not-built stub, a missing export)."
+        },
+        "wrong": {
+          "$ref": "#/$defs/regex",
+          "description": "The failure is for another reason (setup, fixture, infrastructure, a compile error): the tests go back to the sealer."
+        },
+        "notBuilt": {
+          "$ref": "#/$defs/regex",
+          "description": "Optional: the product's own not-built words, which make a failure expected even when a wrong signal is also present."
+        }
+      }
+    },
+    "commands": {
+      "type": "object",
+      "description": "Shell commands, run from the checkout that holds the sealed tests. Empty or missing: that step reports NOT RUN.",
+      "additionalProperties": false,
+      "properties": {
+        "sealLint": {
+          "type": "string",
+          "description": "The seal lint, slot {module}; prints file:line findings."
+        },
+        "runItem": {
+          "type": "string",
+          "description": "Runs an item's sealed tests and writes run.out and its sealed result into {out}; slots {folder} {out} {job}. fail-first runs it on the pre-build base."
+        },
+        "runCriterion": {
+          "type": "string",
+          "description": "Runs the tests of one criterion, slot {filter}."
+        },
+        "submit": {
+          "type": "string",
+          "description": "Queues a heavy run, slots {name} {tip} {run} {result}. Without it, test --run prints the command only."
+        },
+        "registerText": {
+          "type": "string",
+          "description": "Prints a criterion's register text, slot {id}; verify brief checks the brief quotes it word for word."
+        }
+      }
+    },
+    "hints": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "collect": {
+          "type": "string",
+          "description": "How to fetch a job's results from where it ran, slots {job} {dest}."
+        }
+      }
+    },
+    "modules": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The modules, in build order."
+    },
+    "databases": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "shared": {
+          "type": "string",
+          "description": "The one seeded test database."
+        },
+        "lanes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Database lanes: copies a heavy run takes one at a time."
+        }
+      }
+    },
+    "window": {
+      "type": "object",
+      "description": "When heavy runs may start.",
+      "additionalProperties": false,
+      "properties": {
+        "start": {
+          "type": "string"
+        },
+        "end": {
+          "type": "string"
+        },
+        "zone": {
+          "type": "string"
+        }
+      }
+    },
+    "register": {
+      "type": "object",
+      "description": "The requirements register.",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "cite": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "regex": {
+      "type": "string",
+      "minLength": 1,
+      "format": "regex"
+    },
+    "regexList": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/regex"
+      }
+    },
+    "template": {
+      "type": "string",
+      "minLength": 1
+    }
+  }
+}
