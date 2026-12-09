@@ -1,5 +1,7 @@
 # A questionnaire for the owner or a named expert
 
+State: proven on one project (owner questions in batches since November 2026; no measured effect recorded)
+
 For the decisions only the owner or a human expert can make.
 
 1. **One file per recipient and occasion,** `factory/decisions/questions-<date>-<words>.md`: a title, its purpose, and one paragraph of context for someone who has not followed the work.

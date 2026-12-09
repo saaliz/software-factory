@@ -8,12 +8,13 @@
 //   behind   the project's file is the version at KIT_VERSION and the kit has changed it since
 //   local    the project's file is neither: edited in the project, or from a commit KIT_VERSION does not name
 //   missing  a kit-owned file under factory/ the installer would write, which the project does not have
+//   differs  the project has no KIT_VERSION, so a file that is not the kit's cannot be told behind from local: it is listed as differing
 // A file that already equals the kit at --ref is current, whatever KIT_VERSION says. Files a project fills in (AGENTS.md, project.md,
 // affected.json, review-cap.json, council seats, the harness settings) are the project's and are never compared.
 // Without the kit checkout the files are not compared, and it says so.
 // It also reports the session's own skills: any file under the skills folder (default .claude/skills) that is untracked, or
-// differs from the project's main branch (--main, else origin/HEAD, main or master). A session reading those is not working
-// from the skills the project has agreed.
+// differs from the project's own main branch (--main, else the local main or master, else origin/HEAD: a remote can be far
+// behind the main branch the project works on). A session reading those is not working from the skills the project has agreed.
 // Exit 0 when nothing is behind, local or missing; exit 1 otherwise; exit 2 on bad usage or an unreadable kit.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -51,13 +52,13 @@ export function showAll(repo, commit, paths) {
 
 const firstRef = (repo, refs) => refs.find((ref) => git(repo, 'rev-parse', '--verify', '-q', `${ref}^{commit}`).ok) ?? null;
 
-/** Kit-owned files the project differs on, by kind. { behind, local, missing, current, ahead } as lists of destinations. */
+/** Kit-owned files the project differs on, by kind. { behind, local, missing, current, differs } as lists of destinations. With no version, what is not current differs. */
 export async function compareFiles(root, kit, version, hostSkills = '.claude/skills', ref = DEFAULT_REF) {
   const target = git(kit, 'rev-parse', '--verify', '-q', `${ref}^{commit}`);
   if (!target.ok) throw new Error(`the kit checkout ${kit} has no ${ref}: fetch the kit (git fetch), or name the ref with --ref`);
   const head = target.out;
   const checkout = { head: git(kit, 'rev-parse', 'HEAD').out, branch: git(kit, 'rev-parse', '--abbrev-ref', 'HEAD').out };
-  const commit = git(kit, 'rev-parse', '--verify', '-q', `${version}^{commit}`);
+  const commit = version ? git(kit, 'rev-parse', '--verify', '-q', `${version}^{commit}`) : { ok: true, out: '' };
   if (!commit.ok) throw new Error(`KIT_VERSION ${version} is not a commit in the kit checkout ${kit}: fetch the kit, or sync from a commit it has`);
   const init = path.join(kit, 'init.mjs');
   if (!fs.existsSync(init)) throw new Error(`${kit} is not a kit checkout: no init.mjs`);
@@ -67,14 +68,15 @@ export async function compareFiles(root, kit, version, hostSkills = '.claude/ski
   const skillsDir = fs.existsSync(path.join(root, hostSkills)) ? hostSkills : 'none';
   const owned = plan({ profile, skillsDir }).filter(([dest, src]) => src.from && !PROJECT_OWNED.has(dest));
   const froms = [...new Set(owned.map(([, src]) => src.from))];
-  const atVersion = showAll(kit, commit.out, froms);
+  const atVersion = commit.out ? showAll(kit, commit.out, froms) : {};
   const atHead = showAll(kit, head, froms);
-  const r = { version: commit.out, ref, head, checkout, behind: [], local: [], missing: [], current: [] };
+  const r = { version: commit.out, ref, head, checkout, behind: [], local: [], missing: [], current: [], differs: [] };
   for (const [dest, { from }] of owned) {
     const file = path.join(root, dest);
     if (!fs.existsSync(file)) { if (dest.startsWith('factory/')) r.missing.push(dest); continue; }
     const mine = fs.readFileSync(file);
     if (same(mine, atHead[from])) r.current.push(dest);
+    else if (!commit.out) r.differs.push(dest);
     else if (same(mine, atVersion[from])) r.behind.push(dest);
     else r.local.push(dest);
   }
@@ -84,8 +86,8 @@ export async function compareFiles(root, kit, version, hostSkills = '.claude/ski
 /** Files under the skills folder that are untracked or differ from the main branch, as one entry per skill. */
 export function localSkills(root, skillsDir, main) {
   if (!git(root, 'rev-parse', '--is-inside-work-tree').ok) return { note: 'not a git checkout: the skills were not compared with a main branch', skills: [] };
-  const ref = main ?? firstRef(root, ['origin/HEAD', 'main', 'master']);
-  if (!ref) return { note: 'no origin/HEAD, main or master to compare the skills with (--main <ref>)', skills: [] };
+  const ref = main ?? firstRef(root, ['main', 'master', 'origin/HEAD']);
+  if (!ref) return { note: 'no main, master or origin/HEAD to compare the skills with (--main <ref>)', skills: [] };
   const by = new Map();
   const note = (file, how) => {
     const rest = file.slice(skillsDir.replace(/\/$/, '').length + 1);
@@ -110,12 +112,13 @@ export async function kitcheck(root, { kit, ref = DEFAULT_REF, main, skillsDir =
   const version = fs.existsSync(vFile) ? fs.readFileSync(vFile, 'utf8').trim().split(/\s+/)[0] : '';
   let summary = '';
   if (!version) problems.push('no factory/KIT_VERSION: the kit commit this project was synced from is not recorded (init.mjs writes it; after a sync, write it by hand)');
-  if (version && kit) {
+  if (kit) {
     const r = await compareFiles(root, kit, version, skillsDir, ref);
     r.behind.forEach((d) => problems.push(`behind: ${d} (the kit has changed it since ${r.version.slice(0, 8)})`));
     r.local.forEach((d) => problems.push(`local: ${d} differs from the kit at ${r.version.slice(0, 8)} and from ${r.ref} ${r.head.slice(0, 8)}`));
+    r.differs.forEach((d) => problems.push(`differs: ${d} is not the kit's file at ${r.ref} ${r.head.slice(0, 8)} (with no KIT_VERSION it cannot be told whether the kit or the project changed it)`));
     r.missing.forEach((d) => problems.push(`missing: ${d} (the kit installs it)`));
-    summary = `${r.current.length} kit files current with kit ${r.ref} ${r.head.slice(0, 8)}; synced from ${r.version.slice(0, 8)}`;
+    summary = `${r.current.length} kit files current with kit ${r.ref} ${r.head.slice(0, 8)}; ${r.version ? `synced from ${r.version.slice(0, 8)}` : 'no version recorded'}`;
     if (r.checkout.head !== r.head) notes.push(`the kit checkout is on ${r.checkout.branch} at ${r.checkout.head.slice(0, 8)}, not at ${r.ref} (${r.head.slice(0, 8)}): the files were compared with ${r.ref}`);
   } else if (version) notes.push(`kit files were not compared: no kit checkout given (--kit <dir> or FACTORY_KIT); the project says it was synced from ${version.slice(0, 8)}`);
   const s = localSkills(root, skillsDir, main);

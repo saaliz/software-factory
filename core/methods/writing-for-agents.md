@@ -1,5 +1,7 @@
 # Writing for agents
 
+State: proven on one project (every brief since November 2026; no measured effect recorded)
+
 For anything an agent reads: briefs, `AGENTS.md`, skills, handoffs. Every line is paid for on every call it is loaded. Where Matt Pocock's `writing-for-agents` skill is installed, load it before writing a brief; this file is the kit's short form of it (first project, 23 November 2026: every brief written with it).
 
 1. **One meaning, one place.** Point to the file that holds a rule; never restate it.

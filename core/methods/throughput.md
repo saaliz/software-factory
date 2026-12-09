@@ -1,5 +1,7 @@
 # Throughput: what sets the ceiling
 
+State: proven on one project (the first: it found the machine, not the lanes, set the ceiling)
+
 To test a proposed improvement against a fixed clock and actual delivery evidence, run a [time-boxed delivery trial](delivery-trial.md).
 
 One session on the high tier, when about ten packages have merged (a package is one work item), when criteria proven an hour stop rising though sessions were added, and before adding a lane or a machine. It measures first and proposes second. It changes no rule, no sealed test and nothing on the main branch.

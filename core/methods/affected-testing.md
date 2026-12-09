@@ -1,5 +1,7 @@
 # Affected tests during repairs
 
+State: proposed, not yet run, review by 2027-01-05
+
 After a defect fix, run the regression for the changed behavior and the small direct contract checks for its callers. Repair feedback defaults to this scope, not the whole module, package or repository command. Compile/type, static, seal, source and boundary checks still apply. At the project's explicit delivery, candidate and release checkpoints, run the full commands those gates require. A targeted green run never marks a package, module or release complete.
 
 ## Configure once, review each change

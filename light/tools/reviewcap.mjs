@@ -137,11 +137,14 @@ export function executablePaths(repo, branch, base) {
 /** A branch name without refs/heads/, refs/remotes/ or origin/: the spellings of one branch compare equal. */
 export const normBranch = (b) => String(b ?? '').trim().replace(/^refs\/(heads|remotes)\//, '').replace(/^origin\//, '');
 
+/** One spelling per folder: through a link, in a Windows short name or in another case it is the same folder. */
+export const realDir = (p) => { try { return fs.realpathSync.native(path.resolve(p)); } catch { return path.resolve(p); } };
+
 /** The project's one ledger: <top of the git common dir>/.local/factory/usage.jsonl, shared by every worktree; the repo's own when it is not a git repository. */
 export function sharedLedger(repo) {
   const r = git(repo, 'rev-parse', '--path-format=absolute', '--git-common-dir');
   const top = r.status === 0 && r.stdout.trim() ? path.dirname(r.stdout.trim()) : repo;
-  return path.join(top, '.local', 'factory', 'usage.jsonl');
+  return path.join(realDir(top), '.local', 'factory', 'usage.jsonl');
 }
 
 /** The review records the ledger holds for the branch. */

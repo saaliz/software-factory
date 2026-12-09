@@ -1,5 +1,7 @@
 # Deep modules and real seams
 
+State: proven on one project (in the build and ready briefs since November 2026; no measured effect recorded)
+
 For anyone designing or judging an interface between two parts.
 
 1. **Deep beats shallow.** A good interface is small and hides a lot. The interface is everything a caller must know: types, rules that always hold, order, failure answers, settings, speed.

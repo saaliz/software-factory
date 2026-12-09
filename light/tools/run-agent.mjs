@@ -28,7 +28,7 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { canStart, recordStep } from './plan.mjs';
-import { reviewCap, normBranch, sharedLedger } from './reviewcap.mjs';
+import { reviewCap, normBranch, sharedLedger, realDir } from './reviewcap.mjs';
 
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const usageOf = (input, output, cacheRead, cacheWrite) => ({ input: num(input), output: num(output), cacheRead: num(cacheRead), cacheWrite: num(cacheWrite) });
@@ -295,8 +295,13 @@ export async function runAgent(opts, { spawnImpl = spawn, spawnSyncImpl = spawnS
   // The ledger counts tokens; it never keeps the answer.
   const { result: _answer, ...line } = rec;
   // A review is counted from the project ledger, so it is written there too (once, when the two are the same file).
-  const ledgers = new Set([path.join(cwd, '.local', 'factory', 'usage.jsonl'), ...(tag.kind === 'review' ? [projectLedger] : [])]);
-  for (const f of ledgers) { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.appendFileSync(f, `${JSON.stringify(line)}\n`); }
+  // "The same file" is judged by the real folder: two spellings of one path (a link, a Windows short name) must not write the line twice.
+  const ledgers = new Set();
+  for (const f of [path.join(cwd, '.local', 'factory', 'usage.jsonl'), ...(tag.kind === 'review' ? [projectLedger] : [])]) {
+    fs.mkdirSync(path.dirname(f), { recursive: true });
+    ledgers.add(path.join(realDir(path.dirname(f)), path.basename(f)));
+  }
+  for (const f of ledgers) fs.appendFileSync(f, `${JSON.stringify(line)}\n`);
   fs.rmSync(runningFile, { force: true });
   return { record: rec, file, ...(tag.plan ? { recorded: recordRun(opts, rec, file) } : {}) };
 }

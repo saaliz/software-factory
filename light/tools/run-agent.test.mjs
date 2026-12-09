@@ -332,7 +332,7 @@ test('the command line refuses a run that names neither a plan step nor a reason
 });
 
 function reviewRepo() {
-  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'run-agent-')));
+  const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'run-agent-')));
   const sh = (...a) => { const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: dir, encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); };
   sh('init', '-q', '-b', 'main'); fs.writeFileSync(path.join(dir, 'README.md'), 'x\n'); sh('add', '-A'); sh('commit', '-q', '-m', 'start');
   for (const [b, p] of [['docs-b', 'docs/b.md'], ['docs-contract', 'docs/contracts/c.md']]) {
@@ -362,6 +362,15 @@ test('a review run is recorded as kind review with its branch and change kind; t
   const plain = await runAgent({ cli: 'cursor', model: 'm', cwd, prompt: 'P', name: 'p', noPlan: 'x' }, { spawnImpl: okRun('ok'), spawnSyncImpl: signedIn });
   assert.equal(plain.record.kind, undefined);
   await assert.rejects(runAgent({ cli: 'cursor', model: 'm', cwd, prompt: 'P', name: 'p', noPlan: 'x', ownerOverride: 'OR-1' }), /belong to --review-of/);
+});
+
+test('a review run from a folder reached by another name writes its line once', async () => {
+  const dir = reviewRepo();
+  const cwd = `${dir}-link`;
+  fs.symlinkSync(dir, cwd, 'junction');
+  await runAgent({ cli: 'cursor', model: 'm', cwd, prompt: 'P', name: 'rv1', noPlan: 'a review outside any plan', reviewOf: 'docs-b', readOnly: true }, { spawnImpl: okRun('ok'), spawnSyncImpl: signedIn });
+  fs.rmSync(cwd, { force: true });
+  assert.equal(fs.readFileSync(path.join(dir, '.local/factory/usage.jsonl'), 'utf8').trim().split('\n').length, 1);
 });
 
 test('the command line refuses a third docs review with exit 4 and names --owner-override', () => {
@@ -403,8 +412,8 @@ test('F9: reviews are counted by branch whatever the spelling, and from one ledg
   const git = (...a) => { const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd, encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); };
   git('worktree', 'add', '-q', '-b', 'wt-a', path.join(cwd, '..', `${path.basename(cwd)}-a`), 'main');
   git('worktree', 'add', '-q', '-b', 'wt-b', path.join(cwd, '..', `${path.basename(cwd)}-b`), 'main');
-  const wtA = fs.realpathSync(path.join(cwd, '..', `${path.basename(cwd)}-a`));
-  const wtB = fs.realpathSync(path.join(cwd, '..', `${path.basename(cwd)}-b`));
+  const wtA = fs.realpathSync.native(path.join(cwd, '..', `${path.basename(cwd)}-a`));
+  const wtB = fs.realpathSync.native(path.join(cwd, '..', `${path.basename(cwd)}-b`));
   const go = (where, name, branch) => runAgent({ cli: 'cursor', model: 'm', cwd: where, prompt: 'P', name, noPlan: 'r', reviewOf: branch, readOnly: true }, { spawnImpl: okRun('ok'), spawnSyncImpl: signedIn });
   await go(wtA, 'a1', 'docs-b');
   await go(wtB, 'b1', 'refs/heads/docs-b'); // another worktree, another spelling: still the second review

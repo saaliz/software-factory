@@ -1,5 +1,7 @@
 # The project orchestration heartbeat
 
+State: trial on one project since 2026-11-30, review by 2026-12-22
+
 ## Start or take over orchestration
 
 In both Factory profiles, the designated project orchestrator sets up its heartbeat on first start and verifies it on takeover. Do this as part of starting supervision, without waiting for the owner to ask. A worker, lane, installer or shared Factory maintenance chat leaves registration to the project's orchestration chat.

@@ -1,5 +1,7 @@
 # The thick cut: the order of work, from interfaces to a walked screen
 
+State: proposed, not yet run, review by 2027-01-05
+
 This is an optional historical recipe for products with screens and a database, not the factory default. For other product shapes use `layered-build.md` and the project profile. Its sizing estimates below do not override the gate's configured cap (15 by default); adopt a larger cap explicitly before using them.
 
 For the orchestrator and every brief of a cut, when work is counted in criteria merged while nothing new can be done by a person; when many modules are open and none is finished; when work items wait on providers nobody has built. `parts-not-whole.md` measures that state; this is the order of work that follows from it. **Proposed, not yet run:** adopted on the factory's first project on 22 November 2026 by its owner, before any cut had been built by it, and amended there on 23 November 2026 (steps 2 and 4 together, two cuts at once, bigger cuts) before any cut had merged. The owner's word is needed to adopt it, because it changes the order of work and what proves a merge.

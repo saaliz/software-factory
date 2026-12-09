@@ -1,5 +1,7 @@
 # Diagnosing a defect
 
+State: proven on one project (in use since November 2026; no measured effect recorded)
+
 For a failing test, a flaky test, a slow test or endpoint, anything that "fails only sometimes". Go through the gates in order; a gate is passed only by its evidence.
 
 1. **The loop.** One command that goes red on the exact symptom, quick, run once already. A flaky failure gets a loop that repeats it until it fails. A slow one gets a baseline in seconds and a profile before any guess: on the second project three quarters of a five-minute documentation build was one YAML parser written in the scripting language, and the same library's C parser gave byte-identical output in a quarter of the time. No theory before the loop exists. *Evidence:* the command and its output.

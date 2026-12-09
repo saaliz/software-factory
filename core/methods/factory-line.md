@@ -1,5 +1,7 @@
 # The factory line: everyone adds to the final rollout
 
+State: proposed, not yet run, review by 2027-01-05
+
 Read by the orchestrator once, and by any session that finds a defect made at an earlier step. It names the stations, the rule for defects, when to call the council, and what the line is measured by.
 
 THE PRINCIPLE. Every step of the work is a station on one line, and nobody's output counts until it reaches the rollout: a journey step that runs, is walked through, is accepted and is on the main branch. Each station takes a defined input, adds one thing the rollout needs, and passes it on only through its exit check.

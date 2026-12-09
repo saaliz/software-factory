@@ -15,7 +15,7 @@ const sh = (cwd, ...args) => {
 const commit = (cwd, file) => { fs.writeFileSync(path.join(cwd, file), file); sh(cwd, 'add', '.'); sh(cwd, 'commit', '-q', '-m', file); };
 
 const repo = () => {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'factory-orphans-')));
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'factory-orphans-')));
   sh(root, 'init', '-q', '-b', 'main');
   fs.mkdirSync(path.join(root, 'factory'));
   fs.mkdirSync(path.join(root, 'work', '01-done'), { recursive: true });
@@ -54,7 +54,7 @@ test('a branch with no commit for longer than the idle days is idle', () => {
 
 test('a detached worktree is a review copy left behind; nothing is deleted', () => {
   const root = repo();
-  const copy = path.join(fs.realpathSync(os.tmpdir()), `factory-orphans-copy-${process.pid}-${Date.now()}`);
+  const copy = path.join(fs.realpathSync.native(os.tmpdir()), `factory-orphans-copy-${process.pid}-${Date.now()}`);
   sh(root, 'worktree', 'add', '-q', '--detach', copy, 'main');
   const f = findings(root, { now: Date.now() });
   assert.ok(f.some((x) => x.kind === 'worktree detached' && path.resolve(x.name) === copy));
@@ -69,7 +69,7 @@ test('a detached worktree is a review copy left behind; nothing is deleted', () 
 const quiet = { processesIn: () => ({ checked: true, found: [] }), mountsIn: () => ({ checked: true, absent: false, found: [] }) };
 
 function withWorktree(branch, { merge = false } = {}) {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'factory-wt-')));
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'factory-wt-')));
   sh(root, 'init', '-q', '-b', 'main');
   fs.mkdirSync(path.join(root, 'factory'));
   fs.writeFileSync(path.join(root, '.gitignore'), '.local/\nnode_modules/\n');
@@ -128,6 +128,18 @@ test('dry run changes nothing; the main checkout and unknown paths are refused',
   assert.ok(r.archived.includes('.local/journal.md'));
   assert.match(removeWorktree(root, root, { probes: quiet }).refused[0], /main checkout/);
   assert.match(removeWorktree(root, os.tmpdir(), { probes: quiet }).refused[0], /not a worktree/);
+});
+
+test('a worktree named through a linked folder is the same worktree', () => {
+  const { root, wt } = withWorktree('linked', { merge: true });
+  // The folder above the worktree reached by another name: a link here, a short name (RUNNER~1) on Windows.
+  // The link sits in a folder of its own: beside the temp folder (/tmp on Linux) nothing may be written.
+  const above = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'factory-above-')), 'up');
+  fs.symlinkSync(path.dirname(wt), above, 'junction');
+  const r = removeWorktree(root, path.join(above, path.basename(wt)), { probes: quiet, dryRun: true });
+  fs.rmSync(above, { force: true });
+  assert.deepEqual(r.refused, []);
+  assert.ok(r.archived.includes('.local/journal.md'));
 });
 
 test('docker not installed is a note; docker or lsof failing to answer refuses', () => {
