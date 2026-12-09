@@ -16,6 +16,7 @@ The first release with a version. Before it a project could not tell which kit i
 **Changed**
 - `kitcheck.mjs` compares the kit's files even when a project has no `factory/KIT_VERSION` (each file that is not the kit's is listed as `differs`), and compares a project's skills with its own main branch before its remote.
 - `factory/KIT_VERSION` holds the kit commit, then a space and the release. The commit is still first.
+- `orphans.mjs`, `run-agent.mjs`, `reviewcap.mjs` and the harness's `signals.mjs` compare folders by their real path. One folder reached by two names (through a link, or in a Windows short name such as `RUNNER~1`) used to be refused as "not a worktree of this project", had its review counted twice in the ledger, or failed a worker's checkout check.
 
 **What a project must do**
 - **A project installed before this release** has no release in its `factory/KIT_VERSION`, and may have no such file at all. Run `--upgrade --dry-run` first and read its lists. With no `factory/KIT_VERSION`, name the kit commit the project came from with `--from <commit>`; without it nothing is replaced, because a file the project changed cannot be told from an old one.
@@ -24,6 +25,7 @@ The first release with a version. Before it a project could not tell which kit i
 - **`init.mjs`:** gains `--upgrade`. It reads the new files from the kit's HEAD, never from an uncommitted edit, so commit or pull the kit first. It refuses a project that came from a commit this kit does not have behind it. It writes nothing through a link or over a folder and lists such a path as kept. A host skills folder other than `.claude/skills` or `.agents/skills` must be named again with `--skills-dir`. A project with no `factory/skills` folder keeps its one copy.
 - **`kitcheck.mjs`:** now lists `differs` lines for a project with no `factory/KIT_VERSION`, where it used to compare nothing; expect a longer list the first time. It compares skills with the local `main` or `master` before `origin/HEAD`.
 - **`factory/KIT_VERSION`:** the commit, then the release. A script that reads the whole line as a commit must take the first word.
+- **`orphans.mjs`, `run-agent.mjs`, `reviewcap.mjs`, `signals.mjs`:** nothing to do. A worktree, a ledger or a checkout named through a link or a Windows short name is now recognised as the same folder.
 - **Every other tool** (the gate, the seal, the plan check and the rest): unchanged in this release.
 - **Skills:** none changed in this release. A skill a project has changed is kept and listed like any other file.
 - **Methods:** every method gains a `State:` line under its title, so every method file a project has not changed is updated. A project that keeps its own methods need not add the line.

@@ -18,7 +18,7 @@ const write = (root, rel, text = 'x\n') => { fs.mkdirSync(path.dirname(path.join
 
 /** A repository with a sealed item, the shared task-ID commit-msg hook, and a second worktree to work in. */
 function repo({ worktreeConfig = true, preCommit = false } = {}) {
-  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'rolehook-')));
+  const base = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'rolehook-')));
   const main = path.join(base, 'main');
   fs.mkdirSync(main);
   sh(main, 'init', '-q', '-b', 'main');
@@ -221,7 +221,8 @@ test('F3: a symlinked repository hook keeps firing, and so does a hook from a gl
   fs.mkdirSync(gdir);
   fs.renameSync(path.join(glob.hooks, 'commit-msg'), path.join(gdir, 'commit-msg'));
   const gcfg = path.join(path.dirname(glob.main), 'gitconfig');
-  fs.writeFileSync(gcfg, `[core]\n\thooksPath = ${gdir}\n`);
+  // Forward slashes: a backslash in a git config value starts an escape, and git reads C:/... on Windows.
+  fs.writeFileSync(gcfg, `[core]\n\thooksPath = ${gdir.replace(/\\/g, '/')}\n`);
   const prior = process.env.GIT_CONFIG_GLOBAL;
   process.env.GIT_CONFIG_GLOBAL = gcfg;
   try {

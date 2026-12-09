@@ -26,7 +26,7 @@ function required(value, label) {
 export function projectPath(root, relative) {
   required(relative, 'project-relative path');
   if (path.isAbsolute(relative) || relative.includes(':') || relative.split(/[\\/]/).includes('..')) throw Error('Expected project-relative path');
-  let current = fs.realpathSync(root);
+  let current = fs.realpathSync.native(root);
   for (const part of relative.split(/[\\/]/).filter(p => p && p !== '.')) {
     current = path.join(current, part);
     if (fs.lstatSync(current, { throwIfNoEntry: false })?.isSymbolicLink()) throw Error('Signal path crosses a link');
@@ -53,7 +53,7 @@ const list = dir => fs.existsSync(dir) ? fs.readdirSync(dir).sort() : [];
 const json = value => JSON.stringify(value, null, 2) + '\n';
 
 export function signals(root, { now = () => Date.now(), staleMinutes = 30 } = {}) {
-  root = fs.realpathSync(root);
+  root = fs.realpathSync.native(root);
   if (!Number.isFinite(staleMinutes) || staleMinutes <= 0) throw Error('Expected positive staleMinutes');
   const at = () => new Date(now()).toISOString();
   const file = suffix => projectPath(root, 'tmp/ci/factory-signals/' + suffix);

@@ -334,7 +334,7 @@ test('the kit has a release: a VERSION, and a CHANGELOG entry that says what it 
 
 /** A throwaway copy of the kit with its own git history, so an upgrade can be tried between two of its commits. */
 async function kitCopy(t) {
-  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'factory-kit-')));
+  const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'factory-kit-')));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   fs.cpSync(KIT, dir, { recursive: true, filter: (src) => !['.git', '.claude', 'node_modules', '.local'].includes(path.basename(src)) });
   const git = (...args) => { const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'core.autocrlf=false', ...args], { cwd: dir, encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); return r.stdout.trim(); };

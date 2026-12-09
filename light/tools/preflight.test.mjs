@@ -22,7 +22,7 @@ const commit = (root, files, msg) => { for (const [f, t] of Object.entries(files
 // lane-b: edits the service file, adds 0003_add_audit.sql (same number, different file).
 // quiet: touches nothing named.
 const repo = (t) => {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'factory-preflight-')));
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'factory-preflight-')));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   sh(root, 'init', '-q', '-b', 'main');
   commit(root, {

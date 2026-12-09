@@ -12,7 +12,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const TOOL = path.join(here, 'kitcheck.mjs');
 const sh = (cwd, ...args) => { const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd, encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); return r.stdout.trim(); };
 const write = (root, rel, text) => { fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true }); fs.writeFileSync(path.join(root, rel), text); };
-const tmp = () => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'kitcheck-')));
+const tmp = () => fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'kitcheck-')));
 
 // A small kit: an init.mjs that lists what it installs, three kit files and one template, in two commits.
 const KIT_INIT = `export const plan = ({ skillsDir = '.claude/skills' } = {}) => [
