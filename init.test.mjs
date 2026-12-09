@@ -439,6 +439,24 @@ test('an upgrade keeps a project\'s layout: one that holds its skills in a host 
   assert.deepEqual(k.mod.upgrade(both).updated.sort(), ['.claude/skills/planning/SKILL.md', 'factory/skills/planning/SKILL.md']);
 });
 
+test('an upgrade names a file the project fills in and does not have, and writes neither it nor one the project has', async (t) => {
+  if (spawnSync('git', ['--version']).status !== 0) return t.skip('no git on this machine');
+  const k = await kitCopy(t);
+  const target = fresh();
+  k.mod.install(target);
+  // A project from before the line's config: no factory/line.json. Its review cap is its own.
+  fs.rmSync(path.join(target, 'factory/line.json'));
+  fs.writeFileSync(path.join(target, 'factory/review-cap.json'), '{"docRoots":["handbook/"],"protected":[]}\n');
+  fs.appendFileSync(path.join(k.dir, 'core/line.template.json'), '\n');
+  fs.appendFileSync(path.join(k.dir, 'core/review-cap.json'), '\n');
+  k.git('add', '-A'); k.git('commit', '-q', '-m', 'v2');
+  const r = k.mod.upgrade(target);
+  assert.deepEqual(r.fillIn, ["factory/line.json  (the kit's core/line.template.json)"]);
+  assert.equal(fs.existsSync(path.join(target, 'factory/line.json')), false);
+  assert.match(text(target, 'factory/review-cap.json'), /handbook/);
+  assert.ok(![...r.added, ...r.updated, ...r.kept.map((x) => x.dest)].some((d) => /line\.json|review-cap\.json/.test(d)));
+});
+
 test('with no recorded version an upgrade replaces nothing, until the commit the project came from is named', async (t) => {
   if (spawnSync('git', ['--version']).status !== 0) return t.skip('no git on this machine');
   const k = await kitCopy(t);

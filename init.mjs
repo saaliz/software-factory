@@ -154,7 +154,7 @@ export function install(target, { dryRun = false, profile, marketplace, skillsDi
 }
 
 // What the installer writes from a template for the project to fill in or own: an upgrade never touches these.
-const PROJECT_OWNED = new Set(['AGENTS.md', 'CLAUDE.md', 'factory/project.md', 'factory/affected.json', 'factory/process.json', 'factory/council/SEATS.md',
+const PROJECT_OWNED = new Set(['AGENTS.md', 'CLAUDE.md', 'factory/project.md', 'factory/affected.json', 'factory/process.json', 'factory/line.json', 'factory/council/SEATS.md',
   'factory/review-cap.json', 'factory/harness.json', '.claude/settings.json']);
 const norm = (buf) => (buf && !buf.subarray(0, 8000).includes(0) ? Buffer.from(buf.toString('utf8').replace(/\r\n/g, '\n')) : buf);
 const same = (a, b) => Boolean(a && b) && Buffer.compare(norm(a), norm(b)) === 0;
@@ -210,6 +210,7 @@ function oldDests(from, profile, skillsDir) {
   let rest;
   if ((rest = under('core/methods/')) && !rest.includes('/')) return [`factory/methods/${rest}`];
   if ((rest = under('light/tools/')) && !rest.includes('/') && !rest.endsWith('.test.mjs')) return [`factory/tools/${rest}`];
+  if ((rest = under('core/schemas/')) && !rest.includes('/') && !rest.endsWith('.test.mjs')) return [`factory/schemas/${rest}`];
   if ((rest = under('light/skills/')) || (rest = under('skills/'))) return hosts.map((h) => `${h}/${rest}`);
   if (from === 'council/SKILL.md') return hosts.map((h) => `${h}/council/SKILL.md`);
   if ((rest = under('council/seats/')) && !rest.includes('/')) return [`factory/council/seats/${rest}`];
@@ -225,7 +226,9 @@ function oldDests(from, profile, skillsDir) {
 
 /**
  * Take the kit as it is now into a project that already has it. Returns what it did, by destination:
- * { from, to, release, added, updated, current, kept: [{ dest, why, here, kit }], removed }.
+ * { from, to, release, added, updated, current, kept: [{ dest, why, here, kit }], removed, fillIn }.
+ * fillIn: the files under factory/ a project fills in from a kit template and does not have. They are named, never written:
+ * an upgrade writes no file the project owns.
  */
 export function upgrade(target, { dryRun = false, from, skillsDir } = {}) {
   const root = path.resolve(target);
@@ -261,7 +264,8 @@ export function upgrade(target, { dryRun = false, from, skillsDir } = {}) {
   const atHead = filesAt(head, froms);
   const atOld = old ? filesAt(old, froms) : {};
   const r = { from: old, to: head, release: kitRelease(), skills: unmanaged ? 'no folder this upgrade manages (--skills-dir none)' : oneCopy ? hosts : `factory/skills${hosts === 'none' ? '' : ` and ${hosts}`}`,
-    added: [], updated: [], current: [], kept: [], removed: [], versionWritten: false, versionWhy: '' };
+    added: [], updated: [], current: [], kept: [], removed: [], versionWritten: false, versionWhy: '',
+    fillIn: plan({ profile, skillsDir: hosts }).filter(([dest, src]) => src.from && PROJECT_OWNED.has(dest) && dest.startsWith('factory/') && !there(dest)).map(([dest, src]) => `${dest}  (the kit's ${src.from})`) };
   // Decide everything first, reading only; write afterwards, so a surprise half-way leaves the project as it was.
   const writes = [];
   for (const [dest, src] of entries) {
@@ -330,6 +334,7 @@ if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process
     list(`${did}added: the kit ships them and the project had none`, r.added);
     list('kept: changed here, so not replaced (lines only here / only in the kit)', r.kept.map((k) => `${k.dest}  ${k.why}; ${k.here} / ${k.kit}`));
     list('the kit once shipped a file at each of these paths and no longer does: kept, remove them yourself if unused', r.removed);
+    list('the project fills these in and has none: not written; copy each from the kit and fill it in if the project uses what reads it', r.fillIn);
     if (!r.from) console.log('Nothing was replaced: with no kit commit to compare with, a changed file cannot be told from an old one. Name the commit the project came from: --from <commit>.');
     if (!r.versionWritten) console.log(`factory/KIT_VERSION ${dryRun ? 'would not be' : 'was not'} written: ${r.versionWhy}.`);
     console.log('CHANGELOG.md in the kit says what each release asks of a project.');

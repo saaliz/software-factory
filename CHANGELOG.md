@@ -11,6 +11,7 @@ The first release with a version. Before it a project could not tell which kit i
 - `node init.mjs <project folder> --upgrade [--dry-run] [--from <kit commit>]`. It replaces a kit file only where the project's copy still equals the kit's file at the commit the project came from. A file the project changed is kept and listed; a file the kit no longer ships is listed and never deleted; what a project fills in is never touched.
 - Every method opens with a `State:` line: proposed and not yet run, in trial on one project, proven on one project, or proven on two. A proposal and a trial carry a review date, and the kit's own test fails once it has passed.
 - A CI workflow that runs the kit's tests on macOS, Windows and Linux.
+- The line's config and the `verify` skill: `factory/line.json` (a template to fill in), the schemas and their checker under `factory/schemas/`, and the tools `line.mjs`, `verify.mjs`, `verify-rules.mjs` and `verify-causes.mjs`.
 - The project profile's "What applies here" list, and one line in the entry file: a rule that names a setting applies only where that setting is on.
 
 **Changed**
@@ -27,6 +28,7 @@ The first release with a version. Before it a project could not tell which kit i
 - **`factory/KIT_VERSION`:** the commit, then the release. A script that reads the whole line as a commit must take the first word.
 - **`orphans.mjs`, `run-agent.mjs`, `reviewcap.mjs`, `signals.mjs`:** nothing to do. A worktree, a ledger or a checkout named through a link or a Windows short name is now recognised as the same folder.
 - **Every other tool** (the gate, the seal, the plan check and the rest): unchanged in this release.
-- **Skills:** none changed in this release. A skill a project has changed is kept and listed like any other file.
+- **Skills:** `verify` is new and is added. No other skill changed in this release. A skill a project has changed is kept and listed like any other file.
+- **`factory/line.json`:** the project fills it in, so an upgrade never writes it. A project that has none is told so. To use `verify`, copy the kit's `core/line.template.json` to `factory/line.json` and fill in every `<...>`; `node factory/tools/line.mjs .` says when it holds. Add the `verify` row to the project's `AGENTS.md` from `core/AGENTS.template.md`.
 - **Methods:** every method gains a `State:` line under its title, so every method file a project has not changed is updated. A project that keeps its own methods need not add the line.
 - **`factory/project.md` and `AGENTS.md`:** the upgrade never touches them. Copy the "What applies here" list from the kit's `core/project.template.md`, and the one line before section 4 of `core/AGENTS.template.md`, by hand if you want them.
