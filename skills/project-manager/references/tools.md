@@ -13,7 +13,7 @@ The runner, role hooks, gate and landing commands the skill relies on. Moved her
 - It gives every model the same record (result, session, token counts) and appends to the usage ledger, so cost per work item is comparable across vendors.
 - **A builder session per work item**: its brief names only the item, the base commit and its scratch database, and says to read `factory/skills/builder/SKILL.md`; everything else (reading, planning, the self-proof ladder, the report) comes from that skill.
 - **Roles by model**: the builder, the test writer and the reviewer each run on a different model. The reviewer is never the author's model.
-- **Model tier by step**: high for spec, seal and review; middle for build; low for release. A step that fails twice moves up one tier; a third failure stops and asks.
+- **Model tier by step**: high for spec, seal and review; middle for build; low for release. A step that fails twice gets an independent audit of its requirement, test and code (the skill, section 4); there is never a third round.
 - Write each brief with the `writing-for-agents` skill.
 - **Signed-out CLIs fail loudly.** The runner checks the sign-in of each CLI that has a status command (Cursor, Codex, Claude) before a run; one without (Gemini) runs only with an explicit `--allow-unchecked-auth`, and its record says it was not checked. A signed-out CLI is recorded as an auth failure (`authFailed`, exit 3) and never started. A sign-in error in the output is never a result or a review verdict: rerun after signing in, or on another model.
 
