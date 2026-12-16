@@ -17,7 +17,7 @@ Analysis and implementation, 27 November 2026. The desired product is a kit a ne
 | Coordination roles were blurred | Fixed expert trio and vendor-specific worker assumptions | Tailored council perspectives; separate orchestrator, worker and decision responsibilities; second vendor optional |
 | Layer checks were overstated | Gate checks for `3-build.md`, not its internal layer evidence | Explicitly distinguish lifecycle enforcement from orchestrator/reviewer judgement |
 
-No local Graphify graph was available in this checkout. Findings came from targeted source reads and test execution, not graph evidence. The School ERP harness instruction is scoped to a different Git common directory and was not used here. Historical trials and illustrative rosters remain as provenance, not installed project defaults.
+No local Graphify graph was available in this checkout. Findings came from targeted source reads and test execution, not graph evidence. A project-specific harness instruction for another repository was out of scope and not used here. Historical trials and illustrative rosters remain as provenance, not installed project defaults.
 
 ## The reusable shape
 

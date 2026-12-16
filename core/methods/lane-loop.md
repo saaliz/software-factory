@@ -2,7 +2,7 @@
 
 State: trial on one project since 2026-12-07, review by 2026-12-22
 
-New 7 December 2026, in trial. The owner asked: "The lane should be self sufficient", and "what the lane decides should come for review to you to check for drift, too far and anything that requires a council deliberation".
+New 7 December 2026, in trial. The owner asked that the lane be self-sufficient, and that what the lane decides come back for review, to check for drift, for going too far and for anything that needs a council.
 
 **What.** One driver script per phase runs every module through its states without the orchestrator's hands. The driver runs under its own supervisor task, which restarts it and waits while a STOP file exists. The orchestrator reviews what the lane decided; it does not make each move.
 
@@ -25,7 +25,7 @@ There are also `writing` and `approving` (test repair), `diagnose`, `stalled` an
 Every state change is appended to a review file. A review script reads it from a cursor and flags:
 - **DRIFT:** a test change that removes or weakens an assertion, a criterion trait or adds a skip;
 - **TOO FAR:** a commit touching files outside its seat (a test writer in product code, a builder in `Mirror/` or the coordinator's files);
-- **COUNCIL:** `input-defect`, a refused repair, a question in a final answer, or a topic reserved for the owner (safeguarding, consent, money, real sends, security);
+- **COUNCIL:** `input-defect`, a refused repair, a question in a final answer, or a topic reserved for the owner (the profile's owner-only list, for example consent, money, real sends, protection of named people, security);
 - **STALL:** no movement past a limit.
 
 The orchestrator reads the flags, rules, and sets a state through an override file only when a ruling needs it.

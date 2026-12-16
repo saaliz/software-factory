@@ -37,12 +37,12 @@ Accepted decisions (ADRs) are settled: code works within them and never re-argue
 
 ## Data changes and the one database
 
-- **Schema:** stored data has one owner, the data coordinator, when the project has one (`core/methods/data-coordinator.md`).
+- **Schema:** stored data has one owner, the data coordinator, when the project has one (`factory/methods/data-coordinator.md`).
   - Write schema as new numbered migrations that only add: new tables, nullable or defaulted columns, indexes existing rows satisfy.
   - Removing, renaming or tightening goes in two steps, after the code that needs the old shape is gone.
   - Never edit an applied migration, not even its line endings.
 - **Doubles:** never write an in-memory copy of a table. A test double of another module that accepts writes must refuse what the real module refuses, with a parity test beside it.
-- **Tests:** all database-backed tests run on one database against one merged build, through the test coordinator (`core/methods/three-test-layers.md`).
+- **Tests:** where the project runs a test coordinator (`factory/methods/three-test-layers.md`, in trial), all database-backed tests run on one database against one merged build, through it.
 
 ## By area
 

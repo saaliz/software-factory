@@ -35,4 +35,4 @@ Added by the council skill at every full council: a helper given only a neutral 
 
 ## Reserved for the owner
 
-Anything irreversible, legal, financial or about safeguarding; the core data model; a real message to a parent or teacher; any change to the process.
+Anything irreversible, legal, financial or about the safety of a child; the core data model; a real message to a parent or teacher; any change to the process.

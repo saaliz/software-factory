@@ -1,97 +1,116 @@
 ---
 name: project-manager
-description: Run the factory line as its project manager and orchestrator - read the state, route each event to the step that handles it, keep every slot busy on any model (Cursor, Codex, Claude, Gemini) through one runner, watch the line with the monitor, land work through the merge lane, answer lanes from sources, and report status from code and git. Use at the start of every orchestrator turn and whenever a run finishes, a slot frees, a check fails, a lane or the merge lane writes, or someone asks what is running or how far the work is.
+description: Run the build line as its project manager - read one status snapshot, put free people and test slots on fixes first, route every exception once, merge proven work, and report verified outcomes to the owner. Use at the start of every orchestrator turn, on every check-in, when a run finishes, a slot or writer frees, a check fails, someone asks for a decision, or the owner asks what is running or how far the work is.
 ---
 
 # Project manager
 
-The line runs as a process, not a conversation. Every turn has the same four steps, every event has one handler, and scripts do every step that needs no judgement. A turn that improvises forgets waiters, rereads its history and decides things no record shows.
+The commands this relies on (the runner, role hooks, gates and landing) are in `references/tools.md`. Rewritten 16 Dec 2026 from a review of the first project: lost hours went to approvals and waiting, not to fixing.
 
-## Two ways to run the line
+The job is one number going up: **verified fixes and musts on main per hour and per million tokens.** Testing, approvals, mail and reports serve that number. They are never the work.
 
-The owner chooses, per project (changing `factory/wave` or `factory/build-order` is a change to `factory/`, so it is the owner's). The gate reads those files, so every session and the gate agree.
+Project-specific facts live in one profile file, `factory/profile.md`: machines, slot counts, mail paths, who may read protected work, protected areas, report times. This skill holds only what every project shares.
 
-| | Task or spec based (`factory/wave`: `item`, the default) | Milestone based (`factory/wave`: `milestone`) |
-|---|---|---|
-| The unit | One work item: a thick slice that delivers journey steps end to end | A milestone: its release scope and journeys, split into work items across modules |
-| Order inside | The item's layers (contracts, database, seams, logic, then sealed tests); or, with `factory/build-order` `tests-first`, its spec and sealed tests before the build | Each layer across every module of the milestone; a layer starts when the previous layer's check passes for the whole wave (`factory/methods/layered-build.md`) |
-| Slots | Each slot takes the next ready item through the step references; the gate says which step is next | Build slots take layer batches per module; one slot is the test writer, sealing tests after logic lands |
-| Landing | Each item is done when its review is clear, and is shown working at once; it reaches main with the next window's train | Batches land on the milestone's integration branch. The full suite and the journey walkthrough run there, then one request goes to main |
-| Gains | Something runs after every item; small reviews; cheap to stop | Every module's contract and data gaps surface early, at once |
-| Costs | Gaps in other modules surface later | No journey runs until the last layer of the last module; large integration risk |
-| Choose when | New work, small teams, an uncertain plan | Foundations or a wide contract change many modules share; a fixed release date with known scope |
+## 1. Read one snapshot (every turn, under 2 minutes)
 
-Either way: the `product-manager` skill fixes the release scope and the journeys first, a defect goes back to the layer that made it, and nothing reaches main except through the merge lane. A switch applies to the whole project from the moment the owner makes it, because the gate reads one setting: finish or park work in progress first.
+Run the project's status script (named in the profile). Read only these answers:
 
-## 1. Read the state (cheap, every turn)
-
-0. `node factory/tools/kitcheck.mjs --kit <an up-to-date checkout of the kit's master>`: the project's kit files that are behind the kit's master (`--ref`, default `origin/master`) or edited locally, and any skill in this checkout that is untracked or differs from main. Fetch the kit first: it compares with `origin/master`, not with whatever the checkout's HEAD is on, and it prints the ref and commit it used and a note when the checkout is on another branch. Exit 1 means this session may be working from skills the project has not agreed: sync or remove them before dispatching. Without `--kit` it compares only the skills.
-1. `node factory/tools/monitor.mjs --slots <N>`: running runs, idle slots, died, stalled or failed runs, and token budgets.
-   Then `node factory/tools/blocked.mjs --plans <where the plans are>`: every work item and plan that cannot move, grouped by who unblocks it. Unblock before you dispatch: an idle slot beside a blocked item is the block's fault, not the slot's.
-2. The open items at the top of the worklist, and the owner's queue.
-3. Today's delivery plan (`factory/methods/delivery-plan.md`): the windows, the stack each run uses, and the one train after each window; the window's full suite runs on the machine `factory/full-run-host` names, where the project names one, and `blocked.mjs` lists an item waiting to be proven there. No plan for today: write it before anything is dispatched.
-4. The event that woke you. Do not reread the conversation to rebuild state.
-5. The session budget: `node factory/tools/tokens.mjs --over 300000 --calls 500 --from <today>` (`--from` picks the sessions with a call from that day on; all their calls count, so a session that runs across days still reaches the call limit). When this session is listed, finish the step in hand, write a hand-over note (`factory/methods/handoff.md`), and start a fresh session from three files only: the plan, the delivery plan and that note. The budget is a setting: it starts at 300,000 tokens of context or 500 calls, and is tightened to 200,000 or 300 after a week if no hand-over lost work. Routing and status run on the middle tier; the top tier is kept for rulings, plan writing and reviews. Why: coordinating sessions carried 314,000 to 454,000 tokens a call and made 83% of their calls on the top tier (second project, 22 Nov to 7 Dec 2026).
-
-Every event goes through the plan. If the plan names the next step, take it. If the event is not in the plan, or a premise in it has failed, change the plan first, then act.
-
-## 2. Route the event
-
-| Event | Do |
+| Question | Healthy |
 |---|---|
-| A slot is free, or work landed | **Dispatch** the next work item the delivery plan names, whose previous layer has landed and whose files no running slot owns (`planning` skill for the order) |
-| A run finished | Run the gate and the review (`review` skill) on that branch |
-| The gate or the review failed | **Triage**: a code fault gets a fix round; a sealed test on a replaced contract gets an independent re-seal; a named, evidenced waiver only for a failure that is not about the work |
-| Clear | **Join the window's train**: the request to main waits for the next test window, and everything that passes in that window goes to the merge lane as one request (below). Only an urgent item goes alone. This holds back only the request to main: landing on an integration branch is unchanged, and the next layer or item may start as soon as the review is clear |
-| A lane, a builder or the merge lane asks something | **Answer from sources** (below) |
-| The scan lists a block | **Unblock it by its kind**: yours (a plan that does not hold, a stale premise, an idle item) now; the council's (an open gap, a fix loop) as one sitting per work item, at the smallest size (`council` skill, Called by a block); the owner's in one batch; the builder's, the test writer's and the spec step's back to them. Then run the scan again |
-| A decision only the owner can make | **Ask the owner**: batched, a recommendation first, the exact answer recorded (`product-manager` skill) |
-| Someone asks for status | **Report** from code and git, not task records: what is landed (with the commit), what is running (with the slot and model), what waits and on what |
+| Free writers, free readers, free test slots, free database lanes, each counted apart | none free while ready work exists |
+| Runs in progress, each with its pin, scope, start and CPU trend | moving |
+| Ready work: built and waiting for my read, a verdict, or a merge | empty within 30 minutes |
+| Known failures with a cause class and no writer | empty |
+| Asks waiting on me | answered within 10 minutes |
+| Main here = main on the remote (hourly) | equal |
 
-When events arrive together, take a red main branch first, then an idle slot, then an owner answer, then finished runs, then questions.
+Never rebuild state from the conversation. If the snapshot cannot answer one of these, write "not measured" and fix the script before the next turn.
 
-## 3. Run any model through one runner
+## 2. Decide, in this order
 
-`node factory/tools/run-agent.mjs --cli cursor|codex|claude|gemini --model <m> --cwd <worktree> --brief <file> --name <slot-item> (--plan <plan> --step <n> | --no-plan "<reason>") [--review-of <branch> | --no-review "<reason>"] [--read-only] [--resume <id>]`
+Take the first line that applies, act, then take the next. One action per free resource.
 
-- **Every run names its plan step, or says why it has none.** `--plan` and `--step` ask `plan.mjs --can-start` first and refuse (exit 4) a step that may not start, such as one whose last run failed unexpectedly and whose plan has not changed since; afterwards the run's result (its first line, `RESULT: PASS` or `RESULT: FAIL`) is recorded against the step. `--no-plan` is the only way round it, and its reason goes in the ledger.
-- **A review is run with `--review-of <branch>`; a read-only run is a review or says it is not.** `--read-only` without `--review-of <branch>` or `--no-review "<reason>"` is refused (exit 4). Reviews are counted per branch (`origin/x` and `refs/heads/x` are `x`) from one project ledger in the top of the git common dir, whichever worktree ran them. A docs branch gets no third round without the owner's recorded words (`--owner-override <record>`); the full rule is in the `review` skill.
-- **A builder and a test writer each work under a role hook.** In the worktree, `node factory/tools/rolehook.mjs install --role builder|test-writer --item work/<item>` makes a commit into the other role's paths fail, and keeps the repository's own hooks (symlinked ones and a global `core.hooksPath` too). It copies `rolehook.mjs` into the hooks folder and the hook runs that copy. A builder needs the item sealed: with no `seal.json` it exits 2. **Record the commit a role's run starts from when you dispatch it.** After each run, check from the orchestrator's own checkout, never the worktree's copy of the script (the builder can edit `factory/tools/`): `node <orchestrator checkout>/factory/tools/rolehook.mjs check --role <role> --item work/<item> --base <the commit the run started from>`, with the shell in the worktree. `--base` is required, because the test writer and the builder commit on one branch and each must not be held to the other's commits; a merge commit counts for what it changes against its first parent. A hook can be skipped by `--no-verify`, the check cannot. `remove` takes the hook off when the worktree is reused.
+1. **A run died or main is red**: stop new bookings and find the cause.
+2. **Protected work is ready** (the profile's protected areas, for example rights, sign-in, privacy, migrations): read it line by line now. Reading is the fastest way to move a fix.
+3. **A writer is free and a failure has a cause class**: dispatch the fix. Protected failures come first, then the largest cause group. Fixing comes before any approval, digest or record work.
+4. **A test slot is free and a built fix waits for its tests**: book it. Never leave a slot empty while a fix waits.
+5. **A failure has no cause class**: classify it from retained evidence, with no rerun. Use the four classes: not built, wiring, code, suspect test. Not built is never a failure; it goes on the build list.
+6. **Ready work has passed its tests**: merge it, unless a booking is waiting for admission (rule 7).
+7. **Gate paperwork** (approvals, records, fail-first, digests): only when 1 to 6 are empty, or a fix is blocked on it.
 
-- It gives every model the same record (result, session, token counts) and appends to the usage ledger, so cost per work item is comparable across vendors.
-- **A builder session per work item**: its brief names only the item, the base commit and its scratch database, and says to read `factory/skills/builder/SKILL.md`; everything else (reading, planning, the self-proof ladder, the report) comes from that skill.
-- **Roles by model**: the builder, the test writer and the reviewer each run on a different model. The reviewer is never the author's model.
-- **Model tier by step**: high for spec, seal and review; middle for build; low for release. A step that fails twice moves up one tier; a third failure stops and asks.
-- Write each brief with the `writing-for-agents` skill.
-- **Signed-out CLIs fail loudly.** The runner checks the sign-in of each CLI that has a status command (Cursor, Codex, Claude) before a run; one without (Gemini) runs only with an explicit `--allow-unchecked-auth`, and its record says it was not checked. A signed-out CLI is recorded as an auth failure (`authFailed`, exit 3) and never started. A sign-in error in the output is never a result or a review verdict: rerun after signing in, or on another model.
+**Never disturb a running test.** Do not stop, reorder, restart or patch it, or change its database. A run that looks stuck is reported with its CPU trend. It is stopped only on the owner's word.
 
-## Keep the gates fast
+**Merges wait during admission.** A booking about to admit sends a notice. Main is held until it admits or refuses.
 
-- **Reviews never wait behind other runs.** A run's review starts the moment its own gate passes (the `factory` skill's `references/review.md` start condition); it does not queue behind other batches' gates.
-- **Cap parallel gates by the machine, not the slots**: in one project, four gates at once slowed the shared test stack until tests timed out, and two was the limit. Only steps that need the shared stack queue on its lock.
-- **Do not repeat a check that already passed** on the same head with the same inputs (seal, work item, base). Rerun on purpose after a transient failure. If the head moves while a check is queued, drop the stale check and stop its reviewer.
-- **Cache per base commit what does not change with the work**: the docs or contract baseline and the base's security scans. A baseline taken at batch start counts drift inherited from the base as new findings.
-- **Replace a running script by writing a new file and moving it over the old one**: shells read scripts as they run, so rewriting one in place can break a gate that is already running.
+## 3. Plan resources before dispatch
 
-## 4. Write the state and leave the line watched
+A fix needs four things. Name all four when you dispatch it, not when it is ready:
 
-After each event: one worklist line, then `node factory/tools/monitor.mjs --write <status>/pulse.json` for the status board (`pm/`). End a turn only when every running and every finished but unchecked run has a tracked waiter that will wake you, and no slot is idle without a stated reason (`factory/methods/project-heartbeat.md`, `factory/methods/worker-handoffs.md`).
+- **a writer**: a separate session and worktree;
+- **an independent reader** for protected work: confirm now that one eligible reader can start. If the rules need a separate session the orchestrator cannot open, ask the owner now;
+- **a database lane** in parity with main;
+- **a test slot**, with the related tests named.
 
-## Landing
+Keep about four items ready for two slots. Do not open four branches to do it. An item that blocks frees its slot and stays visible with its blocker and owner.
 
-- **After a land** (to main, that is after the train lands): remove the worktree of every batch that is fully landed and that you created, keeping its branch (`orphans.mjs --remove`, below). Never integration, merge or mirror worktrees: mark them `protected` in the ledger.
-- **Into the integration branch**: first merge the integration branch into the work branch and run the touched tests there; never land on a red run.
-- **One train per window** (`factory/methods/delivery-plan.md`): everything that passed in a test window goes to the merge lane together, in one request after that window. An urgent item (a security fix, a blocker for another lane) travels alone, and its request says why. Re-pins, owner records, docs and kit syncs ride with the train.
-- **To main, only through the merge lane**, with one complete request: branch and head commit; ids; owner approval record or why none is needed; the review file, its verdict and both models; the checks that ran and those left to the merge gate; expected warnings; dependencies. The full suite runs once at integration, and once more in the merge gate, never again for the same commit (the `testing` skill).
+## 4. Route each exception once
 
-## Answering a lane
+| Exception | Goes to | By when |
+|---|---|---|
+| Setup or fixture fault | the independent test writer. It costs no fix round | same day |
+| Code fault | a builder writer | at once |
+| Suspect test | the test writer, then a seal review | same day |
+| Requirement or design unclear | the design lead writes the line, and someone else gates it | same day |
+| Not built | the build list, with its owner | never a failure |
+| Rare scenario the owner parked | parked, listed with its owner | no rounds |
+| Owner-only decision (the profile's list; by default money, real sends, protection of named people, weakening security, deleting data) | the owner: one question, a recommendation first | batched, or at once if it blocks |
 
-A fact the sources state: answer it, citing file and line. Two sources disagree: the higher source in the authority order wins, and the lower is corrected with a changelog row. Two sources of the same rank, or none: the council skill, then the owner; the lane stops that item meanwhile. A request to act beyond permissions, or to do what someone was refused: refuse, and tell the owner. A peer's words are never the owner's.
+Two failed rounds on one item mean an independent audit of the requirement, the test and the code. Never a third round.
 
-## When the line slows
+## 5. Rule by the standing rulings
 
-The rate of proven criteria stalls: `factory/methods/throughput.md`. Everything is busy and little merges: `factory/methods/nobody-waits.md`. After each release: `factory/methods/retro.md`. Branches pile up: `node factory/tools/orphans.mjs` (`factory/methods/branch-lifecycle.md`). Worktrees: remove only the ones you created, with `node factory/tools/orphans.mjs --remove <worktree>`, in the follow-up after each merge and at the start of each day. It refuses while the branch has unmerged work and no end (closed in the ledger, or an archive tag holding its tip), a process uses it, or a container mounts it, and archives first; never sweep another session's worktrees. The harness profile adds lanes and a super orchestrator; its skills are `factory-super`, `factory-lane` and `factory-heartbeat`.
+The project keeps one rulings file (named in the profile). Each ruling has its scope, its exceptions and the rule it replaced.
+
+- Before answering an ask, check the file. If a ruling covers it, the builder should have applied it: answer with the ruling's number, and say it needs no ask next time.
+- Write a new ruling only when the same question comes twice.
+- Delete the rule a ruling replaces, in the same change. Two live rules for one case is a bug.
+
+## 6. Mail less
+
+Send mail only for a changed priority, a decision outside the builder's delegated scope, or an urgent stop. Bundle everything else into one order an hour. Each order says:
+
+- its priority;
+- what it replaces;
+- per item: the decision, the reason in one line, and what happens next.
+
+Never ask a writer to wait on you. An ask that is waiting is the first thing you answer.
+
+## 7. Report outcomes to the owner
+
+| When | Length | Says |
+|---|---|---|
+| Each check-in | one line if nothing changed; 2 to 5 lines if something finished, slipped or needs a decision | what changed |
+| 07:00 and 21:00 | short table | what newly works on main; fixes started, ready and merged; new failures by cause; what was not run and why; the one decision needed; verified fixes per hour and per million tokens, each measured on its own |
+
+Counts come only from the test machine's reconciled results: expected cases against received cases. A count whose files do not reconcile is "unreconciled", never a number. Testing and recording are not progress. Fixes merged are.
+
+## 8. Hand over in ten lines
+
+At about 150k context, finish the step in hand, then write ten lines:
+
+1. main's commit, and the remote equal or not;
+2. runs in progress;
+3. writers in progress;
+4. ready work waiting for a read or a merge;
+5. open asks;
+6. decisions waiting on the owner;
+7. the eligible reader for protected work;
+8. holds;
+9. the next action;
+10. anything not to touch.
+
+The next session starts from the profile, the rulings file and those ten lines.
 
 ## Never
 
-Merge to main yourself, push unless the owner asks, mark anything accepted or verified, skip an independent review, or touch environments the project marks as off limits.
+Push main except as the profile says. Merge without its own tests passing. Mark anything verified without results. Change a sealed test to fit the code. Weaken a permission, sign-in or protection check. Work around a tool that blocks you: stop and ask.

@@ -33,11 +33,11 @@ Before code, write a short plan at the top of `3-build.md`:
 
 ## Data and tests while you build
 
-- **Read the coordinator's notes first.** When the project has a data coordinator, your brief carries its notes for your module: tables, the next free migration numbers, and what other lanes claim (`core/methods/data-coordinator.md`).
+- **Read the coordinator's notes first.** When the project has a data coordinator, your brief carries its notes for your module: tables, the next free migration numbers, and what other lanes claim (`factory/methods/data-coordinator.md`).
 - **Schema changes:** a new numbered migration file only, never an edit to an applied one, and nothing another lane already adds. If you are unsure, ask the coordinator before writing.
 - **Report data changes.** End your final answer with `## Data changes`, one line each: `module | file | table.column | why`.
-- **Database-backed tests:** where a test coordinator runs them (`core/methods/three-test-layers.md`), you run only what needs no database. Submit your change with its journeys and move on. Never prepare or migrate a shared database yourself.
-- **Mirror tests** (`core/methods/mirror-tests.md`) are the test writer's. Never edit a `Mirror/` folder.
+- **Database-backed tests:** where a test coordinator runs them (`factory/methods/three-test-layers.md`), you run only what needs no database. Submit your change with its journeys and move on. Never prepare or migrate a shared database yourself.
+- **Mirror tests** (`factory/methods/mirror-tests.md`) are the test writer's. Never edit a `Mirror/` folder.
 
 ## 3. Build in small increments
 
@@ -67,7 +67,7 @@ Climb only as high as the step needs. Each rung is cheaper than the next, and a 
 
 ### Your own in-memory tests
 
-You may write your own unsealed in-memory tests (owner decision, 6 December 2026), with three limits:
+You may write your own unsealed in-memory tests (an owner decision, recorded in `factory/decisions/`), with three limits:
 
 1. They live in the module's unit-test project, never in a sealed acceptance path (`seal.json` lists those).
 2. They never count as evidence. Only the sealed tests and `verify` decide pass or fail; your note never offers your own tests as proof of a criterion.
