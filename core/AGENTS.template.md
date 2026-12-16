@@ -31,11 +31,11 @@ A build runs in layers, each with its reference in the `factory` skill: `referen
 3. **Read what your step names, nothing more.** Search first; read ranges, not whole files; send long output to a file and search it.
 4. **The owner decides** anything irreversible, legal, financial, or about safety or personal data; any change to this file, to `factory/` or to a skill, except reviewed impact bindings in `factory/affected.json` for repairs already within the step's allowed scope (that exception changes no verification policy or gate); and whether work is accepted. Agents never mark anything accepted or verified. Record the owner's exact words in `factory/decisions/`. Everything else: decide, and write down what you decided in `factory/decisions/`.
 5. **A report is a claim.** Done means a command ran and printed it: give the command and its last lines. Not run is NOT RUN, never PASS.
-6. **Never edit a sealed test, an applied migration or an accepted decision** to make something pass. A sealed test that looks wrong is a question for the owner.
+6. **Never edit a sealed test, an applied migration or an accepted decision** to make something pass. A sealed test that looks wrong goes to the independent test writer for a seal review (`project-manager` skill, section 4), never to the builder.
 7. **Scripts before models.** A step that needs no judgement is a script and costs no tokens. A reviewer never runs on its author's model.
 8. **No helpers** unless a brief or a skill allows one, and then only for what it names.
 9. **Names, not codes,** in everything a person reads.
-10. **Stop rules.** A step that fails twice moves up one model tier; a third failure stops and says so. Past its budget, a session writes one line with the spend and what remains, and asks; a coordinating session listed by `tokens.mjs --over 300000 --calls 500` finishes its step, writes a hand-over note and restarts fresh; it routes on the middle tier.
+10. **Stop rules.** A step that fails twice gets an independent audit of its requirement, its test and its code; there is never a third round, and a failure never raises the model tier. Past its budget, a session writes one line with the spend and what remains, and asks. At about 150k tokens of context (the threshold is set in the project profile) a session finishes its step, writes the ten-line hand-over (`project-manager` skill, section 8) and restarts fresh; `tokens.mjs --over <threshold>` lists the sessions past it. A coordinating session routes on the middle tier.
 11. **Off limits:** `<environments, accounts, ports or data no agent may touch. Replace this line.>`
 
 ## 4. Where things are
