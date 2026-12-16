@@ -25,9 +25,10 @@ Write the chair, tailored seats, rationale, decision rights, real-human reservat
 
 1. Fill `factory/project.md` using the answers and evidence. Record uncertainty and who can resolve it. Maintain this file; do not create a competing product specification.
 2. Fill or propose the relevant project description, sources and commands in AGENTS.md, within the user's existing authority. Verify commands against the repository before calling them ready. Do not overwrite unrelated rules.
-3. Choose light or harness from the work's coordination needs. For the harness, fill `factory/harness.json` and follow `factory/harness/interfaces.md`; absent required adapters are gaps, not green checks. No external model account is required for onboarding.
-4. For new installations use layered delivery: seams, integration wiring, migrations if applicable, business logic. Preserve an existing tests-first choice unless the user changes it. Record any layer that is not applicable and why.
-5. Capture the first journey and observable acceptance examples in the project's requirements source. Confirm material product choices not already supplied; continue independent work while a blocking question is pending. The first spec task (the `factory` skill's `references/spec.md`) cites these requirements.
+3. Copy `factory/skills/project-manager/profile-template.md` to `factory/profile.md` and fill every row from the interview: machines, heavy slots, writers, mail route, protected areas, owner-only decisions, report times and handover threshold. A row the project does not have is written "none", not left blank. The `project-manager` skill reads only this file for project facts.
+4. Choose light or harness from the work's coordination needs. For the harness, fill `factory/harness.json` and follow `factory/harness/interfaces.md`; absent required adapters are gaps, not green checks. No external model account is required for onboarding.
+5. For new installations use layered delivery: seams, integration wiring, migrations if applicable, business logic. Preserve an existing tests-first choice unless the user changes it. Record any layer that is not applicable and why.
+6. Capture the first journey and observable acceptance examples in the project's requirements source. Confirm material product choices not already supplied; continue independent work while a blocking question is pending. The first spec task (the `factory` skill's `references/spec.md`) cites these requirements.
 
 ## Exit evidence
 
