@@ -24,6 +24,14 @@ Created by `factory-onboard`. Record answers with their source; use `unknown` fo
 - Latency, volume, availability and recovery targets, if needed:
 - Accessibility, localization, offline and time semantics, if needed:
 
+## What applies here
+
+Answer each yes or no. A rule in a skill or a method that names one of these applies only where the answer is yes; a rule that names a settings file under `factory/` applies only where that file exists.
+
+- Several lanes working at once:
+- A database, or any stored data with migrations:
+- Releases to users (something runs outside the team's own machines):
+
 ## How this project runs the factory
 
 - Profile: light or harness, with reason:

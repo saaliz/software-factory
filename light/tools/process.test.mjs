@@ -13,7 +13,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const kit = path.resolve(here, '..', '..');
 const kitMap = () => JSON.parse(fs.readFileSync(path.join(kit, 'core', 'process.template.json'), 'utf8'));
 const yes = { skillExists: () => true, toolExists: () => true };
-const fresh = () => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'factory-process-')));
+const fresh = () => fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'factory-process-')));
 const run = (cwd, tool, ...args) => spawnSync(process.execPath, [path.join(cwd, 'factory', 'tools', tool), ...args], { cwd, encoding: 'utf8' });
 
 test('the kit\'s own map holds: every station has a skill, a doer and an exit, and every gate answer has a station', () => {

@@ -34,3 +34,9 @@ The `factory` skill's `references/review.md` holds the steps for a work item; `f
 | A finding that needs a decision no source makes | The council skill, then the owner; never let the author guess |
 
 Quote the reviewer's evidence, not your summary, when you report. Every merge request names its review file and verdict, however small the change.
+
+## Data and tests in a review (7 Dec 2026)
+
+- **Data part:** a design or plan whose data part has no data coordinator answer is sent back (`core/methods/data-coordinator.md`).
+- **Migrations:** a change that edits an applied migration, removes or tightens schema in one step, or adds what another lane already adds is a must-fix.
+- **Test edits:** a change that edits a sealed test without an approval record is a must-fix. So is a builder's change under `Mirror/`.

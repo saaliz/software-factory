@@ -17,6 +17,8 @@ import { fileURLToPath } from 'node:url';
 import { sections } from './criteria.mjs';
 
 const DAY = 86_400_000;
+// One spelling per folder: a path through a link (macOS /var), in a Windows short name (RUNNER~1) or in another case is the same folder.
+const real = (p) => { try { return fs.realpathSync.native(path.resolve(p)); } catch { return path.resolve(p); } };
 const git = (root, args) => {
   const r = spawnSync('git', args, { cwd: root, encoding: 'utf8' });
   return { ok: r.status === 0, out: (r.stdout ?? '').trim() };
@@ -44,7 +46,7 @@ export function worktrees(root) {
   const out = [];
   let w = null;
   for (const line of git(root, ['worktree', 'list', '--porcelain']).out.split('\n')) {
-    if (line.startsWith('worktree ')) { w = { path: path.resolve(line.slice(9)), branch: null, detached: false, prunable: false }; out.push(w); }
+    if (line.startsWith('worktree ')) { w = { path: real(line.slice(9)), branch: null, detached: false, prunable: false }; out.push(w); }
     else if (w && line.startsWith('branch ')) w.branch = line.slice(7).replace(/^refs\/heads\//, '');
     else if (w && line === 'detached') w.detached = true;
     else if (w && line.startsWith('prunable')) w.prunable = true;
@@ -70,9 +72,9 @@ export function findings(root, { main, idleDays = 3, now = Date.now() } = {}) {
     if (entry?.item && released(root, entry.item) === true) out.push({ kind: 'released, not merged', name: b, suggest: `merge it: ${entry.item} is released` });
     if (now - Number(t) * 1000 > idleDays * DAY) out.push({ kind: 'idle', name: b, suggest: `no commit in ${Math.floor((now - Number(t) * 1000) / DAY)} days: merge, close or archive (the owner's word)` });
   }
-  const top = path.resolve(git(root, ['rev-parse', '--show-toplevel']).out || root);
+  const top = real(git(root, ['rev-parse', '--show-toplevel']).out || root);
   for (const w of worktrees(root)) {
-    if (path.resolve(w.path) === top) continue;
+    if (w.path === top) continue;
     if (w.prunable) out.push({ kind: 'worktree prunable', name: w.path, suggest: 'git worktree prune, after archiving its ignored files' });
     else if (w.detached) out.push({ kind: 'worktree detached', name: w.path, suggest: 'a review copy left behind: archive its ignored files, then remove it' });
   }
@@ -160,19 +162,20 @@ function copyInto(src, dest) {
  * noDocker: the caller says docker is not installed; without it a missing docker command refuses.
  */
 export function removeWorktree(root, wtPath, { main, dryRun = false, noDocker = false, now = new Date(), probes = { processesIn, mountsIn } } = {}) {
-  const wt = path.resolve(wtPath);
+  // A link is refused before its path is made real, so the worktree it points to is never removed through it.
+  if (fs.lstatSync(wtPath, { throwIfNoEntry: false })?.isSymbolicLink()) return { removed: false, refused: [`${wtPath} is a symbolic link: remove the worktree it points to, by its own path`], archived: [], archiveDir: null, notes: [] };
+  const wt = real(wtPath);
   // The primary checkout is the first worktree git lists, whichever checkout runs this; the ledger and archive live there.
   const all = worktrees(root);
-  const top = all[0]?.path ?? path.resolve(git(root, ['rev-parse', '--show-toplevel']).out || root);
+  const top = all[0]?.path ?? real(git(root, ['rev-parse', '--show-toplevel']).out || root);
   const res = { removed: false, refused: [], archived: [], archiveDir: null, notes: [] };
-  const w = all.find((x) => path.resolve(x.path) === wt);
+  const w = all.find((x) => x.path === wt);
   if (!w) { res.refused.push(`${wt} is not a worktree of this project`); return res; }
   if (wt === top) { res.refused.push('that is the main checkout'); return res; }
   if (w.branch && w.branch === mainBranch(root, main)) { res.refused.push(`it has ${w.branch} checked out: the trunk's checkout is never removed`); return res; }
-  if (fs.existsSync(wtPath) && fs.lstatSync(wtPath).isSymbolicLink()) { res.refused.push(`${wtPath} is a symbolic link: remove the worktree it points to, by its own path`); return res; }
   // Every ledger entry naming this path counts: an old unprotected entry must not hide a protected one.
   const book = ledger(top); // the primary checkout's ledger: the one this removal reads and updates
-  const entry = Object.values(book).find((e) => e && e.worktree && e.protected && path.resolve(top, e.worktree) === wt);
+  const entry = Object.values(book).find((e) => e && e.worktree && e.protected && real(path.resolve(top, e.worktree)) === wt);
   if (entry) { res.refused.push(`the ledger marks this worktree protected (${entry.protected}): integration, merge and mirror checkouts are never removed`); return res; }
   const trunk = mainBranch(root, main);
   if (!w.detached && w.branch) {

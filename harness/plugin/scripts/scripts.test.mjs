@@ -10,7 +10,7 @@ import { tryTake, release, list, limits, DEFAULTS, aloneWaiter, announceAlone, l
 import { beat } from './heartbeat.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const fresh = () => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'factory-slots-')));
+const fresh = () => fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'factory-slots-')));
 const allAlive = () => true;
 /** Every file left in the slot folder, the queues' tickets included: a freed job leaves only its log line. */
 const leftovers = (dir) => fs.readdirSync(dir, { recursive: true }).filter((f) => fs.statSync(path.join(dir, f)).isFile()).map((f) => f.split(path.sep).join('/'));

@@ -1,0 +1,96 @@
+{
+  "_": "The line's names for this project: the kit's line tools (factory/tools/verify.mjs first) read every project name from here and hold none. Fill in every <...>; the tools refuse a value still in angle brackets. Schema: factory/schemas/line.v1.schema.json. Check it: node factory/tools/line.mjs",
+  "schema": "factory/line@1",
+  "project": "<one line: what this project is>",
+  "mainRef": "main",
+  "state": "tmp/state",
+  "criterion": {
+    "id": "<a regular expression for one criterion id, e.g. REQ-\\d+-\\d+>",
+    "marker": "<how a test names its criterion, group 1 the id, e.g. Trait\\(\\s*\"criterion\"\\s*,\\s*\"([^\"]+)\"\\s*\\) or criterion:\\s*(\\S+)>"
+  },
+  "items": {
+    "job": "build-{module}-{k}",
+    "short": "^(?<module>[a-z0-9-]+?)-(?<k>\\d+)r?$",
+    "folder": "<an item's folder, e.g. plans/{module}/cut-{k}>",
+    "plan": "{folder}.md",
+    "suite": "<an item's own sealed test folder, e.g. tests/acceptance/{module}/cut-{k}>",
+    "name": "{module}-cut-{k}",
+    "gateState": "{state}/gate-state.json"
+  },
+  "tests": {
+    "dir": "<the sealed acceptance tests' folder>",
+    "ext": [
+      "<a test file ending, e.g. .cs or .test.mjs>"
+    ],
+    "paths": [
+      "(^|/)tests?/",
+      "\\.(test|spec)\\.[cm]?[jt]sx?$"
+    ],
+    "method": "<in the lines after a marker, the test's name as the log prints it, group 1>",
+    "log": "<xunit-sharded or node-tap>",
+    "filter": {
+      "each": "{method}",
+      "join": "|"
+    }
+  },
+  "results": {
+    "gate": "{state}/gate/{job}",
+    "flat": [
+      "tmp/ci"
+    ],
+    "sealed": "sealed-{name}.json"
+  },
+  "records": {
+    "paths": [
+      "^factory/decisions/[^/]+\\.md$"
+    ],
+    "seals": [
+      "(^|/)SEAL\\.md$"
+    ],
+    "plans": [
+      "<a plan file, e.g. ^plans/[^/]+/[^/]+\\.md$>"
+    ]
+  },
+  "freshness": {
+    "stale": [
+      "<a product path, e.g. ^src/>",
+      "(^|/)package(-lock)?\\.json$"
+    ]
+  },
+  "infra": {
+    "test": "timed? ?out|timeout|connection (refused|reset)|no space left|out ?of ?memory",
+    "gate": "no space left|Cannot connect to the Docker daemon"
+  },
+  "triage": {
+    "bootReport": {
+      "dirs": [],
+      "name": ""
+    },
+    "moduleOfTest": [],
+    "classes": [],
+    "default": {
+      "name": "code",
+      "owner": "the builder"
+    }
+  },
+  "counterfactual": {
+    "product": "<a product path, e.g. ^src/>",
+    "tests": "(^|/)tests?/|\\.(test|spec)\\.",
+    "doubles": "Fake|Stub|Mock|InMemory|TestDouble|FeatureFlag|FeatureToggle"
+  },
+  "failFirst": {
+    "expected": "<pattern: the failure text when the code is simply not there yet, e.g. not built|404|NotImplemented>",
+    "wrong": "<pattern: setup, fixture, infrastructure or compile failures that prove nothing>",
+    "notBuilt": "<optional pattern: says not-built in your own words; wins over wrong>"
+  },
+  "commands": {
+    "sealLint": "<the seal lint, slot {module}; prints <file>:<line> for each finding and nothing when clean>",
+    "runItem": "<runs one item's sealed tests; slots {folder} {out} {job}; writes run.out and sealed-<name>.json into {out}>",
+    "runCriterion": "",
+    "submit": "",
+    "registerText": ""
+  },
+  "hints": {
+    "collect": "copy the job's sealed/, quick/ and qa/ folders into {dest}"
+  }
+}

@@ -1,5 +1,7 @@
 # The self-running lane
 
+State: trial on one project since 2026-12-07, review by 2026-12-22
+
 New 7 December 2026, in trial. The owner asked that the lane be self-sufficient, and that what the lane decides come back for review, to check for drift, for going too far and for anything that needs a council.
 
 **What.** One driver script per phase runs every module through its states without the orchestrator's hands. The driver runs under its own supervisor task, which restarts it and waits while a STOP file exists. The orchestrator reviews what the lane decided; it does not make each move.

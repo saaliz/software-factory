@@ -1,5 +1,7 @@
 # Retro after a release
 
+State: proposed, not yet run, review by 2027-01-05
+
 One short session on the low or middle tier, after each release. It reads and writes only its report.
 
 READ: the token counter for the work item's sessions (`node factory/tools/tokens.mjs --by session`), the item's notes, its review findings, and any red test run.

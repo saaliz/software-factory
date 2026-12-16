@@ -1,5 +1,7 @@
 # Test first
 
+State: proven on two projects (sealed tests on the first project's releases; on the second, tests that pass without the behaviour fell from 104 to 6 once tests were sealed before the build)
+
 Rules 1 to 4 are for builders; rules 5 to 13 for everyone who writes a test.
 
 1. **One criterion at a time.** Pick the next criterion; write its unit test; see it fail for the reason you expect (the sealed ones are recorded: `seal.mjs --red`, `factory/skills/factory/references/sealed-tests.md`); write only the code that passes it; see it pass. A test that passes at once has proved nothing yet: break the code it covers, see it fail, put the code back, and say so in the note.

@@ -1,5 +1,7 @@
 # Three test layers
 
+State: trial on one project since 2026-12-07, review by 2026-12-22
+
 New 7 December 2026, in trial on the first project's Phase 2 (ten modules in parallel lanes). Not yet measured over a full week.
 
 **Why.** A full acceptance run per builder round kept the machine full, and its results arrived after the next round had already started. Builders queued for slots, gates waited on each other, and one infrastructure fault turned a whole round red. The fix is to give each layer of testing its own clock.

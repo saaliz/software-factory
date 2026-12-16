@@ -1,5 +1,7 @@
 # Review on two axes
 
+State: proven on one project (the second: rounds that read only the delta found none or one finding each)
+
 For every fresh review of a work item before its release. The reviewer did not build it; where a second vendor is at hand, the reviewer is the other vendor.
 
 1. **The diff, from a fixed point.** Review `git diff <merge-base>..HEAD`; first check the point resolves and the diff is not empty.

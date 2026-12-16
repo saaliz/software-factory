@@ -1,5 +1,7 @@
 # User journeys: one file, three uses
 
+State: trial on one project since 2026-11-24, review by 2026-12-22
+
 Used by whoever writes requirements or plans a milestone, by test writers, and by whoever signs a release. `node factory/tools/journeys.mjs` checks the files, renders the walkthrough and prints the trace matrix.
 
 THE PRINCIPLE. A milestone is done when a person can do what it is for, not when its parts pass. A journey is the thing a person does, written down once as a file a script can read. The same file drives the end-to-end test, the walkthrough the owner signs against, and the trace matrix that shows what is covered. Three hand-kept copies drift; one file read three ways does not. This builds on `parts-not-whole.md`, proposal 1: the journey is written and its denials come first.

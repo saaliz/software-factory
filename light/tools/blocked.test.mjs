@@ -12,7 +12,7 @@ import { seal } from './seal.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const project = () => {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'factory-blocked-')));
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'factory-blocked-')));
   fs.mkdirSync(path.join(root, 'tests', 'sealed'), { recursive: true });
   fs.writeFileSync(path.join(root, 'tests', 'sealed', 'a.test.js'), 'assert(total())\n');
   return root;

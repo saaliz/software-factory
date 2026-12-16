@@ -1,5 +1,7 @@
 # Slice tickets, right first time
 
+State: trial on one project since 2026-12-01, review by 2026-12-22
+
 For whoever cuts an approved design into a milestone's work items (slice tickets), and whoever reviews them. A pre-flight fact sheet comes first, the tickets are written from it, and one review with a fixed scope then passes. The `factory` skill's `references/slice-tickets.md` runs this method. Two scripts do its mechanical parts: `node factory/tools/preflight.mjs` before the tickets are written, and `node factory/tools/tickets.mjs` on the written set.
 
 On the project this comes from (December 2026), review rounds on four ticket sets rarely found bad design. They found claims nobody had checked before writing:

@@ -31,6 +31,14 @@ Before code, write a short plan at the top of `3-build.md`:
 
 (Reference paths are under `factory/skills/`.) Skip a layer the item does not need, and say why in one line. Name, for each criterion, the deep module whose interface will prove it and the rung that will first show it green. Load a step reference only when you reach its layer.
 
+## Data and tests while you build
+
+- **Read the coordinator's notes first.** When the project has a data coordinator, your brief carries its notes for your module: tables, the next free migration numbers, and what other lanes claim (`core/methods/data-coordinator.md`).
+- **Schema changes:** a new numbered migration file only, never an edit to an applied one, and nothing another lane already adds. If you are unsure, ask the coordinator before writing.
+- **Report data changes.** End your final answer with `## Data changes`, one line each: `module | file | table.column | why`.
+- **Database-backed tests:** where a test coordinator runs them (`core/methods/three-test-layers.md`), you run only what needs no database. Submit your change with its journeys and move on. Never prepare or migrate a shared database yourself.
+- **Mirror tests** (`core/methods/mirror-tests.md`) are the test writer's. Never edit a `Mirror/` folder.
+
 ## 3. Build in small increments
 
 - **One increment is the smallest piece that does something you can check**: a contract and its port, one rule, one adapter. Keep the whole build compiling after every increment; never stack two broken increments.

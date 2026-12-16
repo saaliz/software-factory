@@ -1,5 +1,7 @@
 # Run a time-boxed delivery trial
 
+State: proposed, not yet run, review by 2027-01-05
+
 Use this method when a project owner wants to find out whether a change in how work is assigned improves delivery. The orchestrator owns the clock, worker handoffs and the report at the deadline. Use the project's existing work record, verifier, release process and notification channel.
 
 ## Open the trial

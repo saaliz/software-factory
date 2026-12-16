@@ -1,5 +1,7 @@
 # Every step
 
+State: proven on one project (in every step brief since November 2026; no measured effect recorded)
+
 What every step reference of the `factory` skill shares. The words live only here.
 
 ## When you are stuck

@@ -1,5 +1,7 @@
 # Handoff
 
+State: proven on one project (in every final note since November 2026; no measured effect recorded)
+
 For any session that stops before its goal.
 
 1. **Point, never copy.** Name what is already in a commit, a brief or a file by its path or hash; write only what lives nowhere else.

@@ -1,0 +1,24 @@
+# The kit's own tests, on the three systems projects run it on. Two platform faults were found by hand before this
+# existed: linked temp folders on macOS, and path and line-ending differences on Windows.
+name: tests
+on:
+  pull_request:
+  push:
+    branches: [master]
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: The whole suite
+        shell: bash
+        run: node --test "light/tools/*.test.mjs" "harness/plugin/hooks/*.test.mjs" "harness/plugin/scripts/*.test.mjs" "core/schemas/*.test.mjs" "pm/*.test.mjs" init.test.mjs

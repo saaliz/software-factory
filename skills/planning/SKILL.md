@@ -77,6 +77,17 @@ Plans in the first two projects also failed in their pieces: criteria that descr
 
 Cutting a milestone into several tickets on a repository with other branches or lanes: the `factory` skill's `references/slice-tickets.md`, a pre-flight fact sheet first (`factory/methods/slice-tickets.md`, `node factory/tools/preflight.mjs`), then `node factory/tools/tickets.mjs <tickets folder, or each work item folder of the milestone> --covers <the fact sheet>` on the written set: everything the milestone delivers is in one ticket, every blocker is a ticket of the set or carries its own check, nothing is carried whole by two tickets, and no two tickets that can run at once share a path. The `factory` skill's `references/spec.md` turns an approved plan record into a work item; the gate says what is next. The spec's gaps go to the `council` skill as a panel before the build (layered) or before the tests are sealed (tests-first).
 
+## Data and tests in the plan
+
+**Data:** when the project has a data coordinator (`core/methods/data-coordinator.md`), it is asked at design and architecture time, not at the gate.
+- Before a design or a plan is done, send its data part to the coordinator: tables, columns, keys, constraints, stored enums, and records that cross a seam.
+- Its answer (what exists, what another lane claims, the migration numbers it reserves, what must change) goes into the design or plan.
+- A design whose data part has no answer is not done.
+- Seam records, shared enums and which module owns a table are fixed only after it answers.
+- Never plan two lanes that make the same table or column.
+
+**Tests:** name the journeys each step changes. The test coordinator accepts a change only for the journeys it names (`core/methods/three-test-layers.md`).
+
 ## When the plan is wrong
 
 - A defect found late goes back to the step that made it, and that step's check gains a rule (`factory/methods/factory-line.md`). Do not patch it where it was found and move on.

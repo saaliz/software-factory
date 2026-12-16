@@ -1,5 +1,7 @@
 # Layered build
 
+State: trial on one project since 2026-11-23, review by 2026-12-22
+
 The default implementation order is **seams and contracts, integration wiring, data migrations, business logic**. `factory/build-order` selects `layered` (implementation before independent sealed acceptance) or `tests-first` (sealed acceptance before implementation). These implementation layers apply in either mode. Unit, contract and integration checks run during development; acceptance timing never postpones all verification.
 
 ## The wave is one work item by default

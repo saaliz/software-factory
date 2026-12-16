@@ -14,7 +14,7 @@ const sh = (cwd, ...args) => { const r = spawnSync('git', ['-c', 'user.name=t', 
 
 /** A repository on main with one branch per case, each changing the paths named. */
 function repo(branches) {
-  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'reviewcap-')));
+  const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'reviewcap-')));
   sh(dir, 'init', '-q', '-b', 'main');
   fs.writeFileSync(path.join(dir, 'README.md'), 'x\n');
   sh(dir, 'add', '-A'); sh(dir, 'commit', '-q', '-m', 'start');
@@ -167,7 +167,8 @@ test('F7: code, settings, hooks, yml contracts and ADRs under a docRoot are code
   fs.mkdirSync(path.join(dir, 'docs'));
   fs.writeFileSync(path.join(dir, 'docs/run.md'), 'x\n', { mode: 0o755 });
   fs.writeFileSync(path.join(dir, 'docs/plain.md'), 'x\n');
-  sh(dir, 'add', '-A'); sh(dir, 'commit', '-q', '-m', 'exe');
+  // The mode is set in the index: Windows keeps no executable bit on the file itself.
+  sh(dir, 'add', '-A'); sh(dir, 'update-index', '--chmod=+x', 'docs/run.md'); sh(dir, 'commit', '-q', '-m', 'exe');
   assert.deepEqual([...executablePaths(dir, 'exe', 'main')], ['docs/run.md']);
   assert.equal(reviewCap({ ledger: ledger(dir, []), branch: 'exe', repo: dir }).changeKind, 'code');
   // docExtensions can be narrowed by a config, never widened

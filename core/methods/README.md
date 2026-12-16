@@ -2,6 +2,8 @@
 
 Each file is one method a skill or a brief names by path. The method holds the steps once, so nothing repeats them.
 
+Every method opens with a `State:` line, one of four: `proposed, not yet run, review by <date>`; `trial on one project since <date>, review by <date>`; `proven on one project`; `proven on two projects`. A proposal and a trial are hypotheses: adopt one knowing that, and measure it. The kit's own test fails once a review date has passed, until the method is re-dated with what it showed, promoted or removed.
+
 The scenario skills (`writing-for-agents`, `planning`, `coding`, `testing`, `builder`, `review`, `project-manager`, `product-manager`, with `council`) are what `AGENTS.md` routes to; each names the methods below it needs, so a session reads a method only when its skill points there.
 
 | Method | Used by |

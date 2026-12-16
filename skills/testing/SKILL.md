@@ -43,3 +43,11 @@ A builder proves each step to itself on the cheapest rung that can show it: (1) 
 ## Judging tests
 
 A test named after a criterion has not proved it until someone has read its assertion: a reading can overrule a name. Prefer mutation results to opinions where they exist.
+
+## One database, one merged app, one runner (7 Dec 2026)
+
+- **One runner:** every database-backed test runs on one database with seeded schools, against one merged build of the app, in the test coordinator's QA cycles (`core/methods/three-test-layers.md`). Several features are tested at once. A red cycle is split until each failure is pinned to one change, and the clean changes still merge.
+- **Nobody else runs them:** no session or builder runs such tests on its own database or copy.
+- **Failures go to a separate error handler,** never back to the session that wrote the change.
+- **Sealed tests:** an edit to a sealed test or a seal record merges only with an approval record for that exact commit, written by someone who is not its author.
+- **Mirror tests** (`core/methods/mirror-tests.md`): the test writer writes a fast twin of every sealed criterion, in a `Mirror/` folder that builders may not touch.
