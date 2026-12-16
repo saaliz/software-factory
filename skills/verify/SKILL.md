@@ -146,4 +146,4 @@ The pure rules are in `factory/tools/verify-rules.mjs`, the causes and log forma
 
 ## Sources
 
-Lifted from School ERP's verify skill and driver (used there on every gated cut, 1–8 Dec 2026), with every name moved into `factory/line.json`, and proven on the kit's toy project (`trials/toy-line`). Borrowed in kind, from their names and purpose: prove-it and feedback-loop-first, one test per behaviour through the public interface, a fresh-context adversarial reviewer for APPROVE, quality gates as code with exit codes, review findings as classed, ordered items.
+Lifted from the first project's verify skill and driver (used there on every gated cut, 1–8 Dec 2026), with every name moved into `factory/line.json`, and proven on the kit's toy project (`trials/toy-line`). Borrowed in kind, from their names and purpose: prove-it and feedback-loop-first, one test per behaviour through the public interface, a fresh-context adversarial reviewer for APPROVE, quality gates as code with exit codes, review findings as classed, ordered items.
