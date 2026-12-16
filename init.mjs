@@ -93,6 +93,7 @@ export function plan({ profile = 'light', marketplace, skillsDir = '.claude/skil
     ['factory/THIRD-PARTY.md', { from: 'THIRD-PARTY.md' }],
     ['factory/LICENSE', { from: 'LICENSE' }],
     ['factory/token-economy.md', { from: 'core/token-economy.md' }],
+    ['factory/profile.md', { from: 'skills/project-manager/profile-template.md' }],
     ['factory/affected.json', { from: 'core/affected.template.json' }],
     ['factory/affected.example.json', { from: 'core/affected.example.json' }],
     ['factory/decisions/cannot-fail.example.json', { from: 'core/cannot-fail.example.json' }],
