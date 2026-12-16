@@ -59,7 +59,7 @@ Climb only as high as the step needs. Each rung is cheaper than the next, and a 
 
 ### Your own in-memory tests
 
-You may write your own unsealed in-memory tests (owner decision, 6 December 2026), with three limits:
+You may write your own unsealed in-memory tests (an owner decision, recorded in `factory/decisions/`), with three limits:
 
 1. They live in the module's unit-test project, never in a sealed acceptance path (`seal.json` lists those).
 2. They never count as evidence. Only the sealed tests and `verify` decide pass or fail; your note never offers your own tests as proof of a criterion.

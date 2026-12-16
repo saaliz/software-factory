@@ -31,7 +31,7 @@ Never rebuild state from the conversation. If the snapshot cannot answer one of 
 Take the first line that applies, act, then take the next. One action per free resource.
 
 1. **A run died or main is red**: stop new bookings and find the cause.
-2. **Protected work is ready** (rights, sign-in, privacy, safeguarding, migrations): read it line by line now. Reading is the fastest way to move a fix.
+2. **Protected work is ready** (the profile's protected areas, for example rights, sign-in, privacy, migrations): read it line by line now. Reading is the fastest way to move a fix.
 3. **A writer is free and a failure has a cause class**: dispatch the fix. Protected failures come first, then the largest cause group. Fixing comes before any approval, digest or record work.
 4. **A test slot is free and a built fix waits for its tests**: book it. Never leave a slot empty while a fix waits.
 5. **A failure has no cause class**: classify it from retained evidence, with no rerun. Use the four classes: not built, wiring, code, suspect test. Not built is never a failure; it goes on the build list.
@@ -63,7 +63,7 @@ Keep about four items ready for two slots. Do not open four branches to do it. A
 | Requirement or design unclear | the design lead writes the line, and someone else gates it | same day |
 | Not built | the build list, with its owner | never a failure |
 | Rare scenario the owner parked | parked, listed with its owner | no rounds |
-| Owner-only decision (money, real sends, named safeguarding people, weakening security, deleting data) | the owner: one question, a recommendation first | batched, or at once if it blocks |
+| Owner-only decision (the profile's list; by default money, real sends, protection of named people, weakening security, deleting data) | the owner: one question, a recommendation first | batched, or at once if it blocks |
 
 Two failed rounds on one item mean an independent audit of the requirement, the test and the code. Never a third round.
 
@@ -113,4 +113,4 @@ The next session starts from the profile, the rulings file and those ten lines.
 
 ## Never
 
-Push main except as the profile says. Merge without its own tests passing. Mark anything verified without results. Change a sealed test to fit the code. Weaken a permission, sign-in or child-protection check. Work around a tool that blocks you: stop and ask.
+Push main except as the profile says. Merge without its own tests passing. Mark anything verified without results. Change a sealed test to fit the code. Weaken a permission, sign-in or protection check. Work around a tool that blocks you: stop and ask.

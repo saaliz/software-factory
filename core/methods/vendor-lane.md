@@ -75,7 +75,7 @@ Each reading's must-fix findings go to the builder in one message, in one fresh 
 | Seal | proof table confirmed; seal merged to main before the build, so the builder's first commit carries the sealed tests | the grid, seal and broken-copy checks | prover; orchestrator confirms and merges |
 | Build | the build branch in the clone; build note done or stopped | the run has ended; the tip's hash | builder; driver fetches |
 | Test | judging-file check, then in the judging worktree: seal check, test run, quick check, the cut's walks | exit codes and result files naming the tip | driver |
-| Reading | one reading file a round, each naming the head it read | `review.md`: top tier until clear for rights, safeguarding, money and sends; cheaper tier for deltas | readers |
+| Reading | one reading file a round, each naming the head it read | `review.md`: top tier until clear for rights, safety, money and sends (the profile's protected areas); cheaper tier for deltas | readers |
 | Findings | one fresh builder run per reading | that run's last message; the test step again | driver, then builder |
 | Merge | a ten-line note; the merge script's dry run green | the merge script, with fresh quick and sealed results | orchestrator |
 

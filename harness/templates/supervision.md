@@ -24,7 +24,7 @@ Both commands return local JSON. A human, small local model, API agent or CI coo
 
 An active supervisor uses `beat` each loop. Pipe a short owner note to `handoff` before switching operator. Another process calls `takeover` to read that note and recompute actions from current records. A stale heartbeat remains visible until an active supervisor publishes a beat. The handoff records context; it grants no access, merge authority or permission to change protected requirements.
 
-Routine routing, evidence lookup and deduplication run in Node. Use a smaller model for those tasks or process the JSON directly. Route unresolved rights, tenancy, safeguarding or domain decisions to the project's designated higher-effort seat or human owner. Reuse one recorded ruling across retries.
+Routine routing, evidence lookup and deduplication run in Node. Use a smaller model for those tasks or process the JSON directly. Route unresolved rights, tenancy, safety or domain decisions to the project's designated higher-effort seat or human owner. Reuse one recorded ruling across retries.
 
 ## Handoff between workers
 

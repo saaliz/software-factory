@@ -16,7 +16,7 @@ The glossary sits below the requirements in the authority order. Changing what a
 
 - **A term used two ways** (the requirement says "class" for a teaching group, the code means a timetable slot): stop that criterion and ask, naming both sources and lines. Do not pick one silently.
 - **A vague or overloaded word** ("record", "account", "status"): propose the precise term the glossary should hold, with one example of each meaning it could have had.
-- **Test the boundary with a concrete case**: can a guardian also be a staff member? What is a student between two terms? A case the sources do not answer is a question, not a guess.
+- **Test the boundary with a concrete case** (for example, in a school product): can a guardian also be a staff member? What is a student between two terms? A case the sources do not answer is a question, not a guess.
 - **Code that disagrees with a stated rule** is reported, with both places.
 
 ## Decision records: only when all three hold

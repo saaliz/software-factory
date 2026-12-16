@@ -1,6 +1,6 @@
 # Data coordinator
 
-New 7 December 2026, in trial. The owner asked for "one coordinator session among all lanes for 1. Db migration 2. Class and data changes. So one session becomes the data expert."
+New 7 December 2026, in trial. The owner asked for one coordinator session among all lanes for database migrations and for class and data changes, so that one session becomes the data expert.
 
 **Why.** When several lanes build in parallel, each picks the module's "next" migration number and adds the tables it needs. On the first project this left 21 groups of duplicate migration numbers. Two lanes could add the same column. A candidate's unreviewed migration could reach the shared test database and break everyone's runs.
 
@@ -20,7 +20,7 @@ One session; nobody else changes these without its review:
    - Exit 1, refuse: an edit to or deletion of an applied migration; a duplicate, earlier or badly named number; a table or column another unreleased migration already makes; any change to the coordinator's own files.
    - Exit 2, hold: any new migration, a changed or removed seam record or enum, or a change to how a database is built or seeded. Also when the check itself cannot run: it never passes by failing.
 3. **One applier:**
-   - one test database and one merged app (the owner, 7 Dec 2026: "All tests should run on single database and single merged app"; 2 Dec: "Database is one. Not copy."). The test coordinator is its only runner, and applies a batch's signed-off migrations before that batch's tests;
+   - one test database and one merged app (the owner's standing rule on the first project: one test database and one merged app, never copies). The test coordinator is its only runner, and applies a batch's signed-off migrations before that batch's tests;
    - only the nightly (or the coordinator) moves the shared database, and only to a commit on the integration line.
 4. **Doubles parity.** A test double that accepts writes must refuse what the real module and its table refuse, with a parity test beside it.
 
@@ -33,8 +33,8 @@ One session; nobody else changes these without its review:
 ## Talking to it
 
 - Claude sessions (the orchestrator, lane drivers, other coordinators) message it directly.
-- Headless builders (Codex runs) cannot hold a conversation. They reach it through files: their `## Data changes` section, and the hold the check puts on their commit.
-- Decisions on money, real sends, safeguarding people or security still go to the council, never to the coordinator.
+- Headless builders (a vendor's non-interactive runs) cannot hold a conversation. They reach it through files: their `## Data changes` section, and the hold the check puts on their commit.
+- Decisions the owner reserves (the profile's owner-only list: money, real sends, protection of named people, weakening security, deleting data) still go to the council and the owner, never to the coordinator.
 
 ## Lessons from its first day
 
@@ -45,7 +45,7 @@ One session; nobody else changes these without its review:
 - A full acceptance run holds the shared test database's lock for its whole length; a job that prepares the shared database waits behind it. That is a live holder, not a dead one: find the process before you kill anything.
 - Every new per-set database also loaded the development seed: over 20 minutes and a server-wide lock each time. No fast test read it. Gate databases skip the seed (a switch the preparer honours for named databases only); the shared database always carries it.
 
-## When it is invoked (Ammar, 7 Dec 2026)
+## When it is invoked
 
 "It's invoked at design, architecture and implementation time." Not only at the gate:
 - **Design:** a module design's data part (tables, columns, keys, constraints, stored enums, seam records) goes to the coordinator before the design is done. Its answer (what exists, what another lane claims, reserved numbers, what must change) goes into the design. The design gate sends back a design whose data part has no coordinator answer (skills `design-new`, `design-amend`, `design-reconcile`, `design-gate`).
@@ -53,11 +53,11 @@ One session; nobody else changes these without its review:
 - **Implementation:** every builder brief carries the coordinator's notes for its module. Builders ask before writing when unsure, write schema changes only as new numbered files, run database-backed tests through the coordinator's gate command, and end with `## Data changes` (skills `builder`, `coding`, `factory-migrations`). The check still gates every candidate.
 - **The channel:** Claude sessions message the coordinator. Headless builders and lanes use the data inbox: `requests/<job>.json` in, `answers/<job>.md` out, plus `modules/<module>.md` notes that the coordinator keeps for each module. The coordinator is the only writer of its data repository.
 
-## Its repository (amendment, 7 Dec 2026)
+## Its repository
 
-The owner: "Yes build data inbox, in fact a repo where everything is written by one session and it's the gate keeper." The tools, ledger and records live in their own repository, not in the product.
+The owner asked for a data inbox: a repository where everything is written by one session, the gate keeper. The tools, ledger and records live in their own repository, not in the product.
 
-- **On the first project:** bare `E:/erp/data.git` on the build machine; the coordinator's clone `D:/Documents/Projects/school-erp-data`; the lane and nightly run `E:/erp/data-live/tools`, a checkout of its `live` branch.
+- **Layout (named in the project profile):** a bare repository on the build machine; the coordinator's own clone; the lane and nightly run the tools from a checkout of its `live` branch.
 - **Holds:** the check, applier, parity and inbox tools; the claim ledger and apply order; every request and answer; sign-offs; module notes; decisions.
 - **One writer.** The receiving hook refuses a commit without the coordinator's mark, a path outside the layout, a rewritten or deleted branch, and a `live` whose tool tests fail. This stops mistakes, not an attacker: the mark is not a signature.
 - **Sign-off** is a commit to that ledger, released to `live`. It covers one file content.
@@ -65,6 +65,6 @@ The owner: "Yes build data inbox, in fact a repo where everything is written by 
 - **Product paths** under `tooling/ops/data/` are refused: there is one copy of the tools.
 
 
-## Correction, 7 Dec 2026
+## Correction: one database
 
-For part of 7 Dec every gate built a database per migration set, and template copies were proposed. That went against the owner's standing rule of one database, which had not been passed to the coordinator. Put the rule in every brief that touches test databases, before the session designs anything.
+For part of a day on the first project every gate built a database per migration set, and template copies were proposed. That went against the owner's standing rule of one database, which had not been passed to the coordinator. Put the rule in every brief that touches test databases, before the session designs anything.
