@@ -116,8 +116,24 @@ test('every file a skill or the entry file points to is installed', () => {
       // Portable skills also document a conditional harness path. Its actual files are checked by the harness install test.
       if (!fs.existsSync(path.join(target, m[1])) && !harnessOnly.has(m[1])) missing.push(`${f} -> ${m[1]}`);
     }
+    // A path that exists only in the kit's own layout (core/, light/, harness/templates, council/) leads nowhere once installed.
+    // The credits file is the kit's own licence record and names the kit's source files on purpose.
+    if (f === 'factory/THIRD-PARTY.md') continue;
+    for (const m of text.matchAll(/`((?:core|light|council|harness\/(?:templates|plugin))\/[A-Za-z0-9_./-]+\.(?:md|mjs|json))`/g)) missing.push(`${f} -> ${m[1]} (a kit path: name where it is installed)`);
   }
   assert.deepEqual(missing, []);
+});
+
+test('a skill names no one project: its nouns belong in that project, a method may cite it as evidence', () => {
+  const target = fresh();
+  install(target);
+  // Words from the projects the kit grew on. Add a project's own nouns here when it joins.
+  const nouns = /\b(schools?|school erp|erp|tenant-a|bayan|documentintelligence|identityaccess)\b/i;
+  const found = [];
+  for (const [to] of plan().filter(([f]) => f.startsWith('factory/skills/') && f.endsWith('SKILL.md'))) {
+    fs.readFileSync(path.join(target, to), 'utf8').split(/\r?\n/).forEach((line, i) => { const m = line.match(nouns); if (m) found.push(`${to}:${i + 1} "${m[0]}"`); });
+  }
+  assert.deepEqual(found, []);
 });
 
 test('the installed tools walk one work item from the unfilled form to done', () => {
