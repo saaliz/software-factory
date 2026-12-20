@@ -24,6 +24,8 @@ Two projects with opposite ways of going wrong. The first built from its second 
 
 One reading is the second project's alone: a builder editing a sealed test is its most common gate failure, 52 records, ahead of red unit tests at 28.
 
+A second is also that project's alone: 48 of its 84 landed batches needed at least one fix round. Its build skill sends a builder to the diagnosing method only for "a failure you cannot explain in one probe", the skills that send work back do not name the method, and no record of a lane in the `diagnose` state was found. The first project was not read for this.
+
 ## What the kit has already
 
 - `rolehook.mjs` refuses, at the commit, a builder's change to a sealed path. Nothing installs it: only documents name it, and `run-agent.mjs` has no role or work-item flag.
@@ -33,6 +35,7 @@ One reading is the second project's alone: a builder editing a sealed test is it
 - `verify.mjs` reports the sealed tests of one item. No tool counts the sealed criteria of every merged item at one commit of the main branch. `nobody-waits.md` proposes it (items 4 and 5) and marks it not yet run.
 - `monitor.mjs` alarms on idle, died, stalled and over-budget runs. It does not alarm on a measure that has stopped being written.
 - `reviewcap.mjs` counts review rounds of a branch. No tool compares the reviewer's model family with the author's.
+- The `builder` skill says to reproduce a failure before changing code, and `diagnosing.md` gives six gates, the first a command that goes red on the symptom. No brief template is for a fix round, no tool asks for that command, and the `diagnose` state that `lane-loop.md` names is written by no tool.
 - No tool reads, counts or expires a waiver. The word appears only in the review method.
 - No tool limits changes to the process files, and none has been in the kit's history. The first project has a freeze script that no hook calls.
 - `proposals/2026-12-07-time-tokens-quality-plan.md` holds its items in four landings. Landing 1 is released. A wiring check (Q3) and a fresh-session start for the orchestrator (S1) are trials in landing 4.
@@ -60,6 +63,7 @@ Every change names the number it should move and where that number is read, so i
 | 8 | **A measure that stops is an alarm.** Each status document already carries its time. `monitor.mjs` alarms when a document a project lists is older than its stated interval, and when the main branch has moved past the commit a count was made on | `monitor.mjs`, the `pulse` schema | Hours a stopped measure goes unseen: 17 days on both projects, under 1 day |
 | 9 | **A reviewer is not the author's model.** `run-agent.mjs --review-of` reads the ledger for the runs that built the branch and refuses a reviewer of the same model family unless the brief names an owner's record. The same rule for the session that seals | `run-agent.mjs` | Reviews by the author's family: three test batches on the second project were clear under the author's model and not clear under another. One project's evidence |
 | 10 | **A hook on the process files.** A commit that touches the entry file, `factory/` or the skills names a decision file, and that file names the number the change should move. A project may set how many such changes a day | `rolehook.mjs` or a small sibling; `decisions.mjs` checks the form | Process changes with no named number; days with more than the set count. From git history |
+| 11 | **A fix round starts from a failing command.** With item 2's flags, `run-agent.mjs --round N` marks a builder run sent back to an item. For round 2 or later it refuses unless the brief names one command that goes red on the symptom. The runner runs that command before the run, where it must fail, and after it, where it must pass, and writes both results in the usage line. A second fix round also carries the ranked hypotheses of `diagnosing.md` gate 3. After it the step stops for an audit, as the skills already say | `run-agent.mjs`; a new `fix.md` beside the other brief templates; `diagnosing.md` and the `builder` skill name it | Batches that land with no fix round: 36 of 84 (42%) on the second project; fix rounds that start with a red command: not recorded today. From the project's batch records and the usage lines |
 
 ## Not proposed
 
@@ -73,20 +77,22 @@ Every change names the number it should move and where that number is read, so i
 1. Items 1 and 2. They are the smallest, and each closes the largest unanswered reading of one project.
 2. Items 4 and 5, in one release, because both change what `gate.mjs --prove` prints.
 3. Item 3, as a trial on one project with the threshold set high, then lowered once a fresh session has been shown to resume from `process.mjs --turn`.
-4. The numbers are read on both projects two weeks after each release, before items 6 to 10 are built.
+4. The numbers are read on both projects two weeks after each release, before items 6 to 11 are built.
 
 ## What needs the owner's word
 
 - **Pausing landings 2 to 4 of the 7 December plan** while items 1 to 5 are built. That plan was accepted with a council's vote; this proposal reorders it and does not withdraw any item.
 - **Items 3, 4 and 5 change what a project's gate or runner refuses.** By `throughput.md`, a change to what is proved before a merge needs the owner's word. Each ships off until a project turns it on.
 - **Item 9** changes who may review.
+- **Item 11** changes what the runner refuses: a fix round with no failing command. It ships off until a project turns it on.
 - Items 1, 2, 6, 7, 8 and 10 keep every existing check and add a measure or a refusal a project opts into.
 
 ## What is not known
 
 - The two analyses were made by one session each, read only, with no test run. The first project's earlier figures come from a study that is not in its history; the second project's owner quotes come from notes, not from the conversations.
 - The two projects adopted the kit on different dates, so the first has two weeks of readings after it and the second has five.
-- Item 2 and item 9 rest on the second project alone.
+- Items 2, 9 and 11 rest on the second project alone.
+- Item 11 cannot show that the diagnosing method went unused, only that nothing required it or recorded it. Whether a required failing command lowers the number of fix rounds has not been measured.
 - `core/token-economy.md` gives the first project's figures as of its first 17 days: 34,700 calls, helpers at 69% of tokens. The 20 December analysis reads 168,932 calls over 54 days, with helpers at 56% of calls. The two shares are in different units and cannot be compared; the file should carry the date of each figure.
 - Whether a refusal at the hand-over point lowers re-reading, or only moves it into more sessions, has not been measured anywhere.
 
