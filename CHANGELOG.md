@@ -6,6 +6,9 @@ One entry for each release of the kit, newest first. Each says what changed and,
 
 Generic changes ported back from the first project's own harness. Nothing here is released yet; a project takes it with `--upgrade` once the release is cut.
 
+**Changed**
+- A second failed attempt no longer moves a step up a model tier (`core/token-economy.md` rule 5, `light/skills/factory/references/build.md`): it stops the step for an independent audit and a repaired input, as `AGENTS.template.md` stop rule 10 already said. The owner chose this on 20 December 2026.
+
 **Added**
 - `run-agent.mjs` drives OpenCode on OpenRouter (`--cli opencode`): the brief is one argument to the package's own executable, a bare model name is read as OpenAI's on OpenRouter, read-only runs use the plan agent, the sign-in check reads `OPENROUTER_API_KEY`, and the run record carries `cost` in dollars where a CLI bills each token.
 - `windows-processes.mjs`: on Windows, `orphans.mjs` asks the process table which processes name a worktree, where it used to find nothing without `lsof`.

@@ -2,7 +2,7 @@
 
 Use when: Implement a factory work item through seams, integration, data migrations and business logic, honoring its build order and sealed tests. Use after the gate permits build or when review requests repairs.
 
-Follow `factory/methods/every-step.md`, `factory/methods/test-first.md` and `factory/methods/affected-testing.md`. Model: the middle tier, chosen by whoever started you; the high tier where a criterion touches rights, safety, money or something sent to a real person, or after two failed attempts. Keep this builder's context for repair passes; a fresh worker receives only its brief and source pointers. Return compile/type feedback before handing off.
+Follow `factory/methods/every-step.md`, `factory/methods/test-first.md` and `factory/methods/affected-testing.md`. Model: the middle tier, chosen by whoever started you; the high tier where a criterion touches rights, safety, money or something sent to a real person. Two failed attempts never raise the tier: they stop the step for an independent audit of its input. Keep this builder's context for repair passes; a fresh worker receives only its brief and source pointers. Return compile/type feedback before handing off.
 
 ## Order
 
