@@ -23,7 +23,7 @@ One session; nobody else changes these without its review:
    - Exit 2, hold: any new migration, a changed or removed seam record or enum, or a change to how a database is built or seeded. Also when the check itself cannot run: it never passes by failing.
 3. **One applier:**
    - one test database and one merged app (the owner's standing rule on the first project: one test database and one merged app, never copies). The test coordinator is its only runner, and applies a batch's signed-off migrations before that batch's tests;
-   - only the nightly (or the coordinator) moves the shared database, and only to a commit on the integration line.
+   - the nightly (or the coordinator) moves the shared database only to a commit on the integration line; the test train may also apply a batch that holds the whole line and passes the check. A migration applied that way stays and goes onto the line even if its batch is refused, so it is signed only if the code already there works with it.
 4. **Doubles parity.** A test double that accepts writes must refuse what the real module and its table refuse, with a parity test beside it.
 
 ## The lane's side

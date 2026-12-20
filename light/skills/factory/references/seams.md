@@ -13,6 +13,10 @@ Read the item, its requirements and decisions, `factory/methods/layered-build.md
 5. Add interfaces, schemas, route declarations and minimum skeletons. An unfinished implementation returns an explicit unavailable/not-implemented result, never fabricated success, an empty result masquerading as success or permissive authorization.
 6. Validate contracts and compile/type-check with the project's tools. Check one valid interaction and the material refusal/malformed cases. A test double exercises contract assumptions; it is not evidence about the real provider.
 
+## Data coordinator (architecture time)
+
+Where the project has a data coordinator (`factory/methods/data-coordinator.md`), contracts, seams and shared types that carry stored data are its. Before a seam record, a shared enum or an ownership boundary over a table is fixed, ask it (its inbox or a message) and record its answer next to the contract. A change to such a type after it is fixed is held by the coordinator's check until it signs off.
+
 ## Exit evidence
 
 In `3-build.md`, record the changed seams, owners, requirement links, compatibility choices and command results. Every required operation has a provider or an explicitly refusing skeleton. Name unresolved gaps. Hand the contracts and expected failures to the `factory` skill's `references/integrate.md`.

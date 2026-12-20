@@ -10,7 +10,7 @@ Read your own numbers before changing anything: `node factory/tools/tokens.mjs -
 |---|---|
 | One step, one short fresh session | Sessions doing one step carried a median of 146,000 tokens a call; one long coordinating session carried 372,000 and took 29% of a week's spend by itself |
 | A script for every step with no judgement | A gate, a seal or a test run costs nothing; a model asked to "check" re-reads its whole context to do it |
-| No helpers unless the brief allows one | Helper agents were 69% of all tokens; each starts with its own full context and often returns file contents |
+| Helpers only where the brief allows one; then the cheaper model | Helper agents were 69% of all tokens; each starts with its own full context and often returns file contents |
 | Trim what loads before the first word | A fresh session's first call was about 92,000 tokens; an estimated third to a half of it was tool and skill lists |
 | The high model only where it judges | The high model made 97% of calls, most of them building and running, which the middle tier does |
 

@@ -2,6 +2,24 @@
 
 One entry for each release of the kit, newest first. Each says what changed and, under "What a project must do", what a project that takes the release has to do for each tool and skill. A project takes a release with `node init.mjs <project folder> --upgrade`, which replaces only the kit files the project has not changed and lists the rest.
 
+## Unreleased
+
+Generic changes ported back from the first project's own harness. Nothing here is released yet; a project takes it with `--upgrade` once the release is cut.
+
+**Added**
+- `run-agent.mjs` drives OpenCode on OpenRouter (`--cli opencode`): the brief is one argument to the package's own executable, a bare model name is read as OpenAI's on OpenRouter, read-only runs use the plan agent, the sign-in check reads `OPENROUTER_API_KEY`, and the run record carries `cost` in dollars where a CLI bills each token.
+- `windows-processes.mjs`: on Windows, `orphans.mjs` asks the process table which processes name a worktree, where it used to find nothing without `lsof`.
+- The method `product-gap-loop.md` (in trial): after a test writer repairs sealed tests, each row is a pass, a product gap or pending; a builder gets one round, at most two, on the gaps; a module is done only when no gap remains.
+
+**Changed**
+- `planning`: a step has at most two fix rounds, then an independent audit, never a third (it said one fix round, and the `project-manager` skill already said two).
+- `testing` and `builder`: the sorting of repaired rows and the "product gaps after test repair" brief point to the new method.
+- `factory` references `migrations.md`, `seams.md` and `sealed-tests.md`: what to do at implementation and architecture time where a data coordinator exists, and that `verify approve` is the release gate where the project has `verify`. `data-coordinator.md`: the test train may apply a batch that holds the whole line; such a migration stays even if the batch is refused.
+- `token-economy.md`: helpers only where the brief allows one, then the cheaper model.
+
+**What a project must do**
+- Nothing. Each file here is kept if the project changed it; `kitcheck.mjs` lists it. A project that wants the OpenCode runner needs the `opencode` command on its machine and `OPENROUTER_API_KEY` set.
+
 ## 0.1.0 (first tagged release)
 
 The first release with a version. Before it a project could not tell which kit it had, and the installer never updated a file that was already there.

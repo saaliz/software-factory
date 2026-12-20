@@ -4,6 +4,10 @@ Use when: Plan, implement and rehearse persistent schema and data transitions wi
 
 Read the item, storage contracts, existing migration history and deployment constraints. This layer follows seam and wiring evidence and precedes new business behavior. If there is no persistent change, record why it is not applicable; do not add a database to satisfy the process.
 
+## Data coordinator (implementation time)
+
+Where the project has a data coordinator (`factory/methods/data-coordinator.md`), read its notes for your module before you write a migration or change a record another module uses; your brief carries them, under "Data coordinator notes". Write a schema change as a new numbered file only, never an edit to an applied one. Run database-backed tests where the brief says; the test coordinator runs the whole suites on your submitted change, and you never make, prepare or migrate a shared database. End your final answer with `## Data changes`, one line each: `module | file | table.column | why`. Your commit is checked: a refusal comes back as your next round's reasons; a hold needs nothing from you. If you are unsure, ask the coordinator before writing; do not guess and wait for a refusal.
+
 ## Plan the transition
 
 1. Identify old/new readers and writers, current data shape, expected volume, access controls and the rollout window. Separate schema change, data transformation and cleanup. Use the existing engine and migration runner.
