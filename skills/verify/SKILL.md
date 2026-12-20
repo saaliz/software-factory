@@ -60,7 +60,7 @@ node factory/tools/verify.mjs approve calc-1
 node factory/tools/verify.mjs fail-first calc-1 --base <the commit the build starts from>
 ```
 
-The base defaults to the item's `base` in the gate state. The driver makes a scratch worktree on the base, lays the sealed tests and plan of `tests.ref` over it, runs `commands.runItem` with `{out}` set to `<state>/fail-first/<job>/`, removes the worktree, and classifies each criterion from the sealed result and the failing tests' messages in `run.out`: `expected-fail` (matches `failFirst.expected`, or `failFirst.notBuilt`), `wrong-reason` (matches `failFirst.wrong`, or nothing the line knows), `premature-pass` (it passes before the code exists, so it tests nothing) or `no-result`. A wrong signal wins over an expected one unless the text also matches `failFirst.notBuilt`. Anything but expected-fail is REFUSED and goes back to the sealer. A run made elsewhere is classified with `--record <its out folder>` instead.
+Run it from any writer's own clean checkout: every file it needs is tracked, and the record lands in the shared state folder of the main checkout, which `approve` reads from every checkout. The base defaults to the item's `base` in the gate state. The driver makes a scratch worktree on the base, lays the sealed tests and plan of `tests.ref` over it, runs `commands.runItem` with `{out}` set to `<state>/fail-first/<job>/`, removes the worktree, and classifies each criterion from the sealed result and the failing tests' messages in `run.out`: `expected-fail` (matches `failFirst.expected`, or `failFirst.notBuilt`), `wrong-reason` (matches `failFirst.wrong`, or nothing the line knows), `premature-pass` (it passes before the code exists, so it tests nothing) or `no-result`. A wrong signal wins over an expected one unless the text also matches `failFirst.notBuilt`. Anything but expected-fail is REFUSED and goes back to the sealer. A run made elsewhere is classified with `--record <its out folder>` instead.
 
 The plan is a markdown file (`items.plan`) whose task lines read `T<n> <outcome> · criteria <id>, <id> · sealed tests <file>#<token>, ... · files ...`, with an optional `## Held` section naming criteria or tasks that are held, not missed.
 
@@ -91,7 +91,7 @@ It reads the results on this machine only: `--dir`, then the collected gate fold
 | `<stage>/receipt-done.txt`, `receipt-failed.txt` | the stage finished; `rc=<n>` |
 | `items.gateState` | `{ jobs: { <job>: { tip, base, package, jobs: { sealed|quick|qa: { name, submitted, collected, ir1 } } } } }` |
 
-It prints one `VERDICT:` line, the stage summary, `round: N of 2`, a per-criterion table and `next:`. `--all` lists passing rows too; `--tip <sha>` judges an integration tip. Exit codes, for every command: 0 PASS, APPROVED or RECORDED; 1 FAIL or REFUSED; 75 INFRA-RETRY or PENDING; 2 usage or config error. `--json` prints one object: `{ verdict, cut, commit, criteria: [{ id, status, class, triage, owner }], next }`, plus `round` and `auditRequired` for verdict, `reasons` for approve.
+It prints one `VERDICT:` line, the stage summary, `round: N of 3`, a per-criterion table and `next:`. `--all` lists passing rows too; `--tip <sha>` judges an integration tip. Exit codes, for every command: 0 PASS, APPROVED or RECORDED; 1 FAIL or REFUSED; 75 INFRA-RETRY or PENDING; 2 usage or config error. `--json` prints one object: `{ verdict, cut, commit, criteria: [{ id, status, class, triage, owner }], next }`, plus `round` and `auditRequired` for verdict, `reasons` for approve.
 
 Rules it applies, in order:
 
@@ -105,20 +105,20 @@ Rules it applies, in order:
 | Verdict | Action |
 |---|---|
 | PASS | merge |
-| FAIL, `code` misses, red quick steps or QA NOT CLEAR | resume the builder with exactly those failures; at round 2 `next:` says audit |
+| FAIL, `code` misses, red quick steps or QA NOT CLEAR | resume the builder with exactly those failures; at round 3 `next:` says audit |
 | FAIL, `seal` or `requirement` misses | repair the input first: reseal or re-plan, then rerun sealed |
 | FAIL, `code?` misses | reproduce one by hand, then classify |
 | FAIL, no counterfactual | run counterfactual, then verdict again |
 | PENDING | wait for or submit the named stage |
 | INFRA-RETRY | rerun the named stage once |
 
-**Rounds and the audit.** A round is a FAIL with a usable sealed run on a commit not yet recorded; retries, PENDING and reruns of one commit are not rounds, and neither is a FAIL only for a missing counterfactual. `verdict` records each in `<state>/verify/rounds-<job>.json`. An item not PASS after 2 rounds gets an audit, never a third round. A reader who did not build, seal or approve it reads, for each failing criterion, the requirement, then the sealed test, then the code, and writes one line, `<id> | requirement|seal|code|brief | repair`:
+**Rounds and the audit.** A round is a FAIL with a usable sealed run on a commit not yet recorded; retries, PENDING and reruns of one commit are not rounds, and neither is a FAIL only for a missing counterfactual. `verdict` records each in `<state>/verify/rounds-<job>.json`. An item not PASS after 3 rounds gets an audit, never a fourth round. A reader who did not build, seal or approve it reads, for each failing criterion, the requirement, then the sealed test, then the code, and writes one line, `<id> | requirement|seal|code|brief | repair`:
 
 ```powershell
 node factory/tools/verify.mjs audit calc-1 --record tmp/audit.txt --by <reader>
 ```
 
-It is refused if no audit is due, a failing criterion has no line, or the reader is a builder, sealer or approver (git authors and co-authors, recorded APPROVE lines; `--author <name>,...` names them where git cannot). Each repair goes to its owner; the next run counts as round 1. Two more failed rounds after an audit go to the orchestrator with the audit lines.
+It is refused if no audit is due, a failing criterion has no line, or the reader is a builder, sealer or approver (git authors and co-authors, recorded APPROVE lines; `--author <name>,...` names them where git cannot). Each repair goes to its owner; the next run counts as round 1. Three more failed rounds after an audit go to the orchestrator with the audit lines.
 
 ## 5. Triage: who owns each red test
 

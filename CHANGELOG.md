@@ -15,10 +15,15 @@ Generic changes ported back from the first project's own harness. Nothing here i
 - The method `product-gap-loop.md` (in trial): after a test writer repairs sealed tests, each row is a pass, a product gap or pending; a builder gets one round, at most two, on the gaps; a module is done only when no gap remains.
 
 **Changed**
-- `planning`: a step has at most two fix rounds, then an independent audit, never a third (it said one fix round, and the `project-manager` skill already said two).
+- `planning`: a step has at most three fix rounds, then an independent audit, never a fourth (it said one fix round; the first port made it two, and the owner raised it to three, see below).
 - `testing` and `builder`: the sorting of repaired rows and the "product gaps after test repair" brief point to the new method.
 - `factory` references `migrations.md`, `seams.md` and `sealed-tests.md`: what to do at implementation and architecture time where a data coordinator exists, and that `verify approve` is the release gate where the project has `verify`. `data-coordinator.md`: the test train may apply a batch that holds the whole line; such a migration stays even if the batch is refused.
 - `token-economy.md`: helpers only where the brief allows one, then the cheaper model.
+
+**Ported, owner-approved 20 Dec 2026**
+- Three fix rounds, then an independent audit, never a fourth (it was two and a third): `verify-rules.mjs` `ROUND_LIMIT` is 3 with tests for round 3 allowed and round 4 refused; the `project-manager`, `planning`, `verify` and `builder`-facing texts, `lane-loop.md`, `product-gap-loop.md`, `AGENTS.template.md` and `token-economy.md` say three. A failure still never raises the model tier. The docs-branch review cap (`reviewcap.mjs`) is a different rule and is unchanged.
+- Ledger and state-file writes take an exclusive lock: a new rule in `branch-lifecycle.md`, and the new `lockfile.mjs` (exclusive-create lock-file, timeout, stale takeover, temp-file-then-rename) used by `orphans.mjs` for the branch ledger and by `verify.mjs` for the round count, with a two-writers test.
+- Fail-first runs from any writer's own clean checkout: `testing` and `verify` say every file the gate needs is tracked, and approve reads the result from the one shared state location.
 
 **What a project must do**
 - Nothing. Each file here is kept if the project changed it; `kitcheck.mjs` lists it. A project that wants the OpenCode runner needs the `opencode` command on its machine and `OPENROUTER_API_KEY` set.

@@ -65,7 +65,7 @@ Keep about four items ready for two slots. Do not open four branches to do it. A
 | Rare scenario the owner parked | parked, listed with its owner | no rounds |
 | Owner-only decision (the profile's list; by default money, real sends, protection of named people, weakening security, deleting data) | the owner: one question, a recommendation first | batched, or at once if it blocks |
 
-Two failed rounds on one item mean an independent audit of the requirement, the test and the code. Never a third round.
+Three failed fix rounds on one item mean an independent audit of the requirement, the test and the code. Never a fourth round.
 
 ## 5. Rule by the standing rulings
 

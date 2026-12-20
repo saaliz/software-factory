@@ -20,6 +20,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { withLock, writeAtomic } from './lockfile.mjs';
 import { fill, loadLine, mainRoot, LINE_FILE } from './line.mjs';
 import { failBlocks, isInfraText, makeClassifier } from './verify-causes.mjs';
 import {
@@ -145,7 +146,7 @@ const roundsFile = (job) => path.join(OWN, `rounds-${job}.json`);
 function readRounds(file) {
   if (!fs.existsSync(file)) return null;
   const d = readJson(file, null);
-  if (!Array.isArray(d?.entries)) die(`${file} is unreadable: repair it; a lost count would allow a third round`);
+  if (!Array.isArray(d?.entries)) die(`${file} is unreadable: repair it; a lost count would allow another round`);
   return d;
 }
 function roundHistory(job, pkg) {
@@ -154,9 +155,13 @@ function roundHistory(job, pkg) {
     .flatMap((d) => d.entries).sort((a, b) => String(a.date).localeCompare(String(b.date)));
 }
 function addRound(job, pkg, entry) {
-  const d = readRounds(roundsFile(job)) ?? { job, cut: pkg ?? null, entries: [] };
-  d.entries.push({ ...entry, date: new Date().toISOString() });
-  fs.mkdirSync(OWN, { recursive: true }); fs.writeFileSync(roundsFile(job), `${JSON.stringify(d, null, 2)}\n`);
+  // The round count is shared state: a lost update would allow another round. Read, change and write under the lock.
+  fs.mkdirSync(OWN, { recursive: true });
+  withLock(roundsFile(job), () => {
+    const d = readRounds(roundsFile(job)) ?? { job, cut: pkg ?? null, entries: [] };
+    d.entries.push({ ...entry, date: new Date().toISOString() });
+    writeAtomic(roundsFile(job), `${JSON.stringify(d, null, 2)}\n`);
+  });
 }
 function commitIdentities(repo, args) {
   const r = sh('git', ['-C', repo, 'log', '--format=%H%x00%an%x00%b%x01', ...args]);

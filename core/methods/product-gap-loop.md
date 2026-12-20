@@ -24,7 +24,7 @@ A row the test writer cannot sort is a question to the orchestrator, not a guess
 2. **One builder round on exactly the (b) rows.** The orchestrator starts one builder session (the `builder` skill). Its brief says "product gaps after test repair" and lists each (b) row with its test, its failure message and the test writer's note, plus the item, the base commit (the integration line after step 1) and the test database or lane the builder uses. Nothing else goes in the brief; the builder skill does the rest. The builder reproduces each row before changing code.
 3. **(c) rows are PENDING.** Each goes to the owning module's next cut, or to the owner or the council, with what it waits on. They are never counted as failures and never given to a builder.
 4. **Judge it with the module's full check, then `verify`** (or, where the project has no `verify`, `node factory/tools/gate.mjs work/<item> --prove`). The builder's report is a claim.
-5. **At most two builder rounds per set of gaps.** A (b) row that survives two rounds is an input defect, in the requirement, the design or the brief: it goes to the council or the owner (`project-manager`, the block's kind), never to a third round.
+5. **At most three builder rounds per set of gaps.** A (b) row that survives three rounds is an input defect, in the requirement, the design or the brief: it goes to the council or the owner (`project-manager`, the block's kind), never to a fourth round.
 
 ## When the module counts as done
 

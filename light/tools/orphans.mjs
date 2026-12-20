@@ -16,6 +16,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { sections } from './criteria.mjs';
 import { windowsProcessesIn } from './windows-processes.mjs';
+import { withLock, writeAtomic } from './lockfile.mjs';
 
 const DAY = 86_400_000;
 // One spelling per folder: a path through a link (macOS /var), in a Windows short name (RUNNER~1) or in another case is the same folder.
@@ -247,8 +248,12 @@ export function removeWorktree(root, wtPath, { main, dryRun = false, noDocker = 
   if (!rm.ok) { res.refused.push(`git worktree remove failed; the archive is at ${res.archiveDir}`); return res; }
   res.removed = true;
   if (w.branch && book[w.branch]) {
-    book[w.branch] = { ...book[w.branch], worktree_removed: stampDay, worktree_archive: path.relative(top, res.archiveDir) };
-    fs.writeFileSync(path.join(top, 'factory', 'branches.json'), `${JSON.stringify(book, null, 2)}\n`);
+    // The ledger is shared: re-read it under the lock, change one entry, write by temp file and rename.
+    const file = path.join(top, 'factory', 'branches.json');
+    withLock(file, () => {
+      const fresh = ledger(top);
+      if (fresh[w.branch]) writeAtomic(file, `${JSON.stringify({ ...fresh, [w.branch]: { ...fresh[w.branch], worktree_removed: stampDay, worktree_archive: path.relative(top, res.archiveDir) } }, null, 2)}\n`);
+    });
   }
   return res;
 }

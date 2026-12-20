@@ -43,6 +43,17 @@ Remove with `node factory/tools/orphans.mjs --remove <worktree>` (add `--dry-run
 
 It never removes the main checkout, a symbolic link, or a worktree whose ledger entry has `"protected": "<why>"` (integration, merge and mirror checkouts). It first copies the ignored and untracked files that are not build output to `.local/archive/worktrees/<date>-<name>/` and reads the copy back, checks for processes and containers once more, then lists and reads again (refusing if anything appeared or changed); then it removes the worktree, keeps the branch, and notes it in the ledger. Removing worktrees after landing is worth it: on the second project each held about 18 GB of build output, and one clean-up freed about 200 GB.
 
+## Shared ledgers and state files
+
+Any shared ledger or state file that more than one writer updates (the branch ledger above, a round count, a signal or state record) is changed only under an exclusive lock:
+
+- the writer creates `<file>.lock` with exclusive create (it fails if the lock exists), reads the file again inside the lock, changes it, and removes the lock;
+- a writer that finds the lock waits and retries up to a timeout, then stops with an error that names the lock; it never writes without it;
+- a lock older than the stale limit belongs to a crashed writer and is taken over, so one crash never blocks the line;
+- the file is written to a temp file beside it and renamed over it, so a crash never leaves half a file. Signal and state files are written this way too.
+
+`factory/tools/lockfile.mjs` is the one implementation (`withLock`, `writeAtomic`); `orphans.mjs` (the ledger) and `verify.mjs` (the round count) use it. A tool that adds another shared file uses it too, never its own copy.
+
 ## What the script flags
 
 `orphans.mjs` reads git and the ledger, and prints one line per problem with a suggested end:

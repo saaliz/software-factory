@@ -20,7 +20,7 @@ Read your own numbers before changing anything: `node factory/tools/tokens.mjs -
 2. **Skills:** enable only the skills `factory/methods/README.md` names for the steps you run. Every listed skill costs a line on every first call, whether it is used or not.
 3. **Entry file:** keep `AGENTS.md` near 60 lines. Every line is paid for on every call of every session.
 4. **Briefs point, never copy** (`factory/methods/writing-for-agents.md`).
-5. **Model per step:** the table in `AGENTS.md`, section 3. Move up a tier only on a named trigger: rights, safety, money or something sent to a real person. A failure is never a trigger: a step that fails twice gets its input repaired (an independent audit of its requirement, its test and its code, then a better brief), never a stronger model.
+5. **Model per step:** the table in `AGENTS.md`, section 3. Move up a tier only on a named trigger: rights, safety, money or something sent to a real person. A failure is never a trigger: a step that fails three times gets its input repaired (an independent audit of its requirement, its test and its code, then a better brief), never a stronger model.
 6. **Measure at every release:** tokens per accepted criterion, new input plus output, with "sent again" beside it. That project went from 1,114,000 to 284,000 between its first two measured items.
 
 ## The fixed cost of a session

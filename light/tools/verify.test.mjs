@@ -216,10 +216,10 @@ test('approve --change: tests and records only, an independent reviewer, quick m
   assert.equal(r.code, 1); assert.match(r.out, /neither tests nor behaviour-free records: src\/calc\.mjs/);
 });
 
-test('audit after two rounds, and the QA override, keep their independence checks', (t) => {
+test('audit after three rounds (a fourth is refused), and the QA override, keep their independence checks', (t) => {
   const p = project(t);
   const base = p.git('rev-parse', 'HEAD');
-  for (const n of [1, 2]) {
+  for (const n of [1, 2, 3]) {
     const tip = p.commit(`calc try ${n}`, { 'src/calc.mjs': `${BROKEN_SUB}// try ${n}\n` });
     p.state('gate-state.json', { jobs: { 'build-calc-1': { tip, base, package: 'plans/calc/cut-1' } } });
     p.gate('build-calc-1');
@@ -228,7 +228,7 @@ test('audit after two rounds, and the QA override, keep their independence check
   }
   const r2 = p.verify('verdict', 'calc-1', '--json');
   assert.equal(r2.json.auditRequired, true);
-  assert.match(r2.json.next, /^audit, no third round to the builder: failing TOY-002/);
+  assert.match(r2.json.next, /^audit, no fourth round to the builder: failing TOY-002/);
   p.state('audit.md', 'TOY-002 | code | sub must subtract\n');
   let r = p.verify('audit', 'calc-1', '--record', path.join(p.dir, 'tmp/state/audit.md'), '--by', 'Bob Builder');
   assert.equal(r.code, 1); assert.match(r.out, /the reader Bob Builder is a builder, sealer or approver/);

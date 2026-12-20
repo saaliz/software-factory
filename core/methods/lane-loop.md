@@ -16,7 +16,7 @@ There are also `writing` and `approving` (test repair), `diagnose`, `stalled` an
 - **Candidate:** the round's commit on a trial merge, never written to the line until it passes. A rejected candidate becomes the start of the next round, so work is not thrown away.
 - **Gate:** layer 1 of `three-test-layers.md`, after the data check of `data-coordinator.md`.
 - **Nightly-wait:** the module merged and waits for its acceptance run.
-- **Gap:** open rows go back to a builder, at most two rounds. After that the module is `input-defect`: the input (requirement, criterion or brief) is repaired, not the code retried.
+- **Gap:** open rows go back to a builder, at most three rounds. After that the module is `input-defect`: the input (requirement, criterion or brief) is repaired, not the code retried.
 - **Repair:** a test writer repairs a batch of wrong tests. The change is approved by script (fail-first, one test per criterion, a reviewer who is not the author) and merged.
 - **Order:** providers before their readers. Within that, modules with ten or fewer open rows go first (low-hanging first).
 

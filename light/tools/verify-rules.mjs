@@ -244,9 +244,9 @@ export function decide(args) {
   return { ...r, overridden: overridden.map((o) => ({ criterion: o.criterion, by: o.by, reviewer: reviewerName(o.reviewer) || o.reviewer })), reasons: [...r.reasons, ...notes] };
 }
 
-// ---- rounds and the audit: at most two FAIL rounds to the builder, then an independent audit, never a third round.
+// ---- rounds and the audit: at most three FAIL rounds to the builder, then an independent audit, never a fourth round.
 // History entries, oldest first: a FAIL round { commit, date, failing[], classes{} }, an audit { date, audit: { by, lines[] } }, or a pass { commit, date, pass: true }.
-export const ROUND_LIMIT = 2;
+export const ROUND_LIMIT = 3;
 export const AUDIT_CLASSES = ['requirement', 'seal', 'code', 'brief'];
 
 /** { fails[]: the FAIL rounds of the current count, audit: the audit that started it, or null } */
@@ -272,7 +272,7 @@ function withRounds(core, { history = [], sealed, classes = {}, cut = '<item>' }
   const due = fails.length >= ROUND_LIMIT && !noCounterfactual && r.verdict !== 'PASS';
   let action = r.action;
   if (due && audit) action = `to the orchestrator with the audit lines, no further round: ${audit.lines.map(auditLine).join('; ')}`;
-  else if (due) action = `audit, no third round to the builder: failing ${fails.at(-1).failing.join(', ') || '(no criterion: see why)'}; a reader who did not build, seal or approve this item writes one line each (id | ${AUDIT_CLASSES.join(' or ')} | repair), then: verify.mjs audit ${cut} --record <file> --by <reader>`;
+  else if (due) action = `audit, no fourth round to the builder: failing ${fails.at(-1).failing.join(', ') || '(no criterion: see why)'}; a reader who did not build, seal or approve this item writes one line each (id | ${AUDIT_CLASSES.join(' or ')} | repair), then: verify.mjs audit ${cut} --record <file> --by <reader>`;
   else if (failed && audit && !fails.length) action = `audit recorded: send each repair to its owner, then the item runs again as round 1: ${audit.lines.map(auditLine).join('; ')}`;
   return { ...r, action, round: fails.length, auditRequired: due && !audit, record };
 }

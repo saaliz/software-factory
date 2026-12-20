@@ -24,7 +24,7 @@ Size every activity by its **largest** trait: a ticket, a batch, a fix, a review
 | Risk | none to access, data or money | a known pattern (a migration, a new table with its access rule) | access, sessions, isolation between tenants, migration order, money, anything sent outside, a rewrite of history |
 | Where it came from | a fix inside a planned step | a work item inside an accepted plan | a milestone or lane starting, a handover, an incident, anything the owner calls major |
 
-- **Small:** a one-line ruling in the work list: what, why, the done check. No plan file. If it grows (a second fix round, a new question, a second module), stop and size it again.
+- **Small:** a one-line ruling in the work list: what, why, the done check. No plan file. If it grows (a third fix round, a new question, a second module), stop and size it again.
 - **Medium:** a short plan: the goal and done, the premises, the requirements, the owner's question if any, the steps.
 - **Major:** the full plan below, and an independent check before the first dispatch.
 
@@ -45,7 +45,7 @@ Size every activity by its **largest** trait: a ticket, a batch, a fix, a review
 6. **The fewest landings.** Work on one branch line is one landing, with one independent review at the end, one full test run, and one decision to merge. A split is written down with its reason.
 7. **The owner's decisions, up front.** Every decision the path needs, in one table: the decision, your recommendation, the steps it blocks, and the answer with its record. Ask them **in one batch, before dispatch** (`factory/methods/questionnaire.md`). Never leave for mid-flight a question that could be asked now. Steps no decision blocks may start while the owner answers. An answer is written with the file or id that holds the owner's words; an answer with no record is a claim.
 8. **Risks and a pre-mortem.** Ask what could stop this halfway: a number or a file another lane holds, a pinned or locked source, a sealed test that must change, a boundary between products, memory or slots. Check each now, and end each line where it went: `-> premise`, `-> decision D2` or `-> step 4`. A risk that leads nowhere has not been dealt with.
-9. **Fixed steps.** A checkbox line each: who does it and on which model tier, what goes in and what comes out, and after the words "done when" a check a command or a file can show. The order is seal, build, review, full run, landing, the owner's decision. Each step has **at most two fix rounds**, then an independent audit of its requirement, test and code; never a third round. The test writer is not the builder; the reviewer is not the author.
+9. **Fixed steps.** A checkbox line each: who does it and on which model tier, what goes in and what comes out, and after the words "done when" a check a command or a file can show. The order is seal, build, review, full run, landing, the owner's decision. Each step has **at most three fix rounds**, then an independent audit of its requirement, test and code; never a fourth round. The test writer is not the builder; the reviewer is not the author.
 10. **Write the plan file** from the form, where the project keeps its plans. A fresh session with no conversation history must be able to carry it out.
 11. **Check the plan.**
     - Always: `node factory/tools/plan.mjs <plan>` prints `plan holds`, and `--verify` runs the premises.
@@ -57,7 +57,7 @@ Size every activity by its **largest** trait: a ticket, a batch, a fix, a review
 
 - Dispatch only steps that are in the plan, each after `--can-start` passes. Tick a step when its done check has been seen, not when a session says so.
 - **When a fact or a ruling arrives, amend the plan first:** change the section it belongs to, and add a dated line under Updates saying what changed and why. The body always says what is true now, so the script and a fresh session can both read it. Then brief from the amended plan.
-- **A gap found mid-build is a re-plan, not a workaround.** A second fix round on a step, a second gap on one work item, a gap that touches a contract another lane uses, or a premise that fails at `--can-start`: pause the steps it reaches, write what is built, in flight and not started, fix the source the gap came from, and re-slice only what has not started. Then go back to steps 3 to 9 for that part.
+- **A gap found mid-build is a re-plan, not a workaround.** A third fix round on a step, a second gap on one work item, a gap that touches a contract another lane uses, or a premise that fails at `--can-start`: pause the steps it reaches, write what is built, in flight and not started, fix the source the gap came from, and re-slice only what has not started. Then go back to steps 3 to 9 for that part.
 - Report status against the plan's steps.
 
 ### What the script checks, and what it cannot

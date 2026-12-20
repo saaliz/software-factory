@@ -188,20 +188,23 @@ test('a plan file may change only inside its Held section, plus Merge and Versio
   assert.match(heldOnlyChange(plan(''), plan('').replace('a.test.mjs#A', 'b.test.mjs#B')).problems[0], /Tasks/);
 });
 
-// Rounds and the audit: after 2 FAIL rounds the audit, never a third round to the builder.
+// Rounds and the audit: after 3 FAIL rounds the audit, never a fourth round to the builder.
 const A = 'TOY-701', B = 'TOY-702';
 const failRows = [{ code: A, state: 'MISS', name: '', tests: 1 }, { code: B, state: 'PASS', name: '', tests: 1 }];
 const failRun = (commit, history = [], extra = {}) => decide({ ...ok, sealed: { rows: failRows, commit }, classes: { [A]: 'code' }, history, cut: 'j', ...extra });
 const past = (commit) => ({ commit, date: '2026-12-08T00:00:00Z', failing: [A], classes: { [A]: 'code' } });
 const audited = { date: '2026-12-08T01:00:00Z', audit: { by: 'reader', lines: [{ id: A, class: 'code', repair: 'save the row' }] } };
-test('rounds: 1 goes back to the builder, 2 asks for the audit, a rerun on the same commit adds nothing', () => {
+test('rounds: 1 and 2 go back to the builder, 3 asks for the audit, a rerun on the same commit adds nothing', () => {
   const d1 = failRun('c1');
   assert.deepEqual([d1.round, d1.auditRequired], [1, false]);
   assert.deepEqual(d1.record, { commit: 'c1', failing: [A], classes: { [A]: 'code' } });
   assert.match(d1.action, /resume the builder/);
   const d2 = failRun('c2', [past('c1')]);
-  assert.deepEqual([d2.round, d2.auditRequired], [2, true]);
-  assert.match(d2.action, /^audit, no third round to the builder: failing TOY-701/);
+  assert.deepEqual([d2.round, d2.auditRequired], [2, false]);
+  assert.match(d2.action, /resume the builder/, 'round 3 is still allowed');
+  const d3 = failRun('c3', [past('c1'), past('c2')]);
+  assert.deepEqual([d3.round, d3.auditRequired], [3, true]);
+  assert.match(d3.action, /^audit, no fourth round to the builder: failing TOY-701/);
   assert.equal(failRun('c1', [past('c1')]).record, null);
 });
 test('INFRA-RETRY, PENDING and a FAIL only for no counterfactual are not rounds', () => {
@@ -211,15 +214,15 @@ test('INFRA-RETRY, PENDING and a FAIL only for no counterfactual are not rounds'
   for (const d of [infra, pending, noCf]) assert.equal(d.record, null, d.verdict);
   assert.equal(noCf.auditRequired, false);
 });
-test('an audit resets the count; 2 more failed rounds go to the orchestrator; a PASS ends the count', () => {
-  assert.match(failRun('c2', [past('c1'), past('c2'), audited]).action, /audit recorded/);
-  assert.equal(failRun('c3', [past('c1'), past('c2'), audited]).round, 1);
-  assert.match(failRun('c4', [past('c1'), past('c2'), audited, past('c3')]).action, /to the orchestrator with the audit lines, no further round: TOY-701 \| code \| save the row/);
+test('an audit resets the count; 3 more failed rounds go to the orchestrator; a PASS ends the count', () => {
+  assert.match(failRun('c3', [past('c1'), past('c2'), past('c3'), audited]).action, /audit recorded/);
+  assert.equal(failRun('c4', [past('c1'), past('c2'), past('c3'), audited]).round, 1);
+  assert.match(failRun('c7', [past('c1'), past('c2'), past('c3'), audited, past('c4'), past('c5'), past('c6')]).action, /to the orchestrator with the audit lines, no further round: TOY-701 \| code \| save the row/);
   const p = decide({ ...ok, sealed: { rows: failRows.slice(1), commit: 'c2' }, history: [past('c1')] });
   assert.deepEqual([p.verdict, p.round, p.record], ['PASS', 0, { commit: 'c2', pass: true }]);
 });
 test('audit record: a classed line per failing criterion, by a reader who is none of builder, sealer, approver', () => {
-  const history = [past('c1'), { ...past('c2'), failing: [A, B] }];
+  const history = [past('c1'), past('c2'), { ...past('c3'), failing: [A, B] }];
   const who = { builder: ['the builder bot'], sealer: ['ana sealer'], approver: ['lead'] };
   const text = `# audit\n${A} | code | save the row\n- ${B} | seal | the test asks for more than the requirement\n`;
   const good = R.checkAudit({ text, history, reader: 'noor', identities: who });
@@ -230,7 +233,7 @@ test('audit record: a classed line per failing criterion, by a reader who is non
   assert.match(bad({ text: text.replace('| seal |', '| flaky |') }), /cause class/);
   for (const reader of ['The Builder Bot', 'Ana Sealer', 'lead']) assert.match(bad({ reader }), /builder, sealer or approver/, reader);
   assert.match(bad({ identities: { builder: [], sealer: ['x'], approver: [] } }), /cannot be resolved/);
-  assert.match(bad({ history: [past('c1')] }), /no audit is due/);
+  assert.match(bad({ history: [past('c1'), past('c2')] }), /no audit is due/);
 });
 test('a QA override needs the arbiter, evidence and an independent APPROVE line', () => {
   const base = { criterion: 'TOY-101', by: 'arbiter', evidence: 'design 3.2', reviewer: 'noor: APPROVE the design rules it' };
