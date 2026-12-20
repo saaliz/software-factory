@@ -1,10 +1,10 @@
 # Enforce before adding
 
-**Status: proposed, not yet run.** A study and a recommendation. It decides nothing for any project and changes no tool. It was written from two read-only analyses of 20 December 2026, one of each project that runs the kit, and from a reading of the kit at release 0.1.0 (`74e6f5b`). No council has checked the figures; each project's own report says which of them are second-hand.
+**Status: proposed, not yet run.** A study and a recommendation. It decides nothing for any project and changes no tool. It was written from two read-only analyses of 20 December 2026, one of each project that runs the kit, and from a reading of the kit at release 0.1.0 (`74e6f5b`), checked again at `f85aac7`, five unreleased commits later, which build none of the changes below. No council has checked the figures; each project's own report says which of them are second-hand.
 
 ## The one idea
 
-The kit does not lack parts. At 0.1.0 it has 25 tools in the light profile, 23 harness scripts, 32 methods and about 45,000 words of skills and methods. Of the methods, 11 are marked proven, 14 in trial and 7 proposed and not yet run. Both projects were read for what is still unsolved after adopting it, and the answer was the same in both: **each unsolved problem is one where the kit has a rule or a detector, and nothing that refuses.**
+The kit does not lack parts. At `f85aac7` it has 26 tools in the light profile, 23 harness scripts, 33 methods and about 46,000 words of skills and methods. Of the methods, 11 are marked proven, 15 in trial and 7 proposed and not yet run. Both projects were read for what is still unsolved after adopting it, and the answer was the same in both: **each unsolved problem is one where the kit has a rule or a detector, and nothing that refuses.**
 
 So the next releases should make five things refuse or count, and add nothing else until those five show a run on a project.
 
@@ -63,7 +63,7 @@ Every change names the number it should move and where that number is read, so i
 
 ## Not proposed
 
-- **More methods.** Seven are proposed and not yet run, and fourteen are in trial. A method whose review date passes with no run should be removed, which the `State:` line already allows the kit's test to hold.
+- **More methods.** Seven are proposed and not yet run, and fifteen are in trial. A method whose review date passes with no run should be removed, which the `State:` line already allows the kit's test to hold.
 - **A stricter gate.** Both projects pass the gate on waivers already. Counting the waivers comes first; tightening comes after the count is read.
 - **A second model reading everything.** Item 9 refuses the one case with evidence. Doubling every review would repeat the round counts both projects are trying to lower.
 - **Stopping a session by force at the threshold.** Item 3 refuses a new dispatch and nothing else. A session stopped in the middle of a step loses the step.
