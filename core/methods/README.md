@@ -27,6 +27,7 @@ The scenario skills (`writing-for-agents`, `planning`, `coding`, `testing`, `bui
 | `throughput.md` | one session when the rate of criteria proven stalls, or before adding a lane or a machine |
 | `nobody-waits.md` | one session when every lane is busy and little merges, or after the rule for what proves a merge has changed |
 | `parts-not-whole.md` | one session when many work items are released and no journey runs, when reviewed branches pile up beside a held main branch, or before a whole test campaign |
+| `product-gap-loop.md` | the orchestrator, the test writer and the builder after a test writer repairs sealed tests: rows sorted into passes, product gaps and pending; one builder round on the gaps, at most two; done only when no gap remains. In trial since 6 Dec 2026 |
 | `vendor-lane.md` | the orchestrator and a lane driver: a second vendor builds a whole module in its own lane while Claude seals, tests and merges: clone per cut, judging-file check, launcher, measures, Windows notes |
 | `shared-test-database.md` | a tooling session, with several lanes: one test database at the main schema, one seed, a tenant per test (in trial, not yet measured) |
 | `machine-capacity.md` | the orchestrator, before adding a lane or when the machine is slow: heavy-job slots, a cap per lane, a free-RAM floor for lane jobs only |

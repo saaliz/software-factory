@@ -77,7 +77,7 @@ Test at the deep module's interface, not its internals; delete a test on a shall
 
 ## 5. Bugs: prove it first
 
-A failing criterion, a review finding or a regression: **reproduce it before changing code**. Run the one sealed criterion that fails, or write the in-memory test that fails the same way, and see it fail for the stated reason. Then fix the cause, and see the same check pass. A failure you cannot explain in one probe goes through `factory/methods/diagnosing.md`. Do not look for the answer in other branches, the history or copies of the tests.
+A failing criterion, a review finding or a regression: **reproduce it before changing code**. Run the one sealed criterion that fails, or write the in-memory test that fails the same way, and see it fail for the stated reason. Then fix the cause, and see the same check pass. A failure you cannot explain in one probe goes through `factory/methods/diagnosing.md`. A brief that says "product gaps after test repair" targets exactly the rows it lists; their tests are already approved, so a row you believe is still a wrong test is a question, not a fix (`factory/methods/product-gap-loop.md`). Do not look for the answer in other branches, the history or copies of the tests.
 
 ## 6. Stop and report
 
