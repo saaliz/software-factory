@@ -21,7 +21,7 @@ A light harness and heavy skills. `AGENTS.md` is a short index that says which s
 | Requirements, release scope, done, owner decisions | `product-manager` |
 | A question no file answers | `council` |
 
-The project manager runs any model through one runner, `factory/tools/run-agent.mjs`. It drives Cursor, Codex, Claude Code and Gemini with the same record and token counts, appended to `.local/factory/usage.jsonl`. It watches the line with `factory/tools/monitor.mjs`: idle slots, died, stalled or failed runs, and token budgets, written as a `pulse` document for the viewer.
+The project manager runs any model through one runner, `factory/tools/run-agent.mjs`. It drives Cursor, Codex, Claude Code, Gemini and OpenCode (on OpenRouter) with the same record and token counts, appended to `.local/factory/usage.jsonl`. It watches the line with `factory/tools/monitor.mjs`: idle slots, died, stalled or failed runs, and token budgets, written as a `pulse` document for the viewer.
 
 What is proven, as of 30 November 2026:
 

@@ -7,7 +7,7 @@ import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { cursor, codex, claude, gemini, display, record, runAgent, checkAuth, redact, verdictOf } from './run-agent.mjs';
+import { cursor, codex, claude, gemini, opencode, opencodeBin, opencodeModel, ADAPTERS, AUTH, display, record, runAgent, checkAuth, redact, verdictOf } from './run-agent.mjs';
 
 // Real outputs, ids shortened. The claude success and the gemini outputs follow their documented shapes.
 const CURSOR_OK = '{"type":"result","subtype":"success","is_error":false,"duration_ms":3133,"result":"OK","session_id":"fa786376","usage":{"inputTokens":8078,"outputTokens":33,"cacheReadTokens":4416,"cacheWriteTokens":0}}';
@@ -427,3 +427,57 @@ test('F9: reviews are counted by branch whatever the spelling, and from one ledg
   fs.writeFileSync(other, `${JSON.stringify({ kind: 'review', reviewOf: 'docs-b' })}\n${JSON.stringify({ kind: 'review', reviewOf: 'docs-b' })}\n`);
   await assert.rejects(runAgent({ cli: 'cursor', model: 'm', cwd: wtA, prompt: 'P', name: 'l1', noPlan: 'r', reviewOf: 'docs-b', readOnly: true, ledger: other }, { spawnImpl: okRun('ok'), spawnSyncImpl: signedIn }), (e) => e.exitCode === 4);
 });
+
+// The opencode adapter: OpenCode on OpenRouter.
+const events = [
+  { type: 'step_start', sessionID: 'ses_1', part: {} },
+  { type: 'text', sessionID: 'ses_1', part: { messageID: 'msg_1', text: 'Reading the brief.' } },
+  { type: 'step_finish', sessionID: 'ses_1', part: { tokens: { total: 130, input: 100, output: 10, reasoning: 5, cache: { read: 10, write: 5 } }, cost: 0.25 } },
+  { type: 'text', sessionID: 'ses_1', part: { messageID: 'msg_2', text: 'RESULT: PASS' } },
+  { type: 'text', sessionID: 'ses_1', part: { messageID: 'msg_2', text: 'Fixed the guard.' } },
+  { type: 'step_finish', sessionID: 'ses_1', part: { tokens: { total: 30, input: 20, output: 10, reasoning: 0, cache: { read: 0, write: 0 } }, cost: 0.5 } },
+].map((e) => JSON.stringify(e)).join('\n');
+
+test('opencode is a CLI the runner knows, with a sign-in check that reads the OpenRouter key', () => {
+  assert.equal(ADAPTERS.opencode, opencode);
+  assert.equal(AUTH.opencode.ok('Environment\n  OpenRouter OPENROUTER_API_KEY\n1 environment variable'), true);
+  assert.equal(AUTH.opencode.ok('0 credentials\n0 environment variables'), false);
+});
+
+test('a model name is read under openrouter/, a bare one as OpenAI on OpenRouter', () => {
+  assert.equal(opencodeModel('gpt-x'), 'openrouter/openai/gpt-x');
+  assert.equal(opencodeModel('vendor/model-z'), 'openrouter/vendor/model-z');
+  assert.equal(opencodeModel('openrouter/vendor/model-z'), 'openrouter/vendor/model-z');
+});
+
+test('the command runs the exe directly, the brief as one argument; read-only uses the plan agent; resume by session', () => {
+  const env = { APPDATA: 'D:/roaming' };
+  assert.match(opencodeBin({ platform: 'win32', env, exists: () => true }), /opencode-ai[\\/]bin[\\/]opencode\.exe$/);
+  assert.equal(opencodeBin({ platform: 'win32', env, exists: () => false }), 'opencode');
+  assert.equal(opencodeBin({ env: { OPENCODE_BIN: '/opt/oc' } }), '/opt/oc');
+  const brief = '# Fix\nUse "a" & del x %PATH%';
+  const write = opencode.command({ model: 'gpt-x', cwd: '/work/wt/a', prompt: brief });
+  assert.deepEqual(write.args, ['run', brief, '--format', 'json', '--model', 'openrouter/openai/gpt-x', '--dir', '/work/wt/a']);
+  const read = opencode.command({ model: 'gpt-y', cwd: '/work/wt/a', prompt: brief, readOnly: true, resume: 'ses_1' });
+  assert.deepEqual(read.args.slice(-4), ['--agent', 'plan', '--session', 'ses_1']);
+});
+
+test('the record takes the last message, tokens with reasoning in output, and the cost in dollars', () => {
+  const rec = record({ name: 'n', cli: 'opencode', model: 'm', started: 's', finished: 'f', exit: 0, stdout: events, stderr: '' });
+  assert.equal(rec.session, 'ses_1');
+  assert.equal(rec.result, 'RESULT: PASS\nFixed the guard.');
+  assert.deepEqual(rec.usage, { input: 120, output: 25, cacheRead: 10, cacheWrite: 5 });
+  assert.equal(rec.cost, 0.75);
+  assert.equal(rec.exit, 0);
+});
+
+test('an error event fails the run, and an expired key is a sign-in failure', () => {
+  const failed = record({ name: 'n', cli: 'opencode', model: 'm', started: 's', finished: 'f', exit: 0, stderr: '',
+    stdout: JSON.stringify({ type: 'error', sessionID: 'ses_1', error: { name: 'APIError', data: { message: 'Key limit exceeded (total limit)' } } }) });
+  assert.equal(failed.exit, 1);
+  assert.equal(failed.result, 'Key limit exceeded (total limit)');
+  const expired = record({ name: 'n', cli: 'opencode', model: 'm', started: 's', finished: 'f', exit: 1, stdout: '', stderr: 'Error: API key expired.' });
+  assert.equal(expired.authFailed, true);
+  assert.equal('cost' in record({ name: 'n', cli: 'claude', model: 'm', started: 's', finished: 'f', exit: 0, stdout: '{"result":"ok","usage":{}}', stderr: '' }), false);
+});
+

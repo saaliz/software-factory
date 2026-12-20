@@ -1,5 +1,5 @@
 // One runner for any model CLI, with the same record for all of them.
-//   node factory/tools/run-agent.mjs --cli cursor|codex|claude|gemini --model <m> --cwd <dir> --brief <file> --name <run-name>
+//   node factory/tools/run-agent.mjs --cli cursor|codex|claude|gemini|opencode --model <m> --cwd <dir> --brief <file> --name <run-name>
 //        [--resume <session-id>] [--read-only] [--dry-run]
 //        (--plan <plan.md> --step <n> [--result <file>] | --no-plan "<reason>")
 //        [--review-of <branch> [--base <ref>] [--owner-override <record>] | --no-review "<reason>"] [--ledger <usage.jsonl>]
@@ -140,17 +140,67 @@ export const gemini = {
   },
 };
 
-export const ADAPTERS = { cursor, codex, claude, gemini };
+// OpenCode on OpenRouter: one key and one bill for many vendors' models. A bare model name is OpenAI's on OpenRouter; any
+// other name is read under openrouter/. The key comes from OPENROUTER_API_KEY; opencode's own config sets each model's effort.
+export const opencodeModel = (m) => (m.includes('/') ? (m.startsWith('openrouter/') ? m : `openrouter/${m}`) : `openrouter/openai/${m}`);
+
+/** npm's opencode.cmd needs cmd.exe, which re-reads the brief on its command line; the package's own exe is started directly. */
+export function opencodeBin({ platform = process.platform, env = process.env, exists = fs.existsSync } = {}) {
+  if (env.OPENCODE_BIN) return env.OPENCODE_BIN;
+  const exe = path.join(env.APPDATA ?? '', 'npm', 'node_modules', 'opencode-ai', 'bin', 'opencode.exe');
+  return platform === 'win32' && exists(exe) ? exe : 'opencode';
+}
+
+export const opencode = {
+  command({ model, cwd, prompt, resume, readOnly }) {
+    // Headless, opencode refuses every permission that would ask: an edit outside --dir is refused, never waited on.
+    // Read-only runs its plan agent, which edits nothing. Its shell is not sandboxed the way codex's workspace-write is.
+    const args = ['run', prompt, '--format', 'json', '--model', opencodeModel(model), '--dir', cwd];
+    if (readOnly) args.push('--agent', 'plan');
+    if (resume) args.push('--session', resume);
+    return { bin: opencodeBin(), args };
+  },
+  parse(stdout) {
+    // One JSON event a line, each with sessionID: text parts carry part.messageID, and each step_finish its tokens and cost.
+    let session = null; let failure = ''; let seen = false; let message = null; let parts = [];
+    let input = null; let output = null; let cacheRead = null; let cacheWrite = null; let cost = null;
+    const add = (a, b) => (num(b) === null ? a : (a ?? 0) + b);
+    for (const line of String(stdout ?? '').split(/\r?\n/)) {
+      let e; try { e = JSON.parse(line); } catch { continue; }
+      if (!e || typeof e !== 'object') continue;
+      seen = true;
+      if (e.sessionID) session = e.sessionID;
+      if (e.type === 'text' && e.part?.text) {
+        if (e.part.messageID !== message) { parts = []; message = e.part.messageID; }
+        parts.push(e.part.text);
+      } else if (e.type === 'error') failure = e.error?.data?.message ?? e.error?.message ?? 'opencode reported an error';
+      else if (e.type === 'step_finish' && e.part?.tokens) {
+        const t = e.part.tokens;
+        input = add(input, t.input);
+        output = add(add(output, t.output), t.reasoning);
+        cacheRead = add(cacheRead, t.cache?.read);
+        cacheWrite = add(cacheWrite, t.cache?.write);
+        cost = add(cost, e.part.cost);
+      }
+    }
+    if (!seen) return unparsed(stdout);
+    return { session, result: parts.join('\n') || failure, error: Boolean(failure), usage: usageOf(input, output, cacheRead, cacheWrite), cost };
+  },
+};
+
+export const ADAPTERS = { cursor, codex, claude, gemini, opencode };
 
 /** How each CLI says whether it is signed in. gemini has no status command known here: not checked. */
 export const AUTH = {
   cursor: { bin: 'cursor-agent', args: ['status'], ok: (out) => /logged in/i.test(out) && !/not logged in/i.test(out) },
   codex: { bin: 'codex', args: ['login', 'status'], ok: (out) => /logged in/i.test(out) && !/not logged in/i.test(out) },
   claude: { bin: 'claude', args: ['auth', 'status'], ok: (out) => /"loggedIn"\s*:\s*true/.test(out) },
+  // opencode lists the provider keys it can see; the line's key is the OPENROUTER_API_KEY variable. An expired key fails the run itself.
+  opencode: { get bin() { return opencodeBin(); }, args: ['auth', 'list'], ok: (out) => /OPENROUTER_API_KEY/.test(out) },
 };
 
 /** Text that means the CLI could not sign in, whatever its exit code. Such a run is never a result or a verdict. */
-export const AUTH_FAILURE = /OAuth session expired|not authenticated|not logged in|failed to authenticate|401 unauthorized|invalid api key|please (log|sign) in/i;
+export const AUTH_FAILURE = /OAuth session expired|not authenticated|not logged in|failed to authenticate|401 unauthorized|invalid api key|api key expired|please (log|sign) in/i;
 
 /** Accounts, emails and anything token-like, removed from text the runner stores. */
 export function redact(text) {
@@ -191,7 +241,9 @@ export function record({ name, cli, model, started, finished, exit, stdout, stde
   if (authFailed) result = `AUTH FAILED: ${cli} CLI not authenticated. ${String(result ?? '').slice(0, 300)}`;
   result = redact(result);
   const code = authFailed ? (exit || 3) : (exit === 0 && p.error ? 1 : exit);
-  return { name, cli, model, session: p.session, started, finished, exit: code, result, usage: p.usage, readOnly: Boolean(readOnly), ...(authFailed ? { authFailed: true } : {}) };
+  // cost is in dollars, from a CLI that bills each token and reports it (opencode on OpenRouter); the others leave it out.
+  return { name, cli, model, session: p.session, started, finished, exit: code, result, usage: p.usage, ...(num(p.cost) !== null ? { cost: p.cost } : {}),
+    readOnly: Boolean(readOnly), ...(authFailed ? { authFailed: true } : {}) };
 }
 
 /** An error that is a refusal, not a fault: the command line exits 4. */
@@ -324,7 +376,7 @@ if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process
   try { o = parseArgs(process.argv.slice(2)); } catch (e) { console.error(e.message); process.exit(2); }
   const missing = ['cli', 'model', 'cwd', 'brief', 'name'].filter((k) => !o[k]);
   if (missing.length) {
-    console.error(`missing --${missing.join(', --')}\nusage: run-agent.mjs --cli cursor|codex|claude|gemini --model <m> --cwd <dir> --brief <file> --name <run-name> (--plan <plan.md> --step <n> [--result <file>] | --no-plan "<reason>") [--review-of <branch> [--base <ref>] [--owner-override <record>] | --no-review "<reason>"] [--ledger <usage.jsonl>] [--resume <id>] [--read-only] [--dry-run] [--allow-unchecked-auth (gemini: no status command)]`);
+    console.error(`missing --${missing.join(', --')}\nusage: run-agent.mjs --cli cursor|codex|claude|gemini|opencode --model <m> --cwd <dir> --brief <file> --name <run-name> (--plan <plan.md> --step <n> [--result <file>] | --no-plan "<reason>") [--review-of <branch> [--base <ref>] [--owner-override <record>] | --no-review "<reason>"] [--ledger <usage.jsonl>] [--resume <id>] [--read-only] [--dry-run] [--allow-unchecked-auth (gemini: no status command)]`);
     process.exit(2);
   }
   if (!o.plan && o.noPlan === undefined) {

@@ -4,7 +4,7 @@ The runner, role hooks, gate and landing commands the skill relies on. Moved her
 
 ## 3. Run any model through one runner
 
-`node factory/tools/run-agent.mjs --cli cursor|codex|claude|gemini --model <m> --cwd <worktree> --brief <file> --name <slot-item> (--plan <plan> --step <n> | --no-plan "<reason>") [--review-of <branch> | --no-review "<reason>"] [--read-only] [--resume <id>]`
+`node factory/tools/run-agent.mjs --cli cursor|codex|claude|gemini|opencode --model <m> --cwd <worktree> --brief <file> --name <slot-item> (--plan <plan> --step <n> | --no-plan "<reason>") [--review-of <branch> | --no-review "<reason>"] [--read-only] [--resume <id>]`
 
 - **Every run names its plan step, or says why it has none.** `--plan` and `--step` ask `plan.mjs --can-start` first and refuse (exit 4) a step that may not start, such as one whose last run failed unexpectedly and whose plan has not changed since; afterwards the run's result (its first line, `RESULT: PASS` or `RESULT: FAIL`) is recorded against the step. `--no-plan` is the only way round it, and its reason goes in the ledger.
 - **A review is run with `--review-of <branch>`; a read-only run is a review or says it is not.** `--read-only` without `--review-of <branch>` or `--no-review "<reason>"` is refused (exit 4). Reviews are counted per branch (`origin/x` and `refs/heads/x` are `x`) from one project ledger in the top of the git common dir, whichever worktree ran them. A docs branch gets no third round without the owner's recorded words (`--owner-override <record>`); the full rule is in the `review` skill.
