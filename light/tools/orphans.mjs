@@ -15,6 +15,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { sections } from './criteria.mjs';
+import { windowsProcessesIn } from './windows-processes.mjs';
 
 const DAY = 86_400_000;
 // One spelling per folder: a path through a link (macOS /var), in a Windows short name (RUNNER~1) or in another case is the same folder.
@@ -93,6 +94,7 @@ const inside = (dir, p) => { const r = path.relative(dir, p); return r === '' ||
  * { checked, found: [{ pid, what }] }: checked is false when lsof could not run, and then nothing is known.
  */
 export function processesIn(dir) {
+  if (process.platform === 'win32') return windowsProcessesIn(dir);
   const out = [];
   const l = spawnSync('lsof', ['-nP', '-F', 'pn'], { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
   if (l.error || !l.stdout) return { checked: false, found: [] };
