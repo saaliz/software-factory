@@ -1,6 +1,6 @@
 # Review on two axes
 
-State: proven on one project (the second: rounds that read only the delta found none or one finding each)
+State: proven on one project (the second: rounds that read only the delta found none or one finding each); the kind word on each finding (item 21) is built and tested here, 21 December 2026, not yet run on a project
 
 For every fresh review of a work item before its release. The reviewer did not build it; where a second vendor is at hand, the reviewer is the other vendor.
 
@@ -9,7 +9,7 @@ For every fresh review of a work item before its release. The reviewer did not b
    - **Standards:** the rules in `AGENTS.md`, the project's design, architecture and ADRs/decisions, and its own standards. A written rule broken is a finding that must be fixed. A smell no rule names is marked "judgement".
    - **Spec:** the work item's criteria and the product requirements they come from. Code that does something no criterion asks, or misses what one asks, is a finding.
 3. **Skip what a script already holds** (the seal, the gate, the tests): name the script, do not re-check by eye. A rule enforced only by reading becomes a proposed check for the retro.
-4. **Each finding cites its evidence:** file and line, and the rule or the criterion's words quoted. Each is "must fix before release" or "can follow".
+4. **Each finding cites its evidence:** file and line, and the rule or the criterion's words quoted. Each is "must fix before release" or "can follow", and its line ends in one kind word in brackets (`light/skills/factory/references/review.md` lists them), so `findings.mjs` can count them.
 5. **Report the two axes apart,** each ending in one line: the count, and the worst finding.
 6. **Scope the proof honestly.** Check affected selection reasons and direct contracts against the diff, including helpers, deletions and replacements. Targeted green does not replace independent QA, either semantic axis, or required full delivery/release checks (`factory/methods/affected-testing.md`).
 7. **Read the reseals.** `node factory/tools/seal.mjs work/<item> --check` prints each reseal with its reason and how many files it changed. A reseal after the build began that names no fault in the tests is a finding.

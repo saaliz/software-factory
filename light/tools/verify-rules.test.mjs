@@ -243,7 +243,7 @@ test('a QA override needs the arbiter, evidence and an independent APPROVE line'
   assert.match(R.checkQaOverride(base, { arbiterName: '', authors: [] }).reasons.join(), /arbiter name cannot be resolved.*authors/);
   const log = JSON.stringify({ kind: 'qa-false', cut: 'j', criterion: 'TOY-101', by: 'arbiter', evidence: 'e', reviewer: 'r APPROVE' });
   assert.deepEqual([...R.parseQaOverrides(log, 'j').keys()], ['TOY-101']);
-  const d = decide({ ...ok, sealed: { rows: [] }, qa: { first: 'NOT CLEAR', notClear: ['TOY-101'] }, qaOverrides: [...R.parseQaOverrides(log, 'j').values()] });
+  const d = decide({ ...ok, sealed: { rows: rows.filter((r) => r.state === 'PASS') }, qa: { first: 'NOT CLEAR', notClear: ['TOY-101'] }, qaOverrides: [...R.parseQaOverrides(log, 'j').values()] });
   assert.equal(d.verdict, 'PASS');
   assert.match(d.reasons.join(), /QA overridden: TOY-101/);
 });

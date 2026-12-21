@@ -75,6 +75,8 @@ function decideCore({ sealed, quick, qa, classes = {}, secondInfra = false, coun
   const infraMisses = misses.length && misses.every((r) => classes[r.code] === 'infra');
   if (infraMisses) rerun.push(`all ${misses.length} sealed misses are infrastructure messages`);
   const reasons = [];
+  // A sealed run that scored no criterion at all is not a pass: 0 of 0 is nothing proven.
+  if (usable(sealed) && !(sealed.rows ?? []).length) reasons.push('the sealed run scored no criterion (0 of 0): it proves nothing');
   if (misses.length && !infraMisses) reasons.push(`${misses.length} sealed criteria missed (${misses.filter((r) => r.state === 'NOT RUN').length} not run)`);
   if (usable(quick) && quick.result !== 'green') reasons.push(`quick is ${quick.result}${quick.steps?.length ? ` at ${quick.steps.join(', ')}` : ''}`);
   if (qaBad(qa)) reasons.push(`QA says "${(qa.first || 'nothing').slice(0, 40)}"${qa.notClear?.length ? ` (${qa.notClear.length} criteria NOT CLEAR)` : ''}`);
@@ -90,7 +92,7 @@ function decideCore({ sealed, quick, qa, classes = {}, secondInfra = false, coun
     if (rerun.length) steps.push(`also rerun: ${rerun.join('; ')}`);
     if (pending.length) steps.push(`also pending: ${pending.join('; ')}`);
     const failing = [...new Set([...(infraMisses ? [] : misses.filter((r) => classes[r.code] !== 'infra').map((r) => r.code)), ...(qaBad(qa) ? qa.notClear ?? [] : [])])];
-    return { verdict: 'FAIL', reasons, rerun, action: steps.join('; '), failing };
+    return { verdict: 'FAIL', reasons, rerun, action: steps.join('; ') || 'the sealed run must score at least one criterion: the sealer repairs the tests or their command, then rerun sealed', failing };
   }
   if (rerun.length) return { verdict: 'INFRA-RETRY', reasons: rerun, rerun, action: retry };
   if (pending.length) return { verdict: 'PENDING', reasons: pending, rerun, action: pending.join('; ') };

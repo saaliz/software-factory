@@ -31,7 +31,7 @@ Check each earlier must-fix finding against the commits made since that review, 
 
 ## Done means
 
-- The first line under `## Review` in `item.md` is `clear`, or `not clear:` and the worst finding with its file and line. The findings follow, each "must fix before release" or "can follow".
+- The first line under `## Review` in `item.md` is `clear`, or `not clear:` and the worst finding with its file and line. The findings follow, each "must fix before release" or "can follow", each line ending in one kind word in brackets, such as `[wiring]` (must-fix and can-follow alike). The kinds: `tests` (a test passes without the behaviour, or lacks its denial case), `contract` (code against its contract: a status, a shape, a name), `scope` (claimed and not delivered, or built beyond scope), `design` (a contract that contradicts the spec or itself, stale generated code), `wiring` (not registered, never started, a stand-in on the path), `errors` (error handling, an edge case, failing open), `access` (a missing access, tenant or sign-in check), `concurrency` (concurrency, a repeated request), `readability` (naming, style, dead code). `node factory/tools/findings.mjs` counts them by kind over the work items. A finding with no kind word only makes `gate.mjs --can-start release` print a warning in this release; it is counted as `unkinded`.
 - Anything but `clear` sends the work item back to the build, to whoever wrote the tests, or to the owner: say which.
 
 ## Commit
