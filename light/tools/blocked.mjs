@@ -63,6 +63,7 @@ export function itemBlocks(root, item, { hours = 24, now = Date.now() } = {}) {
   }
   if (g.reasons.some((r) => /the seal holds no red proof/.test(r))) add('no-red-proof', 'test-writer', 'the seal holds no red proof: show a test red against a broken copy, then seal.mjs --red');
   if (g.next === 'build' && g.reasons.some((r) => /^3-build\.md holds no line starting "Real path:"|^a real-path line is malformed/.test(r))) add('no-real-path', 'builder', short(g.reasons[0], 120));
+  if (g.reasons.some((r) => /^the seal (names no real path|says ".*" is not built|holds no denied call)/.test(r))) add('no-sealed-real-path', 'test-writer', short(g.reasons.find((r) => /^the seal (names|says|holds no denied)/.test(r)), 120));
   if (g.next === 'prove') {
     const red = proofProblems(root, item).filter((r) => /proof is red/.test(r));
     if (red.length) add('red-proof', 'builder', short(red[0]));

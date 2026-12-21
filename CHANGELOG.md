@@ -4,6 +4,36 @@ One entry for each release of the kit, newest first. Each says what changed and,
 
 ## Unreleased
 
+### Release B (21 December 2026): the gate runs the real path and a denied one; one wiring check
+
+The council of 21 December 2026 put item 14 and the merged wiring tool (the earlier item 5 with item 16 folded in) in this release. The owner approved it on 21 December 2026: "Build release B". It changes what a gate refuses in two places, the most one release may hold, and each is off until a project turns it on.
+
+**Added**
+- The real path is named in the seal by the test writer, and the gate runs it. `seal.mjs --real "<port> :: <command> :: <its last line>"` names one call for each port the item delivers; `--denied "<port> :: <command> :: <its last line>"` names one refused call for each port with an access rule (`--denied "<port> :: none - <reason>"` where there is none). A port that cannot be called yet is `--real "<port> :: not built"`; an item with no port is `--real "none - <reason>"`. The command is the project's own and may drive a screen. `gate.mjs --prove` runs each call after the sealed tests and keeps it in `proof.json` (`"kind": "real"`, `"denied"`) with the last line printed: a real call must exit 0 and end in its line; a denied call must end in its line, whatever it exits.
+- With no paths, `seal.mjs --real` and `--denied` add a port, or name one that said `not built`. A command already named changes only by a reseal, with its reason. The seal's stamp then changes, so the proof is run again; a seal that names no real path keeps the stamp it had.
+- `factory/real-path` holding `sealed` makes this the project's rule: a seal must say something about the real path before it is relied on (the build in the tests-first order, the proof in the layered order). Without the file, or with `noted`, the builder's `Real path:` line in `3-build.md` is asked as before.
+- `wiring.mjs` and `factory/wiring.json` (templates `core/wiring.template.json`, `core/wiring.example.json`): a project lists pairs of its own commands, each printing one name on a line, `declared` against `registered`. The example holds three pairs: handlers written against handlers registered, operations in the contracts against routes the host maps, ports declared against ports with an implementation outside the test folders. For each pair the tool counts what is declared and not registered, what is registered twice, and what is registered and not declared. `gate.mjs --prove` runs each pair after the real path and keeps its counts in `proof.json` (`"kind": "wiring"`).
+- `gate.mjs --checks` also lists the wiring pairs and says how the project holds the real path. `blocked.mjs` sends a seal that owes a real path to the test writer (`no-sealed-real-path`).
+- `gate-self.test.mjs` plants two more wrong cases the gate must refuse: (d) a proof that never made the call the seal names, made an easier one in its name, or says green over a wrong last line; (e) a wiring pair that compared nothing, or left a declared name out, recorded as passed.
+
+**What the gate now refuses (two changes)**
+1. Where a seal names a real path: a review while a port says `not built` or has no denied line; a proof whose real call failed or ended in another line, or whose denied call did not end in its refusal; a proof that holds no run of a call the seal names. Under `factory/real-path` `sealed`: also a seal that says nothing about the real path.
+2. Where `factory/wiring.json` lists a pair: a proof in which a name is declared and not registered, a pair's command failed, or its `declared` command printed no name. A name registered twice is counted and printed; it does not refuse.
+
+**The numbers, and how each is read**
+- Findings raised with the sealed tests green, of the kinds `wiring` and `access`: 18 on one project (9 and 9), classified by hand before this release. After it: `node factory/tools/findings.mjs`, the `wiring` and `access` rows.
+- Names declared and not registered, and names registered twice: `node factory/tools/wiring.mjs`. No project has run it yet, so there is no value today.
+- Planted wrong cases the gate let through: 0 of 5, from the kit's own test run.
+
+**Not built here**
+- The wiring counts are not yet written beside a count of what is proven on the main branch: that count (the earlier item 1) does not exist.
+- Whether a test writer can name a real-path command before the port exists is not known; `not built` is the answer where they cannot. Two council seats voted to try it on one project first.
+
+**What a project must do for release B**
+- Take it: `node init.mjs <project> --upgrade --dry-run`, read its lists, then without `--dry-run`. Nothing changes until the project asks.
+- For the real path: write `factory/real-path` with the one word `sealed`. Items sealed before then are asked for their real path at the next step that relies on the seal; the test writer adds it with `seal.mjs work/<item> --real ...` and no paths.
+- For the wiring check: create `factory/wiring.json` by copying `factory/wiring.example.json` and replacing every command with the project's own (an upgrade lists the file and writes none the project owns; a first install writes an empty one). `node factory/tools/wiring.mjs` shows the counts before any gate reads them.
+
 ### Release A (21 December 2026): a project's own checks, a kind on every finding, the gate tests itself
 
 **Added**

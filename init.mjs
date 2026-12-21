@@ -114,6 +114,8 @@ export function plan({ profile = 'light', marketplace, skillsDir = '.claude/skil
     ['factory/affected.example.json', { from: 'core/affected.example.json' }],
     ['factory/checks.json', { from: 'core/checks.template.json' }],
     ['factory/checks.example.json', { from: 'core/checks.example.json' }],
+    ['factory/wiring.json', { from: 'core/wiring.template.json' }],
+    ['factory/wiring.example.json', { from: 'core/wiring.example.json' }],
     ['factory/line.json', { from: 'core/line.template.json' }],
     ['factory/decisions/cannot-fail.example.json', { from: 'core/cannot-fail.example.json' }],
     ['factory/review-cap.json', { from: 'core/review-cap.json' }],
@@ -157,7 +159,7 @@ export function install(target, { dryRun = false, profile, marketplace, skillsDi
 }
 
 // What the installer writes from a template for the project to fill in or own: an upgrade never touches these.
-const PROJECT_OWNED = new Set(['AGENTS.md', 'CLAUDE.md', 'factory/project.md', 'factory/affected.json', 'factory/checks.json', 'factory/process.json', 'factory/line.json', 'factory/council/SEATS.md',
+const PROJECT_OWNED = new Set(['AGENTS.md', 'CLAUDE.md', 'factory/project.md', 'factory/affected.json', 'factory/checks.json', 'factory/wiring.json', 'factory/process.json', 'factory/line.json', 'factory/council/SEATS.md',
   'factory/review-cap.json', 'factory/harness.json', '.claude/settings.json']);
 const norm = (buf) => (buf && !buf.subarray(0, 8000).includes(0) ? Buffer.from(buf.toString('utf8').replace(/\r\n/g, '\n')) : buf);
 const same = (a, b) => Boolean(a && b) && Buffer.compare(norm(a), norm(b)) === 0;

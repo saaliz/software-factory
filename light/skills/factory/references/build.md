@@ -42,7 +42,7 @@ For the initial layered build, every applicable layer has verified evidence and 
 - At build delivery, the required sealed tests' command is green, counted from its output.
 - `node factory/tools/seal.mjs work/NN-words --check` prints `the seal holds`.
 - Everything is committed, and then `node factory/tools/gate.mjs work/NN-words --prove` prints `proven at <commit>`: the gate runs the commands the seal names and keeps the result in `proof.json`. Your note saying green is a claim; the review cannot start without this run, and any commit after it means proving again.
-- `3-build.md` holds one `Real path: <command> => <its last line>` line for each port the item delivers, or `Real path: none - <reason>`; the gate starts no review without it (it checks the line is there, not the command).
+- `3-build.md` holds one `Real path: <command> => <its last line>` line for each port the item delivers, or `Real path: none - <reason>`; the gate starts no review without it (it checks the line is there, not the command). Where the seal names the real path (`seal.mjs --real`, the test writer's line), the gate runs that call itself in `--prove` and this line is not asked; a port the seal still calls `not built` is the test writer's to name once you can show it running.
 - The project's whole test command is green at its required build-delivery checkpoint. A targeted repair pass alone is never "done".
 
 ## Commit
