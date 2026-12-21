@@ -199,7 +199,7 @@ test('the harness profile installs the light one and the harness, and the light 
   assert.equal(written.length, plan({ profile: 'harness' }).length);
   for (const f of ['AGENTS.md', 'factory/tools/gate.mjs', 'factory/harness.json', 'factory/harness/super-rules.md', 'factory/harness/lane-brief.md',
     'factory/harness/lane-handover.md', 'factory/harness/briefs/sealed-tests.md', 'factory/harness/briefs/build.md', 'factory/harness/briefs/review.md',
-    'factory/tools/slots.mjs', 'factory/tools/side-by-side.mjs', 'factory/tools/throughput.mjs', 'factory/tools/waits.mjs', 'factory/tools/sources.mjs', 'factory/council/process-change.md', 'factory/methods/throughput.md', 'factory/methods/nobody-waits.md', 'factory/tools/heartbeat.mjs', 'factory/tools/claim-super.mjs', 'factory/tools/config.mjs', 'factory/tools/merge-check.mjs', 'factory/tools/merge.mjs', 'factory/tools/merge-main.mjs', 'factory/tools/package-tests.mjs', 'factory/tools/sweep.mjs', 'factory/harness/lessons.md', 'factory/records/.gitignore', '.claude/settings.json']) {
+    'factory/tools/slots.mjs', 'factory/tools/guard.mjs', 'factory/tools/guard-hosts.mjs', 'factory/tools/side-by-side.mjs', 'factory/tools/throughput.mjs', 'factory/tools/waits.mjs', 'factory/tools/sources.mjs', 'factory/council/process-change.md', 'factory/methods/throughput.md', 'factory/methods/nobody-waits.md', 'factory/tools/heartbeat.mjs', 'factory/tools/claim-super.mjs', 'factory/tools/config.mjs', 'factory/tools/merge-check.mjs', 'factory/tools/merge.mjs', 'factory/tools/merge-main.mjs', 'factory/tools/package-tests.mjs', 'factory/tools/sweep.mjs', 'factory/harness/lessons.md', 'factory/records/.gitignore', '.claude/settings.json']) {
     assert.ok(fs.existsSync(path.join(target, f)), f);
   }
   assert.ok(!written.some((f) => f.endsWith('.test.mjs')));
@@ -225,6 +225,25 @@ test('a harness install never overwrites: an existing settings.json is kept, and
   assert.equal(fs.readFileSync(path.join(target, '.claude', 'settings.json'), 'utf8'), '{"mine":true}\n');
   const again = install(target, { profile: 'harness' });
   assert.equal(again.written.length, 0);
+});
+
+test('the guards are project files too: an agent other than Claude Code runs the installed copy from its own hook file', () => {
+  const target = fresh();
+  install(target, { profile: 'harness' });
+  let r = run(target, 'factory/tools/guard-hosts.mjs', 'install', 'codex', 'cursor', 'gemini');
+  assert.equal(r.status, 0, r.stderr);
+  for (const f of ['.codex/hooks.json', '.cursor/hooks.json', '.gemini/settings.json']) assert.match(fs.readFileSync(path.join(target, f), 'utf8'), /factory\/tools\/guard\.mjs/, f);
+  // The command Cursor's hook file holds, run as Cursor runs it: from the project's folder, the call on stdin.
+  const command = JSON.parse(fs.readFileSync(path.join(target, '.cursor', 'hooks.json'), 'utf8')).hooks.preToolUse[0].command.split(' ');
+  assert.equal(command[0], 'node');
+  const hook = (call) => spawnSync(process.execPath, command.slice(1), { cwd: target, input: JSON.stringify(call), encoding: 'utf8' });
+  r = hook({ conversation_id: 'lane-1', workspace_roots: [target], tool_name: 'Shell', tool_input: { command: 'git push origin main' } });
+  assert.equal(r.status, 2);
+  assert.equal(JSON.parse(r.stdout).permission, 'deny');
+  assert.deepEqual(JSON.parse(hook({ conversation_id: 'lane-1', workspace_roots: [target], tool_name: 'Shell', tool_input: { command: 'git status' } }).stdout), { permission: 'allow' });
+  // And with no hook at all.
+  assert.equal(run(target, 'factory/tools/guard.mjs', 'check', '--command', 'git push origin main').status, 2);
+  assert.equal(run(target, 'factory/tools/guard.mjs', 'check', '--command', 'git status').status, 0);
 });
 
 test('an unknown profile, or the kit itself as the target, is refused', () => {

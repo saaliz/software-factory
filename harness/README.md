@@ -29,7 +29,7 @@ The gate, the scaffold and the contract tests depend on the stack: the kit ships
 |---|---|
 | `plugin/agents/` | super, lane, test writer, builder, fresh reviewer, panel; each a few lines pointing to its brief |
 | `plugin/skills/` | `factory-super` (start or take over), `factory-lane` (start a lane), `factory-heartbeat` (one beat); each loads only when called |
-| `plugin/hooks/` | `guard.mjs`, five guards behind switches, and its tests |
+| `plugin/hooks/` | `guard.mjs`, five guards behind switches; `guard-hosts.mjs`, the same guards for agents other than Claude Code; and their tests |
 | `plugin/scripts/` | the slot script, the runner for test suites side by side, the heartbeat, the throughput measure, the measure of who waited on whom, the sources check, the super's claim, the merge check, the super's merge, a lane's merge of the main branch, one package's sealed tests, the sweep, and their tests; installed into `factory/tools/` |
 | `templates/` | `harness.json`, the super's rules, the lane brief and handover, the records, the heartbeat, the interfaces, the lessons (each failure seen and the fix that stopped it), and six step briefs |
 
@@ -59,6 +59,29 @@ Each is on by default. Switch one off in `factory/harness.json` (`hooks.<name>: 
 | `largeContext` | nothing; warns the session and the person once each time the context passes another `largeContextTokens` | `CONTEXT` |
 
 Known limits: the shell checks read the command's text, so a write through a script file, or a merge through an alias, passes. The super's claim guards against mistakes, not a hostile session. A deliberate reseal runs with `FACTORY_HOOK_SEALED=off` and says why: `seal.mjs work/<item> --reseal "<why>" <paths>`; a second seal without a reason is refused, and `--check` prints every reseal.
+
+### The same guards on other agents
+
+Claude Code runs the guards from the plugin. Every other agent runs the project's own copy, `factory/tools/guard.mjs`, which `init.mjs --profile harness` installs. One command puts it in an agent's hook file, beside any hooks already there (`remove` takes it out, `status` lists where it is):
+
+```bash
+node factory/tools/guard-hosts.mjs install codex cursor gemini
+```
+
+| Agent | Where the guards go | State |
+|---|---|---|
+| Claude Code | the plugin's `hooks.json` | Sealed-test and main-branch guards refused once each in a live headless session |
+| Cursor, its app and its terminal agent | `.cursor/hooks.json` | Sealed-test and main-branch guards refused once each in a live run of the terminal agent, 21 December 2026 |
+| Codex | `.codex/hooks.json` | Tested here against the hook call Codex documents; not yet run live |
+| Gemini CLI | `.gemini/settings.json` | Tested here against the hook call Gemini CLI documents; not yet run live |
+| An agent with no hook file, a wrapper script, a person | no file: `node factory/tools/guard.mjs check --command "<command>"`, or `--write <path>`, or `--read <path>` | Tested here. Exit 0: go on. Exit 2: refused, with the reason on stderr |
+
+The rules are the same on every agent, because one script holds them; only the reading of the call and the form of the answer differ.
+
+- **Trust comes first.** Each agent runs a project's hooks only after the person trusts them, and `install` prints that step for each agent and never takes it. Until then the agent skips the guards and, at most, prints a warning: Codex did exactly that in a live run on 21 December 2026, and changed a sealed test.
+- **The context warning** reads the session's log. Claude Code's and Codex's are read; Cursor's holds no token count, and Gemini CLI's is not read, so those sessions get no warning.
+- **No hook file is written for OpenCode.** Its plugins are code in its own runtime, not a command; a plugin there can call `guard.mjs check`.
+- **A hook sees only the calls its agent sends it.** An agent may leave some tools out; the gate and the role check at the commit (`rolehook.mjs`) are still the check.
 
 ## Tests
 
@@ -97,7 +120,7 @@ The harness generalizes how its first project runs today. Each part is running t
 | The sealed rerun: every merged package's sealed tests rerun on the main branch | Being built on the first project, because "proven" had meant "passed once, at merge"; documented here only |
 | The gate, scaffold and contract tests, as interfaces | Running on one project since 14 November 2026, not yet measured, as that project's own code; the kit ships the form only |
 | The plugin: agents and skills | Built, not yet run |
-| The five hooks | Built, not yet run on a project. Tested here; the sealed-test and main-branch guards refused once each in a live headless session |
+| The five hooks | Built, not yet run on a project. Tested here; the sealed-test and main-branch guards refused once each in a live headless session of Claude Code, and once each in a live run of Cursor's terminal agent (21 December 2026). On Codex and Gemini CLI: tested here only |
 | `init.mjs --profile harness` | Built, not yet run on a project; tested here |
 | Common affected repair planner and Node exact-file runner | Built and tested on synthetic Git repositories here; not yet run on a real project. Targeted evidence does not replace independent QA, either semantic source-review axis or full checkpoint gates |
 
