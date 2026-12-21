@@ -1,16 +1,23 @@
-// The harness's five guards, one script for every hook (hooks.json runs it as `guard.mjs pre` and `guard.mjs post`).
+// The harness's five guards, one script for every hook and every agent.
+//   guard.mjs pre|post [--host claude|codex|cursor|gemini|any]   a hook: the call as JSON on stdin, the answer in that agent's form
+//       (claude is the default: the plugin's hooks.json runs `guard.mjs pre` and `guard.mjs post`; guard-hosts.mjs writes the other agents' hook files;
+//        --host any answers with the exit code alone: 0 the call may go on, 2 it is refused, with the reason on stderr)
+//   guard.mjs check --command "<shell command>" | --write <path> | --read <path> [--cwd <dir>] [--session <id>]
+//       the same question with no hook: for an agent that has none, a wrapper script or a person; exit 0 or 2 as above
 // Each guard has a switch: `hooks.<name>` in factory/harness.json, and the environment variable FACTORY_HOOK_<NAME>=off.
 //   sealedTests    refuse an edit to a file a work item's seal.json holds
 //   mainBranch     refuse a merge into, or a push to, the main branch from any session but the super's
 //   ciThroughSlot  refuse the CI command unless it runs through the slot script
 //   forbiddenPaths refuse any tool call that names a path the project lists as forbidden
 //   largeContext   warn the session, once per step of the threshold, when its context passes largeContextTokens
+//                  (read from the session's transcript: Claude Code's and Codex's are read; another agent's is not, so it gets no warning)
 // A project without factory/harness.json is left alone. A guard that errors lets the call through: a hook is a net, not the gate.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { HOSTS, readCall, denyReply, allowReply, noteReply } from './guard-hosts.mjs';
 
 export const SWITCHES = { sealedTests: 'SEALED', mainBranch: 'MAIN', ciThroughSlot: 'CI', forbiddenPaths: 'FORBIDDEN', largeContext: 'CONTEXT' };
 const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
@@ -165,10 +172,13 @@ export function contextTokens(transcriptPath, tailBytes = 400_000) {
   fs.closeSync(fd);
   const lines = buf.toString('utf8').split('\n').reverse();
   for (const l of lines) {
-    if (!l.includes('"usage"')) continue;
+    if (!l.includes('usage"')) continue; // "usage" in Claude Code's log, "last_token_usage" in Codex's
     try {
-      const u = JSON.parse(l).message?.usage;
+      const o = JSON.parse(l);
+      const u = o.message?.usage;
       if (u) return (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0);
+      const c = o.payload?.info?.last_token_usage; // Codex: the last call's input already counts what was cached
+      if (c) return c.input_tokens ?? 0;
     } catch { /* the tail's first line may be cut */ }
   }
   return null;
@@ -194,7 +204,8 @@ export function post(input, ctx) {
 }
 
 function ctxFor(input) {
-  const loaded = loadConfig(input.cwd ?? process.env.CLAUDE_PROJECT_DIR ?? process.cwd());
+  const e = process.env;
+  const loaded = loadConfig(input.cwd ?? e.CLAUDE_PROJECT_DIR ?? e.GEMINI_PROJECT_DIR ?? e.CURSOR_PROJECT_DIR ?? e.GROK_WORKSPACE_ROOT ?? process.cwd());
   if (!loaded) return null;
   return {
     ...loaded,
@@ -207,21 +218,53 @@ function ctxFor(input) {
   };
 }
 
+/** One run of a hook: what to write and how to exit, { stdout?, stderr?, code }. Claude Code's call is read as it is; another agent's through readCall. */
+export function run(phase, host, raw, ctxOf = ctxFor) {
+  const { base, calls } = host === 'claude' ? { base: raw, calls: [raw] } : readCall(raw);
+  const ctx = ctxOf(calls[0] ?? base);
+  if (phase === 'post') {
+    const r = ctx ? post(base, ctx) : {};
+    return r.context ? noteReply(host, r.context) : { code: 0 };
+  }
+  for (const c of ctx ? calls : []) {
+    const r = pre(c, ctx);
+    if (r.deny) return denyReply(host, r.deny);
+  }
+  return allowReply(host);
+}
+
+/** `check`'s flags as the call they ask about. */
+export function checkCall(args, cwd = process.cwd()) {
+  const flag = (name) => { const i = args.indexOf(`--${name}`); return i >= 0 ? args[i + 1] : undefined; };
+  const base = { cwd: flag('cwd') ?? cwd, session_id: flag('session') };
+  if (flag('command')) return { ...base, tool_name: 'Bash', tool_input: { command: flag('command') } };
+  if (flag('write')) return { ...base, tool_name: 'Edit', tool_input: { file_path: flag('write') } };
+  if (flag('read')) return { ...base, tool_name: 'Read', tool_input: { file_path: flag('read') } };
+  return null;
+}
+
 if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const phase = process.argv[2];
-  let raw = '';
-  process.stdin.on('data', (d) => { raw += d; }).on('end', () => {
-    try {
-      const input = JSON.parse(raw || '{}');
-      const ctx = ctxFor(input);
-      if (!ctx) return;
-      if (phase === 'pre') {
-        const r = pre(input, ctx);
-        if (r.deny) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: r.deny } }));
-      } else if (phase === 'post') {
-        const r = post(input, ctx);
-        if (r.context) process.stdout.write(JSON.stringify({ systemMessage: r.message, hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: r.context } }));
-      }
-    } catch (e) { process.stderr.write(`factory harness guard: ${e.message}\n`); }
-  });
+  const [phase, ...args] = process.argv.slice(2);
+  const named = args.indexOf('--host') >= 0 ? args[args.indexOf('--host') + 1] : 'claude';
+  const host = phase === 'check' ? 'any' : named;
+  const answer = (reply) => {
+    if (reply.stdout) process.stdout.write(reply.stdout);
+    if (reply.stderr) process.stderr.write(`${reply.stderr}\n`);
+    process.exitCode = reply.code;
+  };
+  // A guard that errors lets the call through, in the form the agent reads as "go on".
+  const guarded = (fn) => {
+    try { answer(fn()); } catch (e) { process.stderr.write(`factory harness guard: ${e.message}\n`); answer(phase === 'pre' && HOSTS.includes(host) ? allowReply(host) : { code: 0 }); }
+  };
+  if (phase === 'check') {
+    const call = checkCall(args);
+    if (!call) { process.stderr.write('usage: guard.mjs check --command "<shell command>" | --write <path> | --read <path> [--cwd <dir>] [--session <id>]\n'); process.exitCode = 64; }
+    else guarded(() => run('pre', 'any', call));
+  } else if (phase === 'pre' || phase === 'post') {
+    let raw = '';
+    process.stdin.on('data', (d) => { raw += d; }).on('end', () => guarded(() => {
+      if (!HOSTS.includes(host)) throw new Error(`--host ${host} is not known (${HOSTS.join(', ')}); the call is let through`);
+      return run(phase, host, JSON.parse(raw || '{}'));
+    }));
+  }
 }
