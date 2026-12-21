@@ -54,7 +54,8 @@ test('a patch names its files; a call is read from its field names, whichever ag
   const codex = readCall({ session_id: 's', cwd: '/p', tool_name: 'apply_patch', tool_input: { command: PATCH } });
   assert.deepEqual(codex.calls.map((c) => [c.tool_name, c.tool_input.file_path, c.cwd, c.session_id]), [['Edit', 'src/sign-in.js', '/p', 's'], ['Edit', 'tests/sealed/new.test.js', '/p', 's']]);
   const shell = readCall({ conversation_id: 'c', workspace_roots: ['/p'], tool_name: 'Shell', tool_input: { command: 'ls', cwd: '/p/sub', timeout: 30000 } }).calls;
-  assert.deepEqual(shell, [{ session_id: 'c', transcript_path: undefined, cwd: '/p/sub', tool_name: 'Bash', tool_input: { command: 'ls' } }]);
+  // The command's own folder is made whole against the session's, as the operating system writes it.
+  assert.deepEqual(shell, [{ session_id: 'c', transcript_path: undefined, cwd: path.resolve('/p', '/p/sub'), tool_name: 'Bash', tool_input: { command: 'ls' } }]);
   const camel = readCall({ sessionId: 'g', workspaceRoot: '/p', transcriptPath: '/t', toolName: 'Edit', toolInput: { file_path: 'a.js' } });
   assert.deepEqual([camel.base.session_id, camel.base.cwd, camel.base.transcript_path, camel.calls[0].tool_input.file_path], ['g', '/p', '/t', 'a.js']);
   // A patch sent through the shell is read as the file changes it makes, as well as the command.
