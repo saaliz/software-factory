@@ -1,0 +1,6 @@
+{
+  "checks": [
+    { "name": "types", "command": "<the project's own type or compile command>" },
+    { "name": "lint", "command": "<the project's own lint command>", "expect": "<a line that command prints when it really ran, for example its summary>" }
+  ]
+}

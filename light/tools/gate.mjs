@@ -1,6 +1,7 @@
 // The gate: whether a work item may take its next step. A session's report is a claim; this is the check.
 //   node factory/tools/gate.mjs work/<item>                                        where it stands and what is next
 //   node factory/tools/gate.mjs work/<item> --can-start tests|build|review|release   exit 0 yes; exit 1 no, with the reasons
+//   node factory/tools/gate.mjs --checks                                           the project's own checks that --prove will run (none: says so)
 //   node factory/tools/gate.mjs work/<item> --prove                                the gate itself runs the commands the seal names and keeps the result in proof.json
 //                                                                                  (the whole command only on a machine factory/full-run-host names, where it names one)
 // A seal written with "form": 2 (every seal now) is relied on only once it holds a red proof (seal.mjs --red): in the tests-first
@@ -9,6 +10,11 @@
 // "Real path: <command> => <its last line>", or "Real path: none - <reason>" for an item with no port (skills/builder/SKILL.md, rung 4). A line still holding <command>, <its last line> or <reason> is malformed.
 // The gate checks that the line is there and well formed; it does not run the command. The line is the builder's claim, read by the reviewer.
 // In state(), an item held only by that goes back to `next: build`, with the reason.
+// A project may list its own checks in factory/checks.json ({"checks":[{"name","command","expect"?}]}, core/checks.template.json). --prove runs
+// each one after the sealed tests and keeps its name, command and exit code apart in proof.json (runs[] with "kind":"check"). A check that
+// exits 0 but did not print its "expect" text is red ("missingOutput": true), not clean. No file, or an empty list: nothing changes.
+// A proof holds only if it has a sealed run, was made at a commit, and that commit still fits the code: a proof with no sealed run, or
+// with no commit in a git repository, is refused (the kit's own tests plant both: light/tools/gate-self.test.mjs).
 // Review and release may not start without a green proof that still fits: the same seal, and no code changed since.
 // A build note is a claim. The proof is the gate's own run, with the commit and the seal it ran on.
 // A work item is a folder holding item.md with four headings: Criteria, Seal, Review, Release. An item that also has
@@ -55,6 +61,37 @@ export const thisHost = (env = process.env) => (env.FACTORY_HOST?.trim() || os.h
 export function isFullRunHost(root, env = process.env) {
   const hosts = fullRunHosts(root);
   return !hosts.length || hosts.some((h) => hostName(h) === hostName(thisHost(env)));
+}
+/** The project's own checks, from factory/checks.json; [] where there is no file. Throws on a file that cannot be read, never skips it. */
+export function projectChecks(root) {
+  const file = path.join(root, 'factory', 'checks.json');
+  if (!fs.existsSync(file)) return [];
+  let data;
+  try { data = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { throw new Error(`factory/checks.json cannot be read: ${e.message}`); }
+  const list = data?.checks ?? [];
+  if (!Array.isArray(list)) throw new Error('factory/checks.json: "checks" must be a list');
+  const names = new Set();
+  return list.map((c, i) => {
+    if (!c || typeof c.name !== 'string' || !c.name.trim() || typeof c.command !== 'string' || !c.command.trim()) throw new Error(`factory/checks.json: check ${i + 1} needs a "name" and a "command"`);
+    if (c.expect !== undefined && (typeof c.expect !== 'string' || !c.expect)) throw new Error(`factory/checks.json: check "${c.name}": "expect" must be a non-empty string`);
+    if (names.has(c.name)) throw new Error(`factory/checks.json: the check name "${c.name}" is used twice`);
+    names.add(c.name);
+    return { name: c.name.trim(), command: c.command, ...(c.expect && { expect: c.expect }) };
+  });
+}
+/** A run that does not count as clean: a non-zero exit, or a check that exited 0 without printing what it must print. */
+export const runRed = (r) => r.exitCode !== 0 || r.missingOutput === true;
+const runWhy = (r) => (r.exitCode !== 0 ? `the ${r.name} command exited ${r.exitCode}: ${r.command}` : `the ${r.name} exited 0 but did not print "${r.expect}": ${r.command}`);
+
+/** The kinds a review finding may end in: the classes of the quality-adherence record, and readability. */
+export const KINDS = ['tests', 'contract', 'scope', 'design', 'wiring', 'errors', 'access', 'concurrency', 'readability'];
+/** The finding lines under "## Review" (after the verdict line: "- ", "* " or "1." lines), each with the kind it ends in, if any. */
+export function reviewFindings(s) {
+  return body(s.Review).slice(1).filter((l) => /^([-*]|\d+[.)])\s+\S/.test(l)).map((l) => {
+    const m = l.match(/\[([a-z-]+)\]\W*$/i);
+    const kind = m && KINDS.includes(m[1].toLowerCase()) ? m[1].toLowerCase() : null;
+    return { line: l, kind, severity: /can follow/i.test(l) ? 'can-follow' : 'must-fix' };
+  });
 }
 const built = (root, item) => fs.existsSync(path.join(path.resolve(root, item), '3-build.md'));
 
@@ -159,17 +196,21 @@ export function prove(root, item, now = new Date()) {
   // The whole run is held on a machine the project does not name: the sealed tests still run here.
   const hosts = fullRunHosts(root);
   const held = seal.whole && !isFullRunHost(root) ? { host: thisHost(), hosts, command: seal.whole } : null;
-  const runs = [['sealed', seal.command], ...(seal.whole && !held ? [['whole', seal.whole]] : [])].map(([name, command]) => {
+  let checks;
+  try { checks = projectChecks(root); } catch (e) { return { ok: false, reasons: [e.message] }; }
+  const runs = [['sealed', seal.command], ...(seal.whole && !held ? [['whole', seal.whole]] : []), ...checks.map((c) => [`check:${c.name}`, c.command, c])].map(([name, command, chk]) => {
     const r = spawnSync(command, { cwd: root, shell: true, env, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: minutes * 60000 });
-    return { name, command, exitCode: r.status ?? -1, tail: lastLines(`${r.stdout ?? ''}\n${r.stderr ?? ''}`) };
+    const out = `${r.stdout ?? ''}\n${r.stderr ?? ''}`;
+    const exitCode = r.status ?? -1;
+    return { name, ...(chk && { kind: 'check' }), command, exitCode, ...(chk?.expect && { expect: chk.expect, missingOutput: exitCode === 0 && !out.includes(chk.expect) }), tail: lastLines(out) };
   });
   const record = {
     at: now.toISOString(), commit: at?.commit ?? null, uncommitted: at?.uncommitted ?? null,
     sealedAt: seal.sealedAt, seal: seal.stamp, whole: held ? 'held' : seal.whole ? 'run' : 'not named in the seal', ...(held && { held }),
-    runs, ok: runs.every((r) => r.exitCode === 0),
+    runs, ok: runs.every((r) => !runRed(r)),
   };
   fs.writeFileSync(proofFile(root, item), `${JSON.stringify(record, null, 2)}\n`);
-  return { ok: record.ok, record, reasons: runs.filter((r) => r.exitCode !== 0).map((r) => `the ${r.name} command exited ${r.exitCode}: ${r.command}`) };
+  return { ok: record.ok, record, reasons: runs.filter(runRed).map(runWhy) };
 }
 
 /** Why the proof does not stand; empty when it does. */
@@ -178,11 +219,14 @@ export function proofProblems(root, item) {
   const how = `run: node factory/tools/gate.mjs ${posix(item)} --prove`;
   if (!fs.existsSync(file)) return [`not proven: no proof.json; ${how}`];
   const record = JSON.parse(fs.readFileSync(file, 'utf8'));
-  const red = (record.runs ?? []).filter((r) => r.exitCode !== 0);
-  if (!record.ok || red.length) return red.length ? red.map((r) => `the proof is red: the ${r.name} command exited ${r.exitCode}`) : ['the proof is red'];
+  const red = (record.runs ?? []).filter(runRed);
+  if (!record.ok || red.length) return red.length ? red.map((r) => `the proof is red: ${r.exitCode !== 0 ? `the ${r.name} command exited ${r.exitCode}` : `the ${r.name} exited 0 but did not print "${r.expect}"`}`) : ['the proof is red'];
+  // A proof that ran nothing proves nothing: it must hold the sealed tests' own run.
+  if (!(record.runs ?? []).some((r) => r.name === 'sealed')) return [`the proof holds no sealed run, so it scored no criterion; ${how}`];
   const problems = [];
   if (check(root, item).stamp !== record.seal) problems.push(`the seal changed since the proof; ${how}`);
   const now = gitState(root, item);
+  if (now && !record.commit) problems.push(`the proof names no commit, so it cannot be tied to this code; ${how}`);
   if (now && record.commit) {
     if (record.uncommitted) problems.push(`proved on ${record.uncommitted} uncommitted changes outside the work item: commit them; ${how}`);
     const since = git(root, 'diff', '--name-only', record.commit, 'HEAD', ...outside(item));
@@ -206,7 +250,7 @@ export function wholeProblems(root, item) {
 export function canStart(root, item, step) {
   if (!STEPS.includes(step)) return { ok: false, reasons: [`unknown step "${step}": one of ${STEPS.join(', ')}`] };
   const { problems, s } = itemProblems(root, item);
-  const reasons = [...problems];
+  const reasons = [...problems], warnings = [];
   const layered = buildOrder(root) === 'layered';
   // Nothing is built or sealed on an open gap: the answer comes first (factory/skills/council/SKILL.md).
   if ((step === 'tests' || step === 'build') && !reasons.length) reasons.push(...gapProblems(root, s));
@@ -225,8 +269,11 @@ export function canStart(root, item, step) {
   if (step === 'release' && !reasons.length) {
     const verdict = body(s.Review)[0] ?? '';
     if (!/^clear\b/i.test(verdict)) reasons.push(verdict ? `the review is not clear: ${verdict}` : 'no review yet: "## Review" is empty');
+    // Release A only warns about a finding with no kind; a later release may refuse it (CHANGELOG.md).
+    const bare = reviewFindings(s).filter((f) => !f.kind);
+    if (bare.length) warnings.push(`${bare.length} review finding${bare.length === 1 ? '' : 's'} not ending in a kind word; end each in one of [${KINDS.join('|')}]: ${bare[0].line.slice(0, 80)}`);
   }
-  return { ok: reasons.length === 0, reasons };
+  return { ok: reasons.length === 0, reasons, warnings };
 }
 
 /** Where the item stands: the next step, or done. */
@@ -258,6 +305,14 @@ export function state(root, item) {
 if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [item, flag, step] = process.argv.slice(2);
   const root = process.cwd();
+  if (item === '--checks') {
+    try {
+      const list = projectChecks(root);
+      console.log(list.length ? `${list.length} project checks run by --prove:` : 'no project checks: factory/checks.json is missing or lists none');
+      list.forEach((c) => console.log(`  ${c.name}: ${c.command}${c.expect ? `  (must print: ${c.expect})` : ''}`));
+    } catch (e) { console.error(e.message); process.exit(1); }
+    process.exit(0);
+  }
   if (!item || (flag && !['--can-start', '--prove'].includes(flag))) { console.error('usage: gate.mjs work/<item> [--can-start tests|build|review|release | --prove]'); process.exit(2); }
   if (flag === '--prove') {
     const r = prove(root, item);
@@ -267,6 +322,7 @@ if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process
     else { console.error('not proven:'); r.reasons.forEach((x) => console.error(`  ${x}`)); process.exit(1); }
   } else if (flag) {
     const r = canStart(root, item, step);
+    (r.warnings ?? []).forEach((x) => console.error(`warning: ${x}`));
     if (r.ok) console.log(`${step} may start`);
     else { console.error(`${step} may not start:`); r.reasons.forEach((x) => console.error(`  ${x}`)); process.exit(1); }
   } else {

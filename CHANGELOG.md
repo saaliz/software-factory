@@ -4,6 +4,21 @@ One entry for each release of the kit, newest first. Each says what changed and,
 
 ## Unreleased
 
+### Release A (21 December 2026): a project's own checks, a kind on every finding, the gate tests itself
+
+**Added**
+- `factory/checks.json` (templates `core/checks.template.json`, `core/checks.example.json`): a project lists its own checks, each with a `name`, a `command` and an optional `expect` line. `gate.mjs --prove` runs each after the sealed tests and keeps each one's name, command and exit code apart in `proof.json`. A check that exits 0 but did not print its `expect` line is red, and the proof and the review say which. No file or an empty list: the proof is as before. A file that cannot be read stops the proof.
+- Each finding under `## Review` ends in one kind word in brackets (`tests`, `contract`, `scope`, `design`, `wiring`, `errors`, `access`, `concurrency`, `readability`). `findings.mjs` counts findings by kind over the work items, must-fix and can-follow alike, with an `unkinded` row. `gate.mjs --can-start release` only **warns** about a finding with no kind in this release (a refusal waits for a later release; the rule is at most two refusal changes in a release); the review reference, `review.md` and `item.template.md` say so.
+- `gate-self.test.mjs`: the gate tests itself. Planted wrong cases the gate or the verdict must refuse: a proof that scored no criterion, a result from another commit, and a sealed test with no recorded red proof or counterfactual (here that is `seal.mjs --red` and the `verify` counterfactual).
+
+**Fixed (planted cases that passed before; each is a new refusal, which exceeds the two-refusal rule and is named here for the owner)**
+- A proof with no sealed run (`runs` empty, `ok` true) stood. It is now refused.
+- A proof with no commit, in a git repository, stood whatever the code did since. It is now refused.
+- `verify-rules.mjs` `decide()` returned PASS for a sealed result with no criterion row (0 of 0). It is now FAIL.
+
+**What a project must do for release A**
+- Take it: `node init.mjs <project> --upgrade --dry-run`, read its lists, then without `--dry-run`. Create `factory/checks.json` by copying `factory/checks.example.json` (an upgrade lists it and writes no file the project owns; a first install writes an empty one) and replacing each command with the project's own and each `expect` with a line it really prints. Reviews then end each finding in a kind word; `node factory/tools/findings.mjs` shows the counts.
+
 Generic changes ported back from the first project's own harness. Nothing here is released yet; a project takes it with `--upgrade` once the release is cut.
 
 **Changed**

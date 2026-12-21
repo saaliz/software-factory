@@ -42,7 +42,7 @@
 
 ## Review
 
-<!-- Left empty until the review. Its first line is `clear`, or the rule broken with its file and line. -->
+<!-- Left empty until the review. Its first line is `clear`, or the rule broken with its file and line. Each finding after it is one line ending in one kind word in brackets: [tests|contract|scope|design|wiring|errors|access|concurrency|readability]. -->
 
 ## Release
 
