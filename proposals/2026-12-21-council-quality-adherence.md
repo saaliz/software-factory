@@ -117,4 +117,4 @@ The kit's tests turn red if the gate passes any of them. Its number is planted c
 
 Provisional: every count above is from one project, classified by hand. A second project's item 21 counts should confirm or overturn the order after release A.
 
-Confirmed by: not yet confirmed
+Confirmed by: the owner, 2026-12-21, "Approve release A"
