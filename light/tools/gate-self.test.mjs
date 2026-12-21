@@ -1,4 +1,4 @@
-// Release A, item 23: the gate tests itself. Each case plants a wrong result that the gate, or the kit's verdict, must refuse.
+// Release A, item 23: the gate tests itself. Each case plants a wrong result that the gate, or the kit's verdict, must refuse. Release B adds cases (d) and (e).
 // A case that passes here would be a real gap; each is a test that goes red if the gate lets the planted case through.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -16,7 +16,7 @@ const PROOF = 'entry :: node --test tests/sealed :: the check removed :: not ok 
 const ITEM = `# Sign in\n\n## Criteria\n- A teacher signs in\n- A wrong password is refused\n\n## Seal\n\n## Review\nclear\n\n## Release\n`;
 const git = (root, ...a) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...a], { cwd: root, encoding: 'utf8' });
 /** A git project with built code, a seal and an honest proof; the proof's record is returned for planting. */
-const proven = (withSeal = { command: GREEN }, reds = [PROOF]) => {
+const proven = (withSeal = { command: GREEN }, reds = [PROOF], paths = {}) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'factory-self-'));
   fs.mkdirSync(path.join(root, 'work', '01-sign-in'), { recursive: true });
   fs.mkdirSync(path.join(root, 'tests', 'sealed'), { recursive: true });
@@ -27,7 +27,7 @@ const proven = (withSeal = { command: GREEN }, reds = [PROOF]) => {
   fs.writeFileSync(path.join(root, item, '3-build.md'), 'built\nReal path: none - no port\n');
   const ok = git(root, 'init', '-q').status === 0;
   if (ok) { git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'build'); }
-  seal(root, item, ['tests/sealed'], new Date(), null, withSeal, reds);
+  seal(root, item, ['tests/sealed'], new Date(), null, withSeal, reds, paths);
   return { root, git: ok };
 };
 const plant = (root, change) => {
@@ -88,4 +88,56 @@ test('planted (c) a sealed test with no recorded red proof or counterfactual: th
   const green = decide({ ...base, counterfactual: { needed: 1, recorded: 1, green: ['T-1'] } });
   assert.equal(green.verdict, 'FAIL');
   assert.match(green.reasons.join(), /counterfactual stayed green/);
+});
+
+// Release B. A stand-in for a project's own command: prints lines, then exits with a code.
+const say = (lines, code = 0) => `node -e "${[].concat(lines).map((l) => `console.log('${l}');`).join('')}process.exit(${code})"`;
+
+test('planted (d) a proof that never made the call the seal names, or made another, or says green over a wrong last line, is refused', () => {
+  const real = `sign-in :: ${say('200 signed in')} :: 200 signed in`;
+  const denied = `sign-in :: ${say('403 not allowed', 1)} :: 403 not allowed`;
+  const { root } = proven({ command: GREEN }, [PROOF], { real: [real], denied: [denied] });
+  assert.equal(prove(root, item).ok, true);
+  assert.deepEqual(proofProblems(root, item), []);
+  const honest = fs.readFileSync(proofFile(root, item), 'utf8');
+  const again = () => fs.writeFileSync(proofFile(root, item), honest);
+  // the calls taken out of the record, which still says ok
+  plant(root, (r) => ({ ...r, runs: r.runs.filter((x) => x.name === 'sealed'), ok: true }));
+  assert.match(proofProblems(root, item).join(), /holds no run of the real path of "sign-in", which the seal names/);
+  assert.match(proofProblems(root, item).join(), /holds no run of the denied call of "sign-in"/);
+  assert.equal(canStart(root, item, 'review').ok, false);
+  // an easier command run in the real call's name
+  again();
+  plant(root, (r) => ({ ...r, runs: r.runs.map((x) => (x.kind === 'real' ? { ...x, command: 'echo 200 signed in' } : x)) }));
+  assert.match(proofProblems(root, item).join(), /holds no run of the real path of "sign-in"/);
+  // a denied call that was let through, recorded under "ok": true
+  again();
+  plant(root, (r) => ({ ...r, ok: true, runs: r.runs.map((x) => (x.kind === 'denied' ? { ...x, last: '200 signed in', missingOutput: true } : x)) }));
+  assert.match(proofProblems(root, item).join(), /the proof is red: the denied call of "sign-in" ended in "200 signed in", not in "403 not allowed"/);
+  assert.equal(canStart(root, item, 'review').ok, false);
+  // a port left "not built" is never proven, whatever is in the item's folder
+  const waiting = proven({ command: GREEN }, [PROOF], { real: ['sign-in :: not built'] });
+  assert.equal(prove(waiting.root, item).ok, false);
+  fs.writeFileSync(proofFile(waiting.root, item), honest);
+  assert.equal(canStart(waiting.root, item, 'review').ok, false);
+  assert.match(canStart(waiting.root, item, 'review').reasons.join(), /the seal says "sign-in" is not built/);
+});
+
+test('planted (e) a wiring pair that compared nothing, or that left a declared name out, recorded under "ok": true, is refused', () => {
+  const { root } = proven();
+  fs.mkdirSync(path.join(root, 'factory'), { recursive: true });
+  const wiring = (declared, registered) => fs.writeFileSync(path.join(root, 'factory', 'wiring.json'), JSON.stringify({ pairs: [{ name: 'handlers', declared, registered }] }));
+  // the declared list printed nothing: 0 missing of 0 is not a pass
+  wiring(say([]), say(['sign-in']));
+  const none = prove(root, item);
+  assert.equal(none.ok, false);
+  assert.match(none.reasons.join(), /compared nothing: its declared command printed no name/);
+  plant(root, (r) => ({ ...r, ok: true }));
+  assert.match(proofProblems(root, item).join(), /the proof is red: the wiring pair "handlers" compared nothing/);
+  // a declared name with no registration
+  wiring(say(['sign-in', 'sign-out']), say(['sign-in']));
+  assert.equal(prove(root, item).ok, false);
+  plant(root, (r) => ({ ...r, ok: true }));
+  assert.match(proofProblems(root, item).join(), /the wiring pair "handlers" has 1 declared and not registered: sign-out/);
+  assert.equal(canStart(root, item, 'review').ok, false);
 });

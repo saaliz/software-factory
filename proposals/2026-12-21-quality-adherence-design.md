@@ -81,7 +81,7 @@ Every change names the number it should move and where that number is read. Ever
 
 ## Order
 
-**Amended by the council of 21 December 2026** (`2026-12-21-council-quality-adherence.md`; the owner has not yet confirmed it). This order replaces the one first proposed.
+**Amended by the council of 21 December 2026** (`2026-12-21-council-quality-adherence.md`; the owner confirmed release A and release B on 21 December 2026; the trials and the later items are not yet confirmed). This order replaces the one first proposed.
 
 1. **Release A: items 12, 21 and 23.**
    - Item 12: a check that ran and printed nothing it was meant to print is red.
