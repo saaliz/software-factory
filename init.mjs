@@ -77,6 +77,8 @@ export function harnessSettings(marketplace) {
   return `${JSON.stringify({ extraKnownMarketplaces: { 'software-factory': { source } }, enabledPlugins: { [PLUGIN]: true } }, null, 2)}\n`;
 }
 
+export const GUARD_FILES = ['guard.mjs', 'guard-hosts.mjs'];
+
 /** What the harness profile adds to the light one. */
 export function harnessPlan({ marketplace } = {}) {
   const out = [
@@ -88,6 +90,8 @@ export function harnessPlan({ marketplace } = {}) {
   for (const f of files('harness/templates').filter((n) => n.endsWith('.md'))) out.push([`factory/harness/${f}`, { from: `harness/templates/${f}` }]);
   for (const f of files('harness/templates/briefs')) out.push([`factory/harness/briefs/${f}`, { from: `harness/templates/briefs/${f}` }]);
   for (const f of files('harness/plugin/scripts').filter((n) => !n.endsWith('.test.mjs'))) out.push([`factory/tools/${f}`, { from: `harness/plugin/scripts/${f}` }]);
+  // The guards as project files too: Claude Code runs the plugin's copy; any other agent runs this one (factory/tools/guard-hosts.mjs install <agent>).
+  for (const f of GUARD_FILES) out.push([`factory/tools/${f}`, { from: `harness/plugin/hooks/${f}` }]);
   return out;
 }
 
@@ -223,6 +227,7 @@ function oldDests(from, profile, skillsDir) {
     if ((rest = under('harness/templates/briefs/'))) return [`factory/harness/briefs/${rest}`];
     if ((rest = under('harness/templates/')) && !rest.includes('/') && rest.endsWith('.md')) return [`factory/harness/${rest}`];
     if ((rest = under('harness/plugin/scripts/')) && !rest.includes('/') && !rest.endsWith('.test.mjs')) return [`factory/tools/${rest}`];
+    if ((rest = under('harness/plugin/hooks/')) && GUARD_FILES.includes(rest)) return [`factory/tools/${rest}`];
   }
   return [];
 }
@@ -351,6 +356,6 @@ if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process
   if (!dryRun) console.log('At first start or takeover, the project orchestration chat registers and verifies its own heartbeat using factory/methods/project-heartbeat.md.');
   if (profile === 'harness') {
     if (kept.includes('.claude/settings.json')) console.log(`.claude/settings.json was already there: add these keys to it by hand:\n${harnessSettings(marketplace)}`);
-    console.log('Harness: fill in every <...> in factory/harness.json. In Claude Code, trust the folder, run /plugin and install factory-harness from the software-factory marketplace, then start the super with /factory-harness:factory-super. Set the heartbeat by factory/harness/heartbeat.md.');
+    console.log('Harness: fill in every <...> in factory/harness.json. In Claude Code, trust the folder, run /plugin and install factory-harness from the software-factory marketplace, then start the super with /factory-harness:factory-super. With another agent, put the same guards in its hook file: node factory/tools/guard-hosts.mjs install codex|cursor|gemini. Set the heartbeat by factory/harness/heartbeat.md.');
   }
 }

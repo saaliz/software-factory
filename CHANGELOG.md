@@ -4,6 +4,19 @@ One entry for each release of the kit, newest first. Each says what changed and,
 
 ## Unreleased
 
+### The guards on every agent (21 December 2026; not released)
+
+**Added**
+- The harness's five guards run on agents other than Claude Code. `guard.mjs pre|post --host codex|cursor|gemini|any` reads that agent's hook call and answers in its form; `guard.mjs check --command "<command>" | --write <path> | --read <path>` asks the same question with no hook, for an agent that has none, a wrapper script or a person (exit 0 go on, exit 2 refused). With no `--host` the script behaves as before, so the Claude Code plugin is unchanged.
+- `guard-hosts.mjs install|remove|status`: puts the guards in `.codex/hooks.json`, `.cursor/hooks.json` or `.gemini/settings.json`, beside the hooks already there, and prints the trust step each agent asks of the person.
+- `init.mjs --profile harness` also installs `factory/tools/guard.mjs` and `factory/tools/guard-hosts.mjs`, so a project holds the copy those agents run.
+- The context warning reads a Codex session log as well as Claude Code's.
+
+State: on Cursor's terminal agent the sealed-test and main-branch guards refused once each in a live run; on Codex and Gemini CLI the guards are tested against the documented hook call only. An untrusted project's hooks are skipped by the agent itself: trust is the person's step.
+
+**What a project must do**
+- Nothing changes until it asks. To use the guards with another agent: take the release, run `node factory/tools/guard-hosts.mjs install <agent>` from the project's top folder, commit the hook file, and trust the project's hooks in that agent once on each machine.
+
 ### Release A (21 December 2026): a project's own checks, a kind on every finding, the gate tests itself
 
 **Added**
