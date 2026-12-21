@@ -81,11 +81,18 @@ Every change names the number it should move and where that number is read. Ever
 
 ## Order
 
-1. Item 12 alone. It is voted, it is small, and three later items run on it.
-2. Items 13 and 14 in one release. Both add to what the proof holds for the code.
-3. Item 15, as a trial on one project.
-4. Item 16 with items 1 and 5 of the earlier proposal: one tool and one record.
-5. The numbers are read two weeks after each release, before items 17 to 22 are built.
+**Amended by the council of 21 December 2026** (`2026-12-21-council-quality-adherence.md`; the owner has not yet confirmed it). This order replaces the one first proposed.
+
+1. **Release A: items 12, 21 and 23.**
+   - Item 12: a check that ran and printed nothing it was meant to print is red.
+   - Item 21 moves up from "then", because it is how the later items' numbers are read.
+   - Item 23 is new: the gate tests itself. Each release carries planted wrong changes, and the gate must refuse each one: a proof that scored no criterion, a result from another commit, and a test that passes on the base with no recorded counterfactual.
+2. **Release B: item 14, with item 16 folded into the earlier proposal's item 5** as one wiring tool.
+   - The test writer names the real-path command at seal time, or writes `not built`. The gate refuses review until a command is named.
+   - A project may give a screen-level command as the real path.
+3. **Items 13 and 15, as trials on one project each.**
+4. **At most two changes to what the gate refuses in one release,** so that the effect of each can be read.
+5. **The numbers are read two weeks after each release,** before items 17 to 20 and 22 are built.
 
 ## What needs the owner's word
 
