@@ -1,6 +1,7 @@
 // The gate: whether a work item may take its next step. A session's report is a claim; this is the check.
 //   node factory/tools/gate.mjs work/<item>                                        where it stands and what is next
 //   node factory/tools/gate.mjs work/<item> --can-start tests|build|review|release   exit 0 yes; exit 1 no, with the reasons
+//   node factory/tools/gate.mjs --checks                                           the project's own checks that --prove will run (none: says so)
 //   node factory/tools/gate.mjs work/<item> --prove                                the gate itself runs the commands the seal names and keeps the result in proof.json
 //                                                                                  (the whole command only on a machine factory/full-run-host names, where it names one)
 // A seal written with "form": 2 (every seal now) is relied on only once it holds a red proof (seal.mjs --red): in the tests-first
@@ -304,6 +305,14 @@ export function state(root, item) {
 if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [item, flag, step] = process.argv.slice(2);
   const root = process.cwd();
+  if (item === '--checks') {
+    try {
+      const list = projectChecks(root);
+      console.log(list.length ? `${list.length} project checks run by --prove:` : 'no project checks: factory/checks.json is missing or lists none');
+      list.forEach((c) => console.log(`  ${c.name}: ${c.command}${c.expect ? `  (must print: ${c.expect})` : ''}`));
+    } catch (e) { console.error(e.message); process.exit(1); }
+    process.exit(0);
+  }
   if (!item || (flag && !['--can-start', '--prove'].includes(flag))) { console.error('usage: gate.mjs work/<item> [--can-start tests|build|review|release | --prove]'); process.exit(2); }
   if (flag === '--prove') {
     const r = prove(root, item);

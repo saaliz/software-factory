@@ -98,3 +98,13 @@ test('item 21: the counter counts findings by kind over the work items, must-fix
   assert.equal(cli.status, 0, cli.stderr);
   assert.equal(JSON.parse(cli.stdout).total, 5);
 });
+
+test('item 12: gate.mjs --checks says whether the project\'s checks are active', () => {
+  const root = project();
+  const run = () => spawnSync(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'gate.mjs'), '--checks'], { cwd: root, encoding: 'utf8' });
+  assert.match(run().stdout, /no project checks/);
+  checks(root, [{ name: 'lint', command: GREEN, expect: 'ok' }]);
+  assert.match(run().stdout, /1 project checks run by --prove:\n {2}lint: .*\(must print: ok\)/);
+  fs.writeFileSync(path.join(root, 'factory', 'checks.json'), '{');
+  assert.equal(run().status, 1);
+});
