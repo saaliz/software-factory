@@ -25,4 +25,4 @@ On a return, the caller checks the evidence and starts the next eligible step in
 
 - A commit message starts with the work item's folder name, its hyphens as spaces (`01-sign-in` gives `01 sign in:`), says in plain words what now happens, and ends with your tool's co-author line if it has one.
 - Your note is at most fifteen lines, in the work item's folder; its last line says what is half-done and why, or "nothing half-done". On a second pass, add to the note under a line saying which pass it is.
-- Your final message is under 120 words: the commit, what went green, what is still red, any decision you need. The caller checks the gate and the result files; your report is not proof.
+- Your final message is the report in the form of `factory/report.md`: six fields, `RESULT:` first, then the skills you read, the commands you ran with their exit codes, the files you changed, what is not done, and your questions. The caller checks the gate and the result files, and `report.mjs` holds the six fields to their form and the files to git; your report is not proof.

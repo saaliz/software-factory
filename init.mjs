@@ -90,8 +90,6 @@ export function harnessPlan({ marketplace } = {}) {
   for (const f of files('harness/templates').filter((n) => n.endsWith('.md'))) out.push([`factory/harness/${f}`, { from: `harness/templates/${f}` }]);
   for (const f of files('harness/templates/briefs')) out.push([`factory/harness/briefs/${f}`, { from: `harness/templates/briefs/${f}` }]);
   for (const f of files('harness/plugin/scripts').filter((n) => !n.endsWith('.test.mjs'))) out.push([`factory/tools/${f}`, { from: `harness/plugin/scripts/${f}` }]);
-  // The guards as project files too: Claude Code runs the plugin's copy; any other agent runs this one (factory/tools/guard-hosts.mjs install <agent>).
-  for (const f of GUARD_FILES) out.push([`factory/tools/${f}`, { from: `harness/plugin/hooks/${f}` }]);
   return out;
 }
 
@@ -108,6 +106,7 @@ export function plan({ profile = 'light', marketplace, skillsDir = '.claude/skil
     ['factory/branches.json', { text: '{}\n' }],
     ['factory/process.json', { from: 'core/process.template.json' }],
     ['factory/brief.md', { from: 'core/brief.template.md' }],
+    ['factory/report.md', { from: 'core/report.template.md' }],
     ['factory/item.md', { from: 'core/item.template.md' }],
     ['factory/project.md', { from: 'core/project.template.md' }],
     ['factory/THIRD-PARTY.md', { from: 'THIRD-PARTY.md' }],
@@ -120,6 +119,8 @@ export function plan({ profile = 'light', marketplace, skillsDir = '.claude/skil
     ['factory/checks.example.json', { from: 'core/checks.example.json' }],
     ['factory/wiring.json', { from: 'core/wiring.template.json' }],
     ['factory/wiring.example.json', { from: 'core/wiring.example.json' }],
+    ['factory/skill-jobs.json', { from: 'core/skill-jobs.template.json' }],
+    ['factory/skill-jobs.example.json', { from: 'core/skill-jobs.example.json' }],
     ['factory/line.json', { from: 'core/line.template.json' }],
     ['factory/decisions/cannot-fail.example.json', { from: 'core/cannot-fail.example.json' }],
     ['factory/review-cap.json', { from: 'core/review-cap.json' }],
@@ -135,6 +136,9 @@ export function plan({ profile = 'light', marketplace, skillsDir = '.claude/skil
   for (const f of files('core/schemas').filter((n) => !n.endsWith('.test.mjs'))) out.push([`factory/schemas/${f}`, { from: `core/schemas/${f}` }]);
   for (const f of files('council/seats')) out.push([`factory/council/seats/${f}`, { from: `council/seats/${f}` }]);
   for (const f of files('light/tools').filter((n) => !n.endsWith('.test.mjs'))) out.push([`factory/tools/${f}`, { from: `light/tools/${f}` }]);
+  // The guards as project files on both profiles: the harness's plugin runs its own copy in Claude Code; any other agent, and a
+  // light-profile project that wants the skill reminder, runs this one (factory/tools/guard-hosts.mjs install <agent>).
+  for (const f of GUARD_FILES) out.push([`factory/tools/${f}`, { from: `harness/plugin/hooks/${f}` }]);
   out.push(...skillPlan(skillsDir));
   const version = kitVersion();
   if (version) out.push(['factory/KIT_VERSION', { text: versionLine(version) }]);
@@ -163,7 +167,7 @@ export function install(target, { dryRun = false, profile, marketplace, skillsDi
 }
 
 // What the installer writes from a template for the project to fill in or own: an upgrade never touches these.
-const PROJECT_OWNED = new Set(['AGENTS.md', 'CLAUDE.md', 'factory/project.md', 'factory/affected.json', 'factory/checks.json', 'factory/wiring.json', 'factory/process.json', 'factory/line.json', 'factory/council/SEATS.md',
+const PROJECT_OWNED = new Set(['AGENTS.md', 'CLAUDE.md', 'factory/project.md', 'factory/affected.json', 'factory/checks.json', 'factory/wiring.json', 'factory/skill-jobs.json', 'factory/process.json', 'factory/line.json', 'factory/council/SEATS.md',
   'factory/review-cap.json', 'factory/harness.json', '.claude/settings.json']);
 const norm = (buf) => (buf && !buf.subarray(0, 8000).includes(0) ? Buffer.from(buf.toString('utf8').replace(/\r\n/g, '\n')) : buf);
 const same = (a, b) => Boolean(a && b) && Buffer.compare(norm(a), norm(b)) === 0;
@@ -225,11 +229,11 @@ function oldDests(from, profile, skillsDir) {
   if ((rest = under('council/seats/')) && !rest.includes('/')) return [`factory/council/seats/${rest}`];
   const light = ['config', 'handoffs', 'project-heartbeat', 'signals', 'supervise'];
   if ((rest = under('harness/plugin/scripts/')) && light.includes(rest.replace(/\.mjs$/, '')) && rest.endsWith('.mjs')) return [`factory/tools/${rest}`];
+  if ((rest = under('harness/plugin/hooks/')) && GUARD_FILES.includes(rest)) return [`factory/tools/${rest}`];
   if (profile === 'harness') {
     if ((rest = under('harness/templates/briefs/'))) return [`factory/harness/briefs/${rest}`];
     if ((rest = under('harness/templates/')) && !rest.includes('/') && rest.endsWith('.md')) return [`factory/harness/${rest}`];
     if ((rest = under('harness/plugin/scripts/')) && !rest.includes('/') && !rest.endsWith('.test.mjs')) return [`factory/tools/${rest}`];
-    if ((rest = under('harness/plugin/hooks/')) && GUARD_FILES.includes(rest)) return [`factory/tools/${rest}`];
   }
   return [];
 }

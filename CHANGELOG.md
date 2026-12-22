@@ -4,6 +4,25 @@ One entry for each release of the kit, newest first. Each says what changed and,
 
 ## Unreleased
 
+### The right skill for the job, and one form for a report (22 December 2026; not released)
+
+A count on the second project's session logs, 22 December 2026: 19 in 100 sessions loaded any skill, 67 in 100 of the long ones and 9 in 100 of the one-shot ones; a session doing one of five jobs had read a skill that covers it in 47 of 75 cases. Workers sent back free text. Neither change here refuses anything unless a project asks.
+
+**Added**
+- `skillForJob`, a sixth guard, on both profiles. `factory/skill-jobs.json` lists the project's jobs, each with the skills that cover it and the shell command or written path that starts it. The first time a session starts a listed job with none of those skills read, the guard tells it which `SKILL.md` to read, once for that job. A read is a `SKILL.md` opened or printed, a skill loaded by name, or, in Claude Code, a slash command. It runs after the call and never refuses one; it reaches Codex, Cursor and Gemini CLI through the same hook files as the other guards. Switch: `FACTORY_HOOK_SKILL=off`, and on the harness profile `hooks.skillForJob`.
+- The guard files (`guard.mjs`, `guard-hosts.mjs`) are installed on the light profile too, where every guard but the reminder is off. `guard-hosts.mjs install claude [--post-only]` adds the guards to `.claude/settings.json` for a Claude Code project that does not use the plugin; `--post-only` adds only the hook after each call, which is all the reminder needs.
+- `factory/report.md` and `report.mjs`: one form for what a session sends back, six fields in a fixed order (`RESULT`, `SKILLS`, `RAN`, `CHANGED`, `NOT DONE`, `QUESTIONS`). `report.mjs <file|-> [--base <ref>] [--read-only]` checks the form and, with a base, holds `CHANGED` to the files git says changed.
+- `run-agent.mjs` checks every answer against the form, with the folder as it stood before the run as the base, and keeps `report: { ok, problems, files }` in the run's record and the ledger. `--report-form` makes it count: a report that fails records FAIL against the plan step and the run exits 1.
+
+**Changed**
+- The brief template's last step, and the last rule of `methods/every-step.md`, ask for the report in this form in place of a free final message.
+
+**What a project must do**
+- For the reminder: fill `factory/skill-jobs.json` with its own jobs (the example file shows the form). With the list empty, nothing is said. On the light profile with Claude Code, also run `node factory/tools/guard-hosts.mjs install claude --post-only` once; on the harness profile the plugin already runs it.
+- For the report: nothing to keep working. An answer whose first line is `RESULT: PASS` or `RESULT: FAIL` is recorded as before; add `--report-form` to the runner's command when the six fields should count.
+
+**Not checked.** That a command in `RAN` was run, or that a skill in `SKILLS` was read. The reminder was not run in a live session of any agent.
+
 ### Release B (21 December 2026): the gate runs the real path and a denied one; one wiring check
 
 The council of 21 December 2026 put item 14 and the merged wiring tool (the earlier item 5 with item 16 folded in) in this release. The owner approved it on 21 December 2026: "Build release B". It changes what a gate refuses in two places, the most one release may hold, and each is off until a project turns it on.
