@@ -9,7 +9,7 @@
 // must read "RESULT: PASS" or "RESULT: FAIL"; a failed run, or no such line, records FAIL, and a sign-in failure an expected FAIL.
 // --no-plan "<reason>" is the only way to run without a plan: the reason is written to the record and the ledger.
 // Every answer is read against the report form (report.mjs: RESULT, SKILLS, RAN, CHANGED, NOT DONE, QUESTIONS), and its CHANGED field against
-// the files git says changed during the run; what is wrong is kept in the record and the ledger as `report`. --report-form makes it count:
+// the files git says changed during the run; what is wrong is kept in the record as `report`, and counted in the ledger. --report-form makes it count:
 // an answer that is not in the form, or names the wrong files, records FAIL against the step and the run exits 1.
 // --review-of <branch> marks the run as a review of that branch. Before it starts, reviewcap.mjs classifies the branch (docs or
 // code, from factory/review-cap.json as committed at the base ref) and counts its earlier review records in the project ledger (the
@@ -357,8 +357,10 @@ export async function runAgent(opts, { spawnImpl = spawn, spawnSyncImpl = spawnS
   if (rec.exit === 0 && !rec.authFailed) rec.report = reportOf(opts, rec, cwd, mark);
   const file = path.join(dir, `${name}-${stamp(started)}.json`);
   fs.writeFileSync(file, `${JSON.stringify(rec, null, 2)}\n`);
-  // The ledger counts tokens; it never keeps the answer.
+  // The ledger counts tokens; it never keeps the answer. What is wrong with a report quotes the answer, so the ledger keeps the count
+  // of problems and the record keeps their words.
   const { result: _answer, ...line } = rec;
+  if (rec.report) line.report = { ok: rec.report.ok, problems: rec.report.problems.length, files: rec.report.files };
   // A review is counted from the project ledger, so it is written there too (once, when the two are the same file).
   // "The same file" is judged by the real folder: two spellings of one path (a link, a Windows short name) must not write the line twice.
   const ledgers = new Set();

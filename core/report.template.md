@@ -30,6 +30,6 @@ QUESTIONS: none
 
 `node factory/tools/report.mjs <file|-> [--base <ref>] [--read-only]` says whether a report is in the form: exit 0, or 1 with each thing that is wrong. With `--base <ref>` it holds `CHANGED` to git: every file changed since the ref is named, and no file is named that did not change. `--read-only` is for a session that was to change nothing.
 
-`run-agent.mjs` runs the same check on every answer, with the folder as it stood before the run as the base, and keeps the result in the run's record and the ledger. With `--report-form` a report that fails the check records FAIL against the plan step.
+`run-agent.mjs` runs the same check on every answer, with the folder as it stood before the run as the base, and keeps what is wrong in the run's record, and its count in the ledger. With `--report-form` a report that fails the check records FAIL against the plan step.
 
 A report is still a claim. The check holds its form and its files; it cannot say that a command in `RAN` was run or that a skill in `SKILLS` was read. The gate and the seal stay the check of the work.

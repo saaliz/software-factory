@@ -130,7 +130,7 @@ test('a run writes its record and a usage line, and removes its running file', a
   assert.equal(rec.readOnly, false);
   const lines = fs.readFileSync(path.join(cwd, '.local/factory/usage.jsonl'), 'utf8').trim().split('\n');
   const { result: _answer, ...counted } = rec;
-  assert.deepEqual(JSON.parse(lines[0]), counted); // the ledger keeps the counts, never the answer
+  assert.deepEqual(JSON.parse(lines[0]), { ...counted, report: { ok: false, problems: rec.report.problems.length, files: rec.report.files } }); // the ledger keeps the counts, never the answer
   assert.equal(fs.existsSync(path.join(cwd, '.local/factory/runs/r1.running.json')), false);
 });
 
@@ -513,6 +513,8 @@ test('a run keeps what its report gets wrong: the form, and CHANGED against the 
   assert.match(reader.record.report.problems.join(), /was to change nothing, and these changed: d\.txt/);
   const ledger = fs.readFileSync(path.join(cwd, '.local/factory/usage.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
   assert.deepEqual(ledger.map((l) => l.report.ok), [true, false, false, false], 'the ledger counts reports in the form');
+  assert.deepEqual(ledger.map((l) => l.report.problems), [0, 1, 1, 1], 'and how many problems each had, never their words, which quote the answer');
+  assert.doesNotMatch(JSON.stringify(ledger), /never\.js|c\.txt|d\.txt/);
 });
 
 test('--report-form makes the report count: a step whose answer is not in the form records FAIL, and one in the form PASS', async () => {
