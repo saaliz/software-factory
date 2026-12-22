@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { pre, post, touchesMain, sealedPaths, contextTokens, isOn, skillJobs, skillsReadBy, skillNote, calledBySlash, skillFile, run as runGuard } from './guard.mjs';
+import { pre, post, touchesMain, sealedPaths, contextTokens, isOn, skillJobs, skillsReadBy, skillNote, calledBySlash, skillFile, loadConfig, run as runGuard } from './guard.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const fresh = () => fs.mkdtempSync(path.join(os.tmpdir(), 'factory-guard-'));
@@ -227,4 +227,20 @@ test('skillForJob: run as a hook, the reminder reaches each agent in the form it
   assert.deepEqual(runGuard('post', 'cursor', { conversation_id: 'h3', workspace_roots: [root], tool_name: 'Shell', tool_input: { command: 'ls', cwd: root } }, ctxOf), { code: 0 });
   const pre = runGuard('pre', 'claude', at(root, 'h4', 'Bash', { command: 'node factory/tools/seal.mjs item-1 tests/' }), ctxOf);
   assert.deepEqual(pre, { code: 0 }, 'it never refuses a call');
+});
+
+test('skillForJob on the light profile: factory/skill-jobs.json alone makes a project, with every other guard off', () => {
+  const root = skillProject();
+  assert.equal(loadConfig(root), null, 'no harness.json and no job list: left alone');
+  fs.writeFileSync(path.join(root, 'factory', 'skill-jobs.json'), JSON.stringify({ jobs: JOBS }));
+  const light = loadConfig(path.join(root, 'factory', 'skills'));
+  assert.equal(light.root, root);
+  assert.deepEqual(light.config.hooks, { sealedTests: false, mainBranch: false, ciThroughSlot: false, forbiddenPaths: false, largeContext: false });
+  assert.equal(skillJobs(light.config).length, 2);
+  const hook = (phase, input) => spawnSync(process.execPath, [path.join(here, 'guard.mjs'), phase], { input: JSON.stringify(input), encoding: 'utf8', env: { ...process.env, TMPDIR: fresh(), TEMP: fresh(), TMP: fresh() } });
+  const seal = at(root, 'light1', 'Bash', { command: 'node factory/tools/seal.mjs item-1 tests/ && git push origin main' });
+  assert.equal(hook('pre', seal).stdout, '', 'nothing is refused on the light profile');
+  assert.match(JSON.parse(hook('post', seal).stdout).hookSpecificOutput.additionalContext, /Skill reminder/);
+  fs.writeFileSync(path.join(root, 'factory', 'harness.json'), JSON.stringify({ mainBranch: 'main', skillJobs: [{ name: 'ignored', command: 'x', skills: ['y'] }] }));
+  assert.deepEqual(skillJobs(loadConfig(root).config).map((j) => j.name), ['sealing tests', 'writing tickets'], 'with a harness.json the jobs still come from the one file');
 });

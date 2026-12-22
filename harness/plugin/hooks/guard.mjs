@@ -11,9 +11,10 @@
 //   forbiddenPaths refuse any tool call that names a path the project lists as forbidden
 //   largeContext   warn the session, once per step of the threshold, when its context passes largeContextTokens
 //                  (read from the session's transcript: Claude Code's and Codex's are read; another agent's is not, so it gets no warning)
-//   skillForJob    remind the session, once for each job, when it starts a job the project lists in skillJobs and has not read that job's skill
+//   skillForJob    remind the session, once for each job, when it starts a job the project lists in factory/skill-jobs.json and has not read that job's skill
 //                  (a skill counts as read when the session opens its SKILL.md, loads it by name, or, in Claude Code, calls it by slash command)
-// A project without factory/harness.json is left alone. A guard that errors lets the call through: a hook is a net, not the gate.
+// A project without factory/harness.json is left alone by the first five; the reminder needs only factory/skill-jobs.json, so it also runs
+// on the light profile. A guard that errors lets the call through: a hook is a net, not the gate.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -26,11 +27,20 @@ const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 const slash = (p) => p.replace(/\\/g, '/');
 const fold = (p) => (process.platform === 'win32' ? slash(p).toLowerCase() : slash(p));
 
-/** The nearest factory/harness.json at or above dir: { root, config }, or null. */
+export const SKILL_JOBS = 'factory/skill-jobs.json';
+const LIGHT_ONLY = { sealedTests: false, mainBranch: false, ciThroughSlot: false, forbiddenPaths: false, largeContext: false };
+
+/**
+ * The nearest project at or above dir: { root, config }, or null. A project is a folder with factory/harness.json, or, on the light
+ * profile, with factory/skill-jobs.json alone: then every guard but the skill reminder is off. The jobs are read from that file into config.skillJobs.
+ */
 export function loadConfig(dir) {
   for (let d = path.resolve(dir); ; d = path.dirname(d)) {
     const file = path.join(d, 'factory', 'harness.json');
-    if (fs.existsSync(file)) return { root: d, config: JSON.parse(fs.readFileSync(file, 'utf8')) };
+    const jobsFile = path.join(d, SKILL_JOBS);
+    const jobs = fs.existsSync(jobsFile) ? { skillJobs: JSON.parse(fs.readFileSync(jobsFile, 'utf8')).jobs ?? [] } : {};
+    if (fs.existsSync(file)) return { root: d, config: { ...JSON.parse(fs.readFileSync(file, 'utf8')), ...jobs } };
+    if (jobs.skillJobs) return { root: d, config: { hooks: LIGHT_ONLY, ...jobs } };
     if (path.dirname(d) === d) return null;
   }
 }
@@ -208,7 +218,7 @@ export function post(input, ctx) {
 const SKILL_FILE = /skills\/([\w.-]+)\/SKILL\.md/gi;
 const SKILL_FOLDERS = ['factory/skills', '.claude/skills', '.agents/skills'];
 
-/** The jobs a project lists: [{ name, command?, path?, skills }], each pattern a regular expression. A job with no pattern or no skill is left out. */
+/** The jobs a project lists in factory/skill-jobs.json: [{ name, command?, path?, skills }], each pattern a regular expression. A job with no pattern or no skill is left out. */
 export function skillJobs(config) {
   return (Array.isArray(config?.skillJobs) ? config.skillJobs : [])
     .filter((j) => j && typeof j.name === 'string' && !j.name.startsWith('<') && Array.isArray(j.skills) && j.skills.length && (j.command || j.path))
@@ -277,7 +287,7 @@ export function skillNote(calls, base, ctx) {
     if (state.reminded.includes(job.name) || job.skills.some((n) => state.read.includes(n))) continue;
     if (!base.agent_id && calledBySlash(base.transcript_path, job.skills)) { state.read.push(...job.skills.filter((n) => !state.read.includes(n))); continue; }
     state.reminded.push(job.name);
-    const files = job.skills.map((n) => skillFile(root, n) ?? `${n} (no SKILL.md for it in ${SKILL_FOLDERS.join(', ')}: correct skillJobs in factory/harness.json)`);
+    const files = job.skills.map((n) => skillFile(root, n) ?? `${n} (no SKILL.md for it in ${SKILL_FOLDERS.join(', ')}: correct ${SKILL_JOBS})`);
     notes.push(`Skill reminder: this session started the job "${job.name}" without reading its skill. Read ${files.join(' or ')} now, check what you have just done against it, then go on. This is said once.`);
   }
   if (JSON.stringify(state) !== before) { fs.mkdirSync(stateDir, { recursive: true }); fs.writeFileSync(file, JSON.stringify(state)); }

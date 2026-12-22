@@ -51,9 +51,6 @@
   "forbiddenPaths": [],
   "hooks": { "sealedTests": true, "mainBranch": true, "ciThroughSlot": true, "forbiddenPaths": true, "largeContext": true, "skillForJob": true },
   "largeContextTokens": 250000,
-  "skillJobs": [
-    { "name": "<a job, e.g. sealing tests>", "command": "<a regular expression for the shell command that starts it, e.g. factory/tools/seal\\.mjs(?!.*--check)>", "path": "<or one for a file the job writes, e.g. ^docs/tickets/>", "skills": ["<the skill that covers it, e.g. testing>"] }
-  ],
   "heartbeatMinutes": 10,
   "heartbeat": { "noMergeHours": 2, "ciHungMinutes": 40, "waitHours": 1, "idleLaneMinutes": 60 }
 }

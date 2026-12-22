@@ -1,9 +1,13 @@
 // The guards for agents other than Claude Code. guard.mjs holds the rules; this file reads each agent's hook call into the
 // one form the rules read, writes the answer in the form that agent reads, and writes the hook file that agent loads.
-//   node factory/tools/guard-hosts.mjs install codex|cursor|gemini ...   add the guards to that agent's hook file, keeping its other hooks
-//   node factory/tools/guard-hosts.mjs remove  codex|cursor|gemini ...   take them out again
+//   node factory/tools/guard-hosts.mjs install codex|cursor|gemini|claude ... [--post-only]   add the guards to that agent's hook file, keeping its other hooks
+//   node factory/tools/guard-hosts.mjs remove  codex|cursor|gemini|claude ...                 take them out again
+//       claude is for a project that does not use the harness's plugin, which already runs the guards: never both.
+//       --post-only adds the hook after each call and not the one before: enough for the warnings (the skill reminder, the large context),
+//       and all a light-profile project needs, since the guards that refuse are off there.
 //   node factory/tools/guard-hosts.mjs status                            which hook files hold the guards
-// The hook files: .codex/hooks.json (Codex), .cursor/hooks.json (Cursor, its app and its terminal agent), .gemini/settings.json (Gemini CLI).
+// The hook files: .codex/hooks.json (Codex), .cursor/hooks.json (Cursor, its app and its terminal agent), .gemini/settings.json (Gemini CLI),
+// .claude/settings.json (Claude Code without the plugin).
 // Each agent asks the person to trust a project's hooks before it runs them; install prints that step and never takes it.
 // An agent with no hook file of its own (or a wrapper script, or a person) asks the same question with `guard.mjs check`.
 // The call's form is read from its field names, not from the agent's name, so one reading serves every agent; only the answer differs.
@@ -12,11 +16,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const HOSTS = ['claude', 'codex', 'cursor', 'gemini', 'any'];
-export const HOOK_FILES = { codex: '.codex/hooks.json', cursor: '.cursor/hooks.json', gemini: '.gemini/settings.json' };
+export const HOOK_FILES = { codex: '.codex/hooks.json', cursor: '.cursor/hooks.json', gemini: '.gemini/settings.json', claude: '.claude/settings.json' };
 const TRUST = {
   codex: 'Codex runs a project hook only after it is reviewed and trusted: open Codex in this project once and run /hooks. A changed hook file needs it again.',
   cursor: 'Cursor runs project hooks only in a trusted workspace: trust it in the app, or run /hooks-trust (or start with --trust) in the terminal agent.',
   gemini: 'Gemini CLI warns before it runs a new or changed project hook: check it once with /hooks panel.',
+  claude: 'Claude Code reads a project\'s hooks when a session starts: start a new session, and check them once with /hooks. Not for a project that uses the harness\'s plugin, which already runs the guards.',
 };
 
 const SHELL = new Set(['bash', 'powershell', 'shell', 'run_shell_command', 'exec_command', 'local_shell']);
@@ -90,12 +95,15 @@ const commandFor = {
   // Cursor starts a project hook in the project's folder.
   cursor: (phase) => `node ${OURS} ${phase} --host cursor`,
   gemini: (phase) => `node "$GEMINI_PROJECT_DIR/${OURS}" ${phase} --host gemini`,
+  claude: (phase) => `node "$CLAUDE_PROJECT_DIR/${OURS}" ${phase} --host claude`,
 };
 const isOurs = (entry) => json(entry).includes(OURS);
-const EVENTS = { codex: { pre: 'PreToolUse', post: 'PostToolUse' }, cursor: { pre: 'preToolUse', post: 'postToolUse' }, gemini: { pre: 'BeforeTool', post: 'AfterTool' } };
+const EVENTS = { codex: { pre: 'PreToolUse', post: 'PostToolUse' }, cursor: { pre: 'preToolUse', post: 'postToolUse' }, gemini: { pre: 'BeforeTool', post: 'AfterTool' }, claude: { pre: 'PreToolUse', post: 'PostToolUse' } };
+// The tools the plugin's own hooks.json names before a call; after a call, every tool.
+const CLAUDE_MATCH = { pre: 'Edit|Write|MultiEdit|NotebookEdit|Read|Glob|Grep|Bash|PowerShell', post: '*' };
 
 /** The agent's hook file with the guards in it (or out of it), every other hook and setting kept. `existing` is the parsed file, or undefined. */
-export function wire(host, existing, { remove = false } = {}) {
+export function wire(host, existing, { remove = false, postOnly = false } = {}) {
   if (!commandFor[host]) throw new Error(`no hook file is known for "${host}"; the agents are ${Object.keys(commandFor).join(', ')}`);
   const out = { ...(host === 'cursor' && !remove && { version: 1 }), ...structuredClone(existing ?? {}) };
   out.hooks = out.hooks ?? {};
@@ -103,18 +111,21 @@ export function wire(host, existing, { remove = false } = {}) {
     codex: (phase) => ({ hooks: [{ type: 'command', command: commandFor.codex(phase), timeout: 10 }] }),
     cursor: (phase) => ({ command: commandFor.cursor(phase), timeout: 10 }),
     gemini: (phase) => ({ matcher: '*', hooks: [{ name: `factory-guard-${phase}`, type: 'command', command: commandFor.gemini(phase), timeout: 10000 }] }),
+    claude: (phase) => ({ matcher: CLAUDE_MATCH[phase], hooks: [{ type: 'command', command: commandFor.claude(phase), timeout: 10 }] }),
   }[host];
   const events = EVENTS[host];
   for (const [phase, event] of Object.entries(events)) {
     const kept = (Array.isArray(out.hooks[event]) ? out.hooks[event] : []).filter((e) => !isOurs(e));
-    if (!remove) kept.push(entry(phase));
+    if (!remove && !(postOnly && phase === 'pre')) kept.push(entry(phase));
     if (kept.length) out.hooks[event] = kept; else delete out.hooks[event];
   }
   return out;
 }
 
+/** Which of the two hooks this parsed hook file holds: ['pre', 'post'], one of them, or none. */
+export const wiredPhases = (host, existing) => Object.entries(EVENTS[host]).filter(([, event]) => (Array.isArray(existing?.hooks?.[event]) ? existing.hooks[event] : []).some(isOurs)).map(([phase]) => phase);
 /** Does this parsed hook file hold both guards? */
-export const isWired = (host, existing) => Object.values(EVENTS[host]).every((event) => (Array.isArray(existing?.hooks?.[event]) ? existing.hooks[event] : []).some(isOurs));
+export const isWired = (host, existing) => wiredPhases(host, existing).length === 2;
 
 function readJson(file) {
   if (!fs.existsSync(file)) return undefined;
@@ -122,13 +133,13 @@ function readJson(file) {
 }
 
 /** Write (or take out) the guards in each named agent's hook file under root. Answers [{ host, file, changed }]. */
-export function install(root, hosts, { remove = false } = {}) {
+export function install(root, hosts, { remove = false, postOnly = false } = {}) {
   return hosts.map((host) => {
     if (!HOOK_FILES[host]) throw new Error(`no hook file is known for "${host}"; the agents are ${Object.keys(HOOK_FILES).join(', ')}`);
     const file = path.join(root, HOOK_FILES[host]);
     const before = readJson(file);
     if (remove && before === undefined) return { host, file: HOOK_FILES[host], changed: false };
-    const after = wire(host, before, { remove });
+    const after = wire(host, before, { remove, postOnly });
     const changed = json(after) !== json(before ?? null);
     if (changed) { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, `${JSON.stringify(after, null, 2)}\n`); }
     return { host, file: HOOK_FILES[host], changed };
@@ -136,19 +147,24 @@ export function install(root, hosts, { remove = false } = {}) {
 }
 
 if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const [verb, ...hosts] = process.argv.slice(2);
+  const [verb, ...rest] = process.argv.slice(2);
+  const hosts = rest.filter((a) => !a.startsWith('--'));
+  const postOnly = rest.includes('--post-only');
   const root = process.cwd();
   try {
     if (verb === 'status') {
-      for (const [host, file] of Object.entries(HOOK_FILES)) console.log(`${host}: ${isWired(host, readJson(path.join(root, file))) ? `the guards are in ${file}` : `not in ${file}`}`);
+      for (const [host, file] of Object.entries(HOOK_FILES)) {
+        const phases = wiredPhases(host, readJson(path.join(root, file)));
+        console.log(`${host}: ${phases.length === 2 ? `the guards are in ${file}` : phases.length ? `only the hook ${phases[0] === 'post' ? 'after' : 'before'} each call is in ${file}` : `not in ${file}`}`);
+      }
     } else if ((verb === 'install' || verb === 'remove') && hosts.length) {
-      if (verb === 'install' && !fs.existsSync(path.join(root, OURS))) throw new Error(`${OURS} is not here: run this from the project's top folder, after init.mjs --profile harness`);
-      for (const r of install(root, hosts, { remove: verb === 'remove' })) {
+      if (verb === 'install' && !fs.existsSync(path.join(root, OURS))) throw new Error(`${OURS} is not here: run this from the project's top folder, after init.mjs`);
+      for (const r of install(root, hosts, { remove: verb === 'remove', postOnly })) {
         console.log(`${r.host}: ${r.file} ${r.changed ? (verb === 'remove' ? 'no longer holds the guards' : 'now holds the guards') : 'already as asked'}`);
         if (verb === 'install') console.log(`  ${TRUST[r.host]}`);
       }
     } else {
-      console.error(`usage: guard-hosts.mjs install|remove ${Object.keys(HOOK_FILES).join('|')} ...\n       guard-hosts.mjs status`);
+      console.error(`usage: guard-hosts.mjs install|remove ${Object.keys(HOOK_FILES).join('|')} ... [--post-only]\n       guard-hosts.mjs status`);
       process.exit(2);
     }
   } catch (e) { console.error(`guard-hosts: ${e.message}`); process.exit(2); }

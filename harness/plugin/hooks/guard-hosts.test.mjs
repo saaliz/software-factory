@@ -205,3 +205,19 @@ test('the installer runs from the project, names the trust step, and refuses whe
   assert.equal(cli('install').status, 2);
   assert.equal(cli('install', 'nobody').status, 2);
 });
+
+test('claude: a project without the plugin gets the guards in .claude/settings.json, its own hooks kept; --post-only adds the one after each call', async () => {
+  const { wire, wiredPhases, isWired } = await import('./guard-hosts.mjs');
+  const own = { hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: 'python3 mine.py' }] }], PostToolUse: [{ matcher: 'Edit', hooks: [{ type: 'command', command: 'python3 after.py' }] }] }, enabledPlugins: { x: false } };
+  const post = wire('claude', own, { postOnly: true });
+  assert.deepEqual(post.hooks.PreToolUse, own.hooks.PreToolUse, 'nothing is added before a call');
+  assert.deepEqual(post.hooks.PostToolUse[1], { matcher: '*', hooks: [{ type: 'command', command: 'node "$CLAUDE_PROJECT_DIR/factory/tools/guard.mjs" post --host claude', timeout: 10 }] });
+  assert.deepEqual(post.enabledPlugins, { x: false });
+  assert.deepEqual(wiredPhases('claude', post), ['post']);
+  assert.equal(isWired('claude', post), false);
+  const both = wire('claude', post);
+  assert.deepEqual(wiredPhases('claude', both), ['pre', 'post']);
+  assert.equal(both.hooks.PostToolUse.length, 2, 'installing again does not add it twice');
+  assert.match(both.hooks.PreToolUse[1].matcher, /^Edit\|Write/);
+  assert.deepEqual(wire('claude', both, { remove: true }), own);
+});
