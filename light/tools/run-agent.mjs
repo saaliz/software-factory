@@ -2,12 +2,15 @@
 //   node factory/tools/run-agent.mjs --cli cursor|codex|claude|gemini|opencode --model <m> --cwd <dir> --brief <file> --name <run-name>
 //        [--resume <session-id>] [--read-only] [--dry-run]
 //        (--plan <plan.md> --step <n> [--result <file>] | --no-plan "<reason>")
-//        [--review-of <branch> [--base <ref>] [--owner-override <record>] | --no-review "<reason>"] [--ledger <usage.jsonl>]
+//        [--review-of <branch> [--base <ref>] [--owner-override <record>] | --no-review "<reason>"] [--ledger <usage.jsonl>] [--report-form]
 // A run names the plan step it serves, or says why it has none. With --plan and --step it first asks plan.mjs --can-start and
 // refuses with exit 4 when the step may not start (an unexpected FAIL not yet answered by a plan change is one reason). After
 // the run it records PASS or FAIL against the step: the first line of --result, or of the answer when there is no such file,
 // must read "RESULT: PASS" or "RESULT: FAIL"; a failed run, or no such line, records FAIL, and a sign-in failure an expected FAIL.
 // --no-plan "<reason>" is the only way to run without a plan: the reason is written to the record and the ledger.
+// Every answer is read against the report form (report.mjs: RESULT, SKILLS, RAN, CHANGED, NOT DONE, QUESTIONS), and its CHANGED field against
+// the files git says changed during the run; what is wrong is kept in the record and the ledger as `report`. --report-form makes it count:
+// an answer that is not in the form, or names the wrong files, records FAIL against the step and the run exits 1.
 // --review-of <branch> marks the run as a review of that branch. Before it starts, reviewcap.mjs classifies the branch (docs or
 // code, from factory/review-cap.json as committed at the base ref) and counts its earlier review records in the project ledger (the
 // top of the git common dir, shared by every worktree, or --ledger): a docs branch with two is refused with exit 4 unless
@@ -28,6 +31,7 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { canStart, recordStep } from './plan.mjs';
+import { checkReport, markOf } from './report.mjs';
 import { reviewCap, normBranch, sharedLedger, realDir } from './reviewcap.mjs';
 
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
@@ -291,9 +295,16 @@ export function recordRun(opts, rec, file) {
   if (opts.result && fs.existsSync(opts.result)) { resultFile = opts.result; verdict = verdictOf(fs.readFileSync(opts.result, 'utf8')); }
   else verdict = verdictOf(rec.result);
   const expected = Boolean(rec.authFailed);
-  if (rec.exit !== 0 || !verdict) verdict = 'FAIL';
+  if (rec.exit !== 0 || !verdict || (opts.reportForm && rec.report && !rec.report.ok)) verdict = 'FAIL';
   fs.writeFileSync(opts.plan, recordStep(fs.readFileSync(opts.plan, 'utf8'), opts.step, verdict, resultFile, { expected: expected && verdict === 'FAIL' }));
   return { step: String(opts.step), verdict, expected: expected && verdict === 'FAIL', resultFile };
+}
+
+/** What the run's answer (or its --result file) gets wrong as a report: { ok, problems, files }, kept in the record and the ledger. */
+export function reportOf(opts, rec, cwd, mark) {
+  const text = opts.result && fs.existsSync(opts.result) ? fs.readFileSync(opts.result, 'utf8') : rec.result;
+  const r = checkReport(text, { cwd, base: mark, readOnly: Boolean(opts.readOnly) });
+  return { ok: r.ok, problems: r.problems, files: r.checked.files };
 }
 
 export const stamp = (iso) => iso.replace(/[:.]/g, '-');
@@ -331,6 +342,7 @@ export async function runAgent(opts, { spawnImpl = spawn, spawnSyncImpl = spawnS
       return { record: rec, file, ...(tag.plan ? { recorded: recordRun(opts, rec, file) } : {}) };
     }
   }
+  const mark = markOf(cwd); // the folder before the run, so the report's CHANGED field can be held to what changed
   const child = spawnImpl(cmd.bin, cmd.args, { cwd, stdio: ['ignore', 'pipe', 'pipe'] });
   const runningFile = path.join(dir, `${name}.running.json`);
   fs.writeFileSync(runningFile, `${JSON.stringify({ name, cli, model, pid: child.pid ?? null, cwd, started })}\n`);
@@ -342,6 +354,7 @@ export async function runAgent(opts, { spawnImpl = spawn, spawnSyncImpl = spawnS
     child.on('close', (code) => resolve(code ?? 1));
   });
   const rec = { ...record({ name, cli, model, started, finished: now(), exit, stdout, stderr, readOnly }), ...(auth.ok === null ? { authChecked: false } : {}), ...tag };
+  if (rec.exit === 0 && !rec.authFailed) rec.report = reportOf(opts, rec, cwd, mark);
   const file = path.join(dir, `${name}-${stamp(started)}.json`);
   fs.writeFileSync(file, `${JSON.stringify(rec, null, 2)}\n`);
   // The ledger counts tokens; it never keeps the answer.
@@ -361,7 +374,7 @@ export async function runAgent(opts, { spawnImpl = spawn, spawnSyncImpl = spawnS
 /** --flag value pairs and bare switches. */
 export function parseArgs(argv) {
   const out = {};
-  const bare = new Set(['read-only', 'dry-run', 'allow-unchecked-auth']);
+  const bare = new Set(['read-only', 'dry-run', 'allow-unchecked-auth', 'report-form']);
   for (let i = 0; i < argv.length; i++) {
     const m = argv[i].match(/^--(.+)$/);
     if (!m) throw new Error(`unexpected argument "${argv[i]}"`);
@@ -376,7 +389,7 @@ if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process
   try { o = parseArgs(process.argv.slice(2)); } catch (e) { console.error(e.message); process.exit(2); }
   const missing = ['cli', 'model', 'cwd', 'brief', 'name'].filter((k) => !o[k]);
   if (missing.length) {
-    console.error(`missing --${missing.join(', --')}\nusage: run-agent.mjs --cli cursor|codex|claude|gemini|opencode --model <m> --cwd <dir> --brief <file> --name <run-name> (--plan <plan.md> --step <n> [--result <file>] | --no-plan "<reason>") [--review-of <branch> [--base <ref>] [--owner-override <record>] | --no-review "<reason>"] [--ledger <usage.jsonl>] [--resume <id>] [--read-only] [--dry-run] [--allow-unchecked-auth (gemini: no status command)]`);
+    console.error(`missing --${missing.join(', --')}\nusage: run-agent.mjs --cli cursor|codex|claude|gemini|opencode --model <m> --cwd <dir> --brief <file> --name <run-name> (--plan <plan.md> --step <n> [--result <file>] | --no-plan "<reason>") [--review-of <branch> [--base <ref>] [--owner-override <record>] | --no-review "<reason>"] [--ledger <usage.jsonl>] [--report-form] [--resume <id>] [--read-only] [--dry-run] [--allow-unchecked-auth (gemini: no status command)]`);
     process.exit(2);
   }
   if (!o.plan && o.noPlan === undefined) {
@@ -390,7 +403,9 @@ if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process
       console.log(`${r.record.name}: exit ${r.record.exit}, session ${r.record.session ?? 'none'}, in ${u.input ?? '?'} out ${u.output ?? '?'} cache read ${u.cacheRead ?? '?'}`);
       console.log(r.file);
       if (r.recorded) console.log(`recorded step ${r.recorded.step} ${r.recorded.verdict}${r.recorded.expected ? ' (expected)' : ''} in ${o.plan}`);
-      process.exit(r.record.exit === 0 ? 0 : 1);
+      const rep = r.record.report;
+      if (rep) console.log(rep.ok ? `report: in the form (files: ${rep.files})` : `report: ${rep.problems.length} problem${rep.problems.length === 1 ? '' : 's'}${o.reportForm ? '' : ' (not counted: no --report-form)'}\n${rep.problems.map((p) => `  - ${p}`).join('\n')}`);
+      process.exit(r.record.exit === 0 && !(o.reportForm && rep && !rep.ok) ? 0 : 1);
     }
   } catch (e) { console.error(e.message); process.exit(e.exitCode ?? 2); }
 }

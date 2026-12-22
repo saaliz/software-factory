@@ -29,7 +29,7 @@ The gate, the scaffold and the contract tests depend on the stack: the kit ships
 |---|---|
 | `plugin/agents/` | super, lane, test writer, builder, fresh reviewer, panel; each a few lines pointing to its brief |
 | `plugin/skills/` | `factory-super` (start or take over), `factory-lane` (start a lane), `factory-heartbeat` (one beat); each loads only when called |
-| `plugin/hooks/` | `guard.mjs`, five guards behind switches; `guard-hosts.mjs`, the same guards for agents other than Claude Code; and their tests |
+| `plugin/hooks/` | `guard.mjs`, six guards behind switches; `guard-hosts.mjs`, the same guards for agents other than Claude Code; and their tests |
 | `plugin/scripts/` | the slot script, the runner for test suites side by side, the heartbeat, the throughput measure, the measure of who waited on whom, the sources check, the super's claim, the merge check, the super's merge, a lane's merge of the main branch, one package's sealed tests, the sweep, and their tests; installed into `factory/tools/` |
 | `templates/` | `harness.json`, the super's rules, the lane brief and handover, the records, the heartbeat, the interfaces, the lessons (each failure seen and the fix that stopped it), and six step briefs |
 
@@ -57,6 +57,9 @@ Each is on by default. Switch one off in `factory/harness.json` (`hooks.<name>: 
 | `ciThroughSlot` | a command matching `ciPattern` that does not run through `slots.mjs ci` | `CI` |
 | `forbiddenPaths` | any tool call naming a path in `forbiddenPaths` | `FORBIDDEN` |
 | `largeContext` | nothing; warns the session and the person once each time the context passes another `largeContextTokens` | `CONTEXT` |
+| `skillForJob` | nothing; reminds the session, once for each job, when it starts a job listed in `skillJobs` and has not read that job's skill | `SKILL` |
+
+**The skill reminder.** A session picks a skill from one line of description, and a worker follows its brief, so a job is often started without the skill that covers it. `skillJobs` in `factory/harness.json` lists the project's jobs: a `name`, the `skills` that cover it, and what starts it, as a regular expression for a shell `command`, for the `path` of a file the job writes, or both. After each call the guard keeps which skills the session has read: a `SKILL.md` it opened or printed, a skill it loaded by name, and, in Claude Code, one the person called by slash command. The first time the session starts a listed job with none of its skills read, the guard tells it which file to read, once for that job. It never refuses a call. A subagent is counted on its own, and a brief that only names the skill's file is not a read. The list is empty in the template, so the guard says nothing until a project fills it.
 
 Known limits: the shell checks read the command's text, so a write through a script file, or a merge through an alias, passes. The super's claim guards against mistakes, not a hostile session. A deliberate reseal runs with `FACTORY_HOOK_SEALED=off` and says why: `seal.mjs work/<item> --reseal "<why>" <paths>`; a second seal without a reason is refused, and `--check` prints every reseal.
 
@@ -120,7 +123,8 @@ The harness generalizes how its first project runs today. Each part is running t
 | The sealed rerun: every merged package's sealed tests rerun on the main branch | Being built on the first project, because "proven" had meant "passed once, at merge"; documented here only |
 | The gate, scaffold and contract tests, as interfaces | Running on one project since 14 November 2026, not yet measured, as that project's own code; the kit ships the form only |
 | The plugin: agents and skills | Built, not yet run |
-| The five hooks | Built, not yet run on a project. Tested here; the sealed-test and main-branch guards refused once each in a live headless session of Claude Code, and once each in a live run of Cursor's terminal agent (21 December 2026). On Codex and Gemini CLI: tested here only |
+| The `skillForJob` reminder | Built and tested here, 22 December 2026. **Not yet run on a project** or in a live session of any agent |
+| The five refusing and warning hooks | Built, not yet run on a project. Tested here; the sealed-test and main-branch guards refused once each in a live headless session of Claude Code, and once each in a live run of Cursor's terminal agent (21 December 2026). On Codex and Gemini CLI: tested here only |
 | `init.mjs --profile harness` | Built, not yet run on a project; tested here |
 | Common affected repair planner and Node exact-file runner | Built and tested on synthetic Git repositories here; not yet run on a real project. Targeted evidence does not replace independent QA, either semantic source-review axis or full checkpoint gates |
 

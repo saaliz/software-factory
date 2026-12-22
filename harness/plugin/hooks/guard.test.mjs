@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { pre, post, touchesMain, sealedPaths, contextTokens, isOn } from './guard.mjs';
+import { pre, post, touchesMain, sealedPaths, contextTokens, isOn, skillJobs, skillsReadBy, skillNote, calledBySlash, skillFile, run as runGuard } from './guard.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const fresh = () => fs.mkdtempSync(path.join(os.tmpdir(), 'factory-guard-'));
@@ -140,4 +140,91 @@ test('hooks.json runs this script for both phases', () => {
   assert.match(h.PreToolUse[0].hooks[0].command, /guard\.mjs" pre$/);
   assert.match(h.PostToolUse[0].hooks[0].command, /guard\.mjs" post$/);
   for (const t of ['Edit', 'Write', 'Read', 'Bash', 'Grep', 'Glob']) assert.ok(h.PreToolUse[0].matcher.split('|').includes(t), t);
+});
+
+// ---- skillForJob ----
+const JOBS = [
+  { name: 'sealing tests', command: 'factory/tools/seal\\.mjs(?!.*--check)', skills: ['testing', 'factory'] },
+  { name: 'writing tickets', path: '^docs/tickets/', skills: ['planning'] },
+  { name: '<a job>', command: '<a pattern>', skills: ['<a skill>'] },
+  { name: 'no skill named', command: 'x', skills: [] },
+];
+function skillProject() {
+  const root = fresh();
+  fs.mkdirSync(path.join(root, 'factory', 'skills', 'testing'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'factory', 'skills', 'testing', 'SKILL.md'), '# testing\n');
+  fs.mkdirSync(path.join(root, '.claude', 'skills', 'planning'), { recursive: true });
+  fs.writeFileSync(path.join(root, '.claude', 'skills', 'planning', 'SKILL.md'), '# planning\n');
+  return root;
+}
+const at = (root, session, tool_name, tool_input, more = {}) => ({ cwd: root, session_id: session, tool_name, tool_input, ...more });
+const noteOf = (root, stateDir, c, config = { skillJobs: JOBS }, env = {}) => skillNote([c], c, { root, config, env, stateDir });
+
+test('skillForJob: the jobs a project lists are read, and a placeholder or a job with no skill is left out', () => {
+  assert.deepEqual(skillJobs({ skillJobs: JOBS }).map((j) => j.name), ['sealing tests', 'writing tickets']);
+  assert.deepEqual(skillJobs({}), []);
+  assert.deepEqual(skillsReadBy({ tool_name: 'Read', tool_input: { file_path: '/p/.claude/skills/testing/SKILL.md' } }), ['testing']);
+  assert.deepEqual(skillsReadBy({ tool_name: 'Read', tool_input: { file_path: 'C:\\p\\factory\\skills\\builder\\SKILL.md' } }), ['builder']);
+  assert.deepEqual(skillsReadBy({ tool_name: 'Bash', tool_input: { command: 'cat factory/skills/review/SKILL.md skills/verify/SKILL.md' } }), ['review', 'verify']);
+  assert.deepEqual(skillsReadBy({ tool_name: 'Skill', tool_input: { skill: 'kit:planning' } }), ['planning']);
+  assert.deepEqual(skillsReadBy({ tool_name: 'Read', tool_input: { file_path: 'docs/skills.md' } }), []);
+});
+
+test('skillForJob: a session that starts a job without its skill is reminded once, with the file to read; one that read the skill is not', () => {
+  const root = skillProject(); const stateDir = fresh();
+  const seal = (s) => at(root, s, 'Bash', { command: 'node factory/tools/seal.mjs item-1 tests/' });
+  const first = noteOf(root, stateDir, seal('a')).context;
+  assert.match(first, /started the job "sealing tests" without reading its skill\. Read factory\/skills\/testing\/SKILL\.md or factory \(no SKILL\.md for it/);
+  assert.deepEqual(noteOf(root, stateDir, seal('a')), {}, 'said once for the job');
+  assert.deepEqual(noteOf(root, stateDir, at(root, 'a', 'Bash', { command: 'node factory/tools/seal.mjs item-1 --check' })), {}, 'a check of the seal is not the job');
+
+  assert.deepEqual(noteOf(root, stateDir, at(root, 'b', 'Read', { file_path: path.join(root, 'factory/skills/testing/SKILL.md') })), {});
+  assert.deepEqual(noteOf(root, stateDir, seal('b')), {}, 'the skill was read first');
+  assert.deepEqual(noteOf(root, stateDir, at(root, 'c', 'Skill', { skill: 'factory' })), {});
+  assert.deepEqual(noteOf(root, stateDir, seal('c')), {}, 'either of the job\'s skills will do');
+  assert.match(noteOf(root, stateDir, seal('d')).context, /Skill reminder/, 'another session is its own');
+  assert.match(noteOf(root, stateDir, { ...seal('b'), agent_id: 'worker-1' }).context, /Skill reminder/, 'a subagent has read nothing its parent read');
+});
+
+test('skillForJob: a job can start with a file it writes; reading that file is not the job; the switch and an empty list turn it off', () => {
+  const root = skillProject(); const stateDir = fresh();
+  const write = (s) => at(root, s, 'Write', { file_path: path.join(root, 'docs/tickets/T-1.md') });
+  assert.deepEqual(noteOf(root, stateDir, at(root, 'a', 'Read', { file_path: 'docs/tickets/T-1.md' })), {});
+  assert.match(noteOf(root, stateDir, write('a')).context, /job "writing tickets".*Read \.claude\/skills\/planning\/SKILL\.md now/);
+  assert.deepEqual(noteOf(root, stateDir, at(root, 'a', 'Edit', { file_path: 'src/a.js' })), {});
+  assert.deepEqual(noteOf(root, stateDir, write('off1'), { skillJobs: JOBS, hooks: { skillForJob: false } }), {});
+  assert.deepEqual(noteOf(root, stateDir, write('off2'), { skillJobs: JOBS }, { FACTORY_HOOK_SKILL: 'off' }), {});
+  assert.deepEqual(noteOf(root, stateDir, write('off3'), {}), {}, 'no job listed: nothing is said and nothing is kept');
+  assert.equal(fs.existsSync(path.join(stateDir, 'off3-skills.json')), false);
+  assert.equal(skillFile(root, 'planning'), '.claude/skills/planning/SKILL.md');
+  assert.equal(skillFile(root, 'gone'), null);
+});
+
+test('skillForJob: a skill the person called by slash command counts as read, from the transcript', () => {
+  const root = skillProject(); const stateDir = fresh();
+  const log = path.join(fresh(), 't.jsonl');
+  fs.writeFileSync(log, `${JSON.stringify({ type: 'user', message: { content: 'x'.repeat(5000) } })}\n${JSON.stringify({ type: 'user', message: { content: '<command-name>/kit:testing</command-name>' } })}\n`);
+  assert.equal(calledBySlash(log, ['testing'], 1024), true, 'found across the edge of a piece');
+  assert.equal(calledBySlash(log, ['planning']), false);
+  assert.equal(calledBySlash(path.join(root, 'missing.jsonl'), ['testing']), false);
+  const seal = at(root, 's', 'Bash', { command: 'node factory/tools/seal.mjs item-1 tests/' }, { transcript_path: log });
+  assert.deepEqual(noteOf(root, stateDir, seal), {});
+  // A brief that only names the file is not a read: the worker has to open it.
+  const brief = path.join(fresh(), 'b.jsonl');
+  fs.writeFileSync(brief, `${JSON.stringify({ type: 'user', message: { content: 'First read factory/skills/testing/SKILL.md.' } })}\n`);
+  assert.match(noteOf(root, stateDir, { ...seal, session_id: 'w', transcript_path: brief }).context, /Skill reminder/);
+});
+
+test('skillForJob: run as a hook, the reminder reaches each agent in the form it reads, after the call', () => {
+  const root = skillProject(); const stateDir = fresh();
+  const ctxOf = () => ({ root, config: { skillJobs: JOBS, hooks: { largeContext: false } }, env: {}, stateDir });
+  const claude = runGuard('post', 'claude', at(root, 'h1', 'Bash', { command: 'node factory/tools/seal.mjs item-1 tests/' }), ctxOf);
+  assert.match(JSON.parse(claude.stdout).hookSpecificOutput.additionalContext, /Skill reminder/);
+  const codex = runGuard('post', 'codex', { session_id: 'h2', cwd: root, tool_name: 'apply_patch', tool_input: { command: '*** Begin Patch\n*** Add File: docs/tickets/T-2.md\n+x\n*** End Patch' } }, ctxOf);
+  assert.match(JSON.parse(codex.stdout).hookSpecificOutput.additionalContext, /writing tickets/);
+  const cursor = runGuard('post', 'cursor', { conversation_id: 'h3', workspace_roots: [root], tool_name: 'Shell', tool_input: { command: 'node factory/tools/seal.mjs item-1 tests/', cwd: root } }, ctxOf);
+  assert.match(JSON.parse(cursor.stdout).additional_context, /sealing tests/);
+  assert.deepEqual(runGuard('post', 'cursor', { conversation_id: 'h3', workspace_roots: [root], tool_name: 'Shell', tool_input: { command: 'ls', cwd: root } }, ctxOf), { code: 0 });
+  const pre = runGuard('pre', 'claude', at(root, 'h4', 'Bash', { command: 'node factory/tools/seal.mjs item-1 tests/' }), ctxOf);
+  assert.deepEqual(pre, { code: 0 }, 'it never refuses a call');
 });

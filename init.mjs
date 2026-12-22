@@ -108,6 +108,7 @@ export function plan({ profile = 'light', marketplace, skillsDir = '.claude/skil
     ['factory/branches.json', { text: '{}\n' }],
     ['factory/process.json', { from: 'core/process.template.json' }],
     ['factory/brief.md', { from: 'core/brief.template.md' }],
+    ['factory/report.md', { from: 'core/report.template.md' }],
     ['factory/item.md', { from: 'core/item.template.md' }],
     ['factory/project.md', { from: 'core/project.template.md' }],
     ['factory/THIRD-PARTY.md', { from: 'THIRD-PARTY.md' }],

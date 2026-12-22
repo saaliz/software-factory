@@ -205,7 +205,7 @@ test('the harness profile installs the light one and the harness, and the light 
   assert.ok(!written.some((f) => f.endsWith('.test.mjs')));
   const cfg = JSON.parse(fs.readFileSync(path.join(target, 'factory', 'harness.json'), 'utf8'));
   assert.deepEqual(Object.keys(cfg.sources), ['product', 'design', 'architecture', 'decisions']);
-  assert.deepEqual(Object.keys(cfg.hooks), ['sealedTests', 'mainBranch', 'ciThroughSlot', 'forbiddenPaths', 'largeContext']);
+  assert.deepEqual(Object.keys(cfg.hooks), ['sealedTests', 'mainBranch', 'ciThroughSlot', 'forbiddenPaths', 'largeContext', 'skillForJob']);
   assert.deepEqual(Object.keys(cfg.slots), ['ci', 'heavy', 'laneHeavy']);
   for (const k of ['mergeCheck', 'generated', 'merge', 'sweep', 'lanes']) assert.ok(cfg[k], k);
   const settings = JSON.parse(fs.readFileSync(path.join(target, '.claude', 'settings.json'), 'utf8'));

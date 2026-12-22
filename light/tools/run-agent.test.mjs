@@ -7,7 +7,7 @@ import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { cursor, codex, claude, gemini, opencode, opencodeBin, opencodeModel, ADAPTERS, AUTH, display, record, runAgent, checkAuth, redact, verdictOf } from './run-agent.mjs';
+import { cursor, codex, claude, gemini, opencode, opencodeBin, opencodeModel, ADAPTERS, AUTH, display, record, runAgent, checkAuth, redact, verdictOf, parseArgs } from './run-agent.mjs';
 
 // Real outputs, ids shortened. The claude success and the gemini outputs follow their documented shapes.
 const CURSOR_OK = '{"type":"result","subtype":"success","is_error":false,"duration_ms":3133,"result":"OK","session_id":"fa786376","usage":{"inputTokens":8078,"outputTokens":33,"cacheReadTokens":4416,"cacheWriteTokens":0}}';
@@ -124,7 +124,8 @@ test('a run writes its record and a usage line, and removes its running file', a
   assert.deepEqual(runningSeen, { name: 'r1', cli: 'cursor', model: 'm1', pid: 4242, cwd, started: '2026-11-30T10:00:00.000Z' });
   assert.equal(path.basename(file), 'r1-2026-11-30T10-00-00-000Z.json');
   assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), rec);
-  assert.deepEqual(Object.keys(rec), ['name', 'cli', 'model', 'session', 'started', 'finished', 'exit', 'result', 'usage', 'readOnly']);
+  assert.deepEqual(Object.keys(rec), ['name', 'cli', 'model', 'session', 'started', 'finished', 'exit', 'result', 'usage', 'readOnly', 'report']);
+  assert.equal(rec.report.ok, false, 'the answer "OK" is not a report; without --report-form that is kept and not counted');
   assert.equal(rec.exit, 0);
   assert.equal(rec.readOnly, false);
   const lines = fs.readFileSync(path.join(cwd, '.local/factory/usage.jsonl'), 'utf8').trim().split('\n');
@@ -481,3 +482,45 @@ test('an error event fails the run, and an expired key is a sign-in failure', ()
   assert.equal('cost' in record({ name: 'n', cli: 'claude', model: 'm', started: 's', finished: 'f', exit: 0, stdout: '{"result":"ok","usage":{}}', stderr: '' }), false);
 });
 
+
+// ---- the report form ----
+const REPORT = (changed = 'none', result = 'PASS the step is done') => [`RESULT: ${result}`, 'SKILLS: none', 'RAN: none', `CHANGED: ${changed}`, 'NOT DONE: nothing', 'QUESTIONS: none'].join('\n');
+const gitRepo = () => {
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'run-agent-report-'));
+  const g = (...a) => assert.equal(spawnSync('git', a, { cwd, encoding: 'utf8' }).status, 0, a.join(' '));
+  g('init', '-q'); g('config', 'user.email', 't@example.com'); g('config', 'user.name', 't');
+  fs.writeFileSync(path.join(cwd, '.gitignore'), '.local/\n'); fs.writeFileSync(path.join(cwd, 'a.txt'), '1\n');
+  g('add', '-A'); g('commit', '-q', '-m', 'first');
+  return cwd;
+};
+// A run that writes a file while it runs, then answers.
+const writingRun = (cwd, file, answer) => () => {
+  const c = new EventEmitter(); c.stdout = new EventEmitter(); c.stderr = new EventEmitter();
+  setTimeout(() => { if (file) fs.writeFileSync(path.join(cwd, file), 'changed\n'); c.stdout.emit('data', JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: answer, session_id: 's', usage: { inputTokens: 1, outputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0 } })); c.emit('close', 0); }, 1);
+  return c;
+};
+
+test('a run keeps what its report gets wrong: the form, and CHANGED against the files that changed while it ran', async () => {
+  const cwd = gitRepo();
+  const go = (name, file, answer, extra = {}) => runAgent({ cli: 'cursor', model: 'm', cwd, prompt: 'P', name, noPlan: 'a test', ...extra }, { spawnImpl: writingRun(cwd, file, answer), spawnSyncImpl: signedIn });
+  const good = await go('good', 'b.txt', REPORT('b.txt'));
+  assert.deepEqual(good.record.report, { ok: true, problems: [], files: '1 changed' });
+  const silent = await go('silent', 'c.txt', REPORT('none'));
+  assert.match(silent.record.report.problems.join(), /does not name 1 file that changed: c\.txt/);
+  const invented = await go('invented', null, REPORT('src/never.js'));
+  assert.match(invented.record.report.problems.join(), /names src\/never\.js, which did not change/);
+  const reader = await go('reader', 'd.txt', REPORT('none'), { readOnly: true, noReview: 'a test' });
+  assert.match(reader.record.report.problems.join(), /was to change nothing, and these changed: d\.txt/);
+  const ledger = fs.readFileSync(path.join(cwd, '.local/factory/usage.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  assert.deepEqual(ledger.map((l) => l.report.ok), [true, false, false, false], 'the ledger counts reports in the form');
+});
+
+test('--report-form makes the report count: a step whose answer is not in the form records FAIL, and one in the form PASS', async () => {
+  const cwd = gitRepo();
+  const plan = path.join(cwd, 'plan.md');
+  fs.writeFileSync(plan, PLAN);
+  const go = (step, answer, extra = {}) => runAgent({ cli: 'cursor', model: 'm', cwd, prompt: 'P', name: `s${step}`, plan, step, ...extra }, { spawnImpl: writingRun(cwd, null, answer), spawnSyncImpl: signedIn });
+  assert.equal((await go('1', 'RESULT: PASS done')).recorded.verdict, 'PASS', 'not counted without the flag');
+  assert.equal((await go('2', 'RESULT: PASS done', { reportForm: true })).recorded.verdict, 'FAIL');
+  assert.equal(parseArgs(['--report-form', '--cli', 'x']).reportForm, true);
+});
