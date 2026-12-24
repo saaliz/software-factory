@@ -1,6 +1,8 @@
 # The self-running lane
 
-State: trial on one project since 2026-12-07, review by 2026-12-22
+State: trial on one project since 2026-12-07, review by 2027-01-05
+
+Trial review, 24 December 2026: No evidence of use found in this trial: only the commit that adopted it; no later record shows a lane running by this loop or its decisions coming back for a drift review. Candidate for removal.
 
 New 7 December 2026, in trial. The owner asked that the lane be self-sufficient, and that what the lane decides come back for review, to check for drift, for going too far and for anything that needs a council.
 

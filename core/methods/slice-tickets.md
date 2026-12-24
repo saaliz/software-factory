@@ -1,6 +1,8 @@
 # Slice tickets, right first time
 
-State: trial on one project since 2026-12-01, review by 2026-12-22
+State: trial on one project since 2026-12-01, review by 2027-01-05
+
+Trial review, 24 December 2026: No evidence of use found in this trial of the fact sheet and ticket-set check as written. A related pre-flight reading of the code before a run was used in the last days and found two faults the tests would not have shown, but the project cut its work as packages and cuts, not as these tickets. Candidate for removal or for folding the pre-flight reading into the planning skill.
 
 For whoever cuts an approved design into a milestone's work items (slice tickets), and whoever reviews them. A pre-flight fact sheet comes first, the tickets are written from it, and one review with a fixed scope then passes. The `factory` skill's `references/slice-tickets.md` runs this method. Two scripts do its mechanical parts: `node factory/tools/preflight.mjs` before the tickets are written, and `node factory/tools/tickets.mjs` on the written set.
 

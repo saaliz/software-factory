@@ -1,6 +1,8 @@
 # Delivery plan: one train per window, planned before the window
 
-State: trial on one project since 2026-12-06, review by 2026-12-22
+State: trial on one project since 2026-12-06, review by 2027-01-05
+
+Trial review, 24 December 2026: Finished items were joined into one candidate that was built once and then run, and the candidate shipped when its runs were green: that worked on most days. It failed when a late compile error forced a rebuild and when a proof run waited behind a single CI slot. Watch: one build per candidate, a compile check before the window, and the CI slot count against the number of lanes.
 
 The orchestrator, before each test window and whenever a result does not match the plan. The `planning` skill plans one work item: its objective, criteria, journey and slice. This plans the line: which finished items land together, which run uses which test stack, and what the owner is asked, across every lane.
 

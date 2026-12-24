@@ -90,7 +90,7 @@ Never ask a writer to wait on you. An ask that is waiting is the first thing you
 | When | Length | Says |
 |---|---|---|
 | Each check-in | one line if nothing changed; 2 to 5 lines if something finished, slipped or needs a decision | what changed |
-| 07:00 and 21:00 | short table | what newly works on main; fixes started, ready and merged; new failures by cause; what was not run and why; the one decision needed; verified fixes per hour and per million tokens, each measured on its own |
+| 07:00 and 21:00 | short table | what newly works on main; fixes started, ready and merged; new failures by cause; what was not run and why; the one decision needed; verified fixes per hour and per million tokens, each measured on its own; where the project has a `disk` setting, the lines of `node factory/tools/disk.mjs report` (free space, growth, days until the floor) |
 
 Counts come only from the test machine's reconciled results: expected cases against received cases. A count whose files do not reconcile is "unreconciled", never a number. Testing and recording are not progress. Fixes merged are.
 

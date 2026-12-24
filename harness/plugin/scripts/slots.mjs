@@ -5,6 +5,7 @@
 //   node factory/tools/slots.mjs heavy --label <words> -- <command>
 //   node factory/tools/slots.mjs heavy --lane <lane> --label <words> -- <command>   (the lane named; else read from the label)
 //   node factory/tools/slots.mjs ci --alone --label <package> -- <the CI command>   (also takes every heavy slot: runs alone)
+//   node factory/tools/slots.mjs heavy --need-gb <GB> --label <words> -- <command>   (disk gate: see below)
 //   node factory/tools/slots.mjs list
 // Limits: factory/harness.json "slots" { ci, heavy, laneHeavy }, or FACTORY_SLOTS_CI, FACTORY_SLOTS_HEAVY and
 // FACTORY_SLOTS_LANEHEAVY. Defaults 1, 3, and one fewer than heavy (at least 1).
@@ -24,6 +25,10 @@
 // Every job leaves one line in log.jsonl in the folder: what it waited and how long it ran (factory/methods/throughput.md
 // reads it). The command is told how many heavy slots it holds, FACTORY_HEAVY_SLOTS (side-by-side.mjs reads it).
 // A job waiting for its slots says so in waiting-<pid>.json until it starts (heartbeat.mjs names any waiting over an hour).
+// DISK GATE. Where factory/harness.json has a "disk" setting, a job that holds its slots asks disk.mjs gate whether floor + need GB
+// is free before its command starts (need: --need-gb, else disk.needGb, else 0). A refusal frees the slots, prints the largest
+// removable items and exits 3 without running the command. A gate that cannot run (bad settings, no disk.mjs) lets the job go on
+// and says so. With no "disk" setting nothing is asked. FACTORY_DISK_TOOL names another disk.mjs (tests).
 // Run from a worktree, it runs the main checkout's copy instead, so every job obeys one copy's rules.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -221,6 +226,19 @@ export function writeLog(entry, dir = slotDir()) {
   try { fs.appendFileSync(path.join(dir, 'log.jsonl'), `${JSON.stringify(entry)}\n`); } catch { /* the log never stops a job */ }
 }
 
+/** The disk gate for a job about to start: 0 to go on, 3 to refuse. Asks nothing when the project has no "disk" setting. */
+export function diskGate({ env = process.env, cwd = process.cwd(), need, run = spawnSync } = {}) {
+  const { config } = loadConfig(cwd);
+  if (!config.disk || typeof config.disk !== 'object') return 0;
+  const tool = env.FACTORY_DISK_TOOL ?? path.join(path.dirname(fileURLToPath(import.meta.url)), 'disk.mjs');
+  if (!fs.existsSync(tool)) { console.error(`slots: the project has a "disk" setting but ${tool} is missing: the disk gate was not asked`); return 0; }
+  const r = run(process.execPath, [tool, 'gate', ...(need === undefined ? [] : ['--need', String(need)])], { cwd, stdio: 'inherit' });
+  if (r.status === 0) return 0;
+  if (r.status === 1) { console.error('slots: the disk gate refused; the job was not started'); return 3; }
+  console.error(`slots: the disk gate could not run (exit ${r.status ?? 'none'}): the job goes on`);
+  return 0;
+}
+
 const quote = (a) => (/^[\w./:=@%+,-]+$/.test(a) ? a : `"${a.replace(/"/g, '\\"')}"`);
 
 /** Every job waiting for its slots now: { pid, label, kind, since, live }. Each writes waiting-<pid>.json until it starts. */
@@ -262,7 +280,7 @@ export async function main(argv, env = process.env) {
     return 0;
   }
   const max = limits(env);
-  if (!(kind in DEFAULTS)) { console.error('usage: slots.mjs ci|heavy [--alone] [--lane <lane>] [--label <words>] -- <command> | slots.mjs list'); return 2; }
+  if (!(kind in DEFAULTS)) { console.error('usage: slots.mjs ci|heavy [--alone] [--lane <lane>] [--need-gb <GB>] [--label <words>] -- <command> | slots.mjs list'); return 2; }
   const sep = rest.indexOf('--');
   const before = sep < 0 ? rest : rest.slice(0, sep);
   const value = (flag) => { const i = before.indexOf(flag); return i >= 0 ? before[i + 1] : undefined; };
@@ -306,6 +324,8 @@ export async function main(argv, env = process.env) {
   if (ticket) drop(ticket);
   if (marker) drop(marker);
   drop(waitFile);
+  const diskRefused = diskGate({ env, need: value('--need-gb') });
+  if (diskRefused) { free(); return diskRefused; }
   const started = new Date().toISOString();
   const code = await new Promise((resolve) => {
     const child = spawn(cmd.map(quote).join(' '), { stdio: 'inherit', shell: true, env: { ...env, FACTORY_HEAVY_SLOTS: String(n) } });

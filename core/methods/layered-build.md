@@ -1,6 +1,8 @@
 # Layered build
 
-State: trial on one project since 2026-11-23, review by 2026-12-22
+State: trial on one project since 2026-11-23, review by 2027-01-05
+
+Trial review, 24 December 2026: No evidence of use found in this trial of the layered order itself: it was adopted as a hybrid inside each cut, but the project's own build-order file selects tests-first and no later record shows the layers run in order. The switch between the two orders is the kit's own, so this is a candidate for removal only if the owner drops the layered option.
 
 The default implementation order is **seams and contracts, integration wiring, data migrations, business logic**. `factory/build-order` selects `layered` (implementation before independent sealed acceptance) or `tests-first` (sealed acceptance before implementation). These implementation layers apply in either mode. Unit, contract and integration checks run during development; acceptance timing never postpones all verification.
 
