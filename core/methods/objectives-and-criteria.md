@@ -1,6 +1,8 @@
 # Objectives and criteria: one yardstick, set before writing
 
-State: trial on one project since 2026-11-24, review by 2026-12-22
+State: trial on one project since 2026-11-24, review by 2027-01-05
+
+Trial review, 24 December 2026: Criteria with a counterfactual were the unit counted for progress, and a test that was red only on its counterfactual correctly showed a missing behaviour (a deletion that was not built). It failed where a criterion was counted as proven while a part it depends on was not built, so the count ran ahead of the behaviour. Watch: mark such a criterion as not fully proven until its data path exists.
 
 Used by whoever writes a milestone, a work item or a requirement, and by every review. `node factory/tools/criteria.mjs work/NN-words` checks the parts a script can check.
 

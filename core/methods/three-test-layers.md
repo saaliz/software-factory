@@ -1,6 +1,8 @@
 # Three test layers
 
-State: trial on one project since 2026-12-07, review by 2026-12-22
+State: trial on one project since 2026-12-07, review by 2027-01-05
+
+Trial review, 24 December 2026: Moving full runs out of the builder's round and onto a test coordinator and fixed lanes worked: builders no longer queued for slots and a set-up fault no longer turned a whole round red. It failed when runs were refused at pre-flight because their selectors lacked fixtures, leaving two lanes idle for about an hour. Watch: complete selectors before a lane starts, and measure over a full week, which was not done.
 
 New 7 December 2026, in trial on the first project's Phase 2 (ten modules in parallel lanes). Not yet measured over a full week.
 

@@ -1,6 +1,8 @@
 # One shared test database for every lane
 
-State: trial on one project since 2026-11-25, review by 2026-12-22
+State: trial on one project since 2026-11-25, review by 2027-01-05
+
+Trial review, 24 December 2026: One shared seeded database, with a few copies for parallel lanes, cut test set-up from minutes to seconds and ended each test starting its own containers. Drift is its failure: a lane that has fallen behind can only be refreshed by dropping it, which needs the owner's word, and hand-applied SQL left a lane short of key manifests. Watch: bring a lane level by the prepare command, never by hand.
 
 For the orchestrator and a tooling session, when several lanes each start, migrate, seed and drop their own database for every test run, and the machine spends its minutes and memory there. Source: the School ERP trial, 25–26 November 2026.
 

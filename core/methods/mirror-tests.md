@@ -1,6 +1,8 @@
 # Mirror tests
 
-State: trial on one project since 2026-12-07, review by 2026-12-22
+State: trial on one project since 2026-12-07, review by 2027-01-05
+
+Trial review, 24 December 2026: Mirror tests were written and run for a dozen modules over two weeks and gave proof that does not need the full stack. They failed to prove anything on their first run in several cases: the mirror host lacked an origin, routes were not named in the design, and fixtures were wrong. Those were set-up faults found and repaired as set-up only. Watch: a mirror pass that hides a path the real host never wires.
 
 New 7 December 2026, in trial. The owner asked for heavy and complete mock tests.
 

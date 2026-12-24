@@ -1,6 +1,8 @@
 # Data coordinator
 
-State: trial on one project since 2026-12-07, review by 2026-12-22
+State: trial on one project since 2026-12-07, review by 2027-01-05
+
+Trial review, 24 December 2026: One session owned lane preparation and migration order, and a test coordinator ran queued sealed runs: lanes stayed level and the lane operator was a single place to ask. It failed twice: a lane was levelled by hand-written SQL for hours and still failed because a permission-key manifest counted like a migration was missing, and a run queue holding stale orders left lanes idle. Watch: stale queued orders, and anything the test database counts as a migration.
 
 New 7 December 2026, in trial. The owner asked for one coordinator session among all lanes for database migrations and for class and data changes, so that one session becomes the data expert.
 

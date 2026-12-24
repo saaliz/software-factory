@@ -1,6 +1,8 @@
 # A vendor lane: a second vendor builds a whole module
 
-State: trial on one project since 2026-11-25, review by 2026-12-22
+State: trial on one project since 2026-11-25, review by 2027-01-05
+
+Trial review, 24 December 2026: A second vendor wrote product code, with the first vendor sealing tests, reading protected parts line by line and merging, and this became the working arrangement for the whole line. It failed when the second vendor's usage limit stopped the lane for days and when its sign-in had to be repaired. Watch: a usage budget per week and one stop rule when a vendor is out.
 
 For the orchestrator and the lane's driver session, when a second vendor's agent builds a whole module in a lane of its own. The builder writes product code. Claude seals the tests, runs them, reads the result and merges. Source: the School ERP trial, 25–26 November 2026. The design was a council's advice and its smoke runs found the Windows faults below; no cut has yet been built and merged this way, so every measure here is still to be taken.
 
