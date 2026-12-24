@@ -4,6 +4,19 @@ One entry for each release of the kit, newest first. Each says what changed and,
 
 ## Unreleased
 
+### A disk budget (24 December 2026; not released)
+
+Agents that work side by side each hold a full copy of the repository and each build leaves output behind; nothing measured the disk, so it was noticed when a job failed. Nothing here acts in a project with no `disk` setting in `factory/harness.json`.
+
+**Added**
+- `disk.mjs` (`report`, `clean`, `gate --need <GB>`, `clean --apply`, `release <worktree>`), light and harness profiles. Node only. Settings, rules and the safety list: `methods/machine-capacity.md`, Disk. Removal is **off** unless the project sets `"applyEnabled": true`; work folders go through `orphans.mjs`'s checks.
+- The slot script asks `disk.mjs gate` after a job holds its slots (`--need-gb`, else `disk.needGb`); the merge step calls `disk.mjs release` for the merged branch's work folder; the project manager's report line and the capacity method name `report`.
+
+**What a project must do**
+- Nothing, to keep working. To use it: add the `disk` part (example in `machine-capacity.md`), read `report` and `clean` for a week, then decide on `applyEnabled`.
+
+**Not checked.** `--apply` on a real project's folders; the macOS and Linux runs of the new tests other than by the kit's CI; ended containers and session-end clean-up are not built.
+
 ### The right skill for the job, and one form for a report (22 December 2026; not released)
 
 A count on the second project's session logs, 22 December 2026: 19 in 100 sessions loaded any skill, 67 in 100 of the long ones and 9 in 100 of the one-shot ones; a session doing one of five jobs had read a skill that covers it in 47 of 75 cases. Workers sent back free text. Neither change here refuses anything unless a project asks.

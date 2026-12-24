@@ -8,7 +8,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { plan, runSteps, mergeRequest, reviewState, staleModules, checkFile, requestFile, SCAFFOLD_STEP, WEB_STEP } from './merge-check.mjs';
-import { merge, mergeChecks, mergeHash, writeMergeLine, prependLastMerge, packageAtTip } from './merge.mjs';
+import { merge, mergeChecks, releaseDisk, mergeHash, writeMergeLine, prependLastMerge, packageAtTip } from './merge.mjs';
 import { mergeMain, isGenerated } from './merge-main.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -247,4 +247,25 @@ test("a lane's merge of main with only generated conflicts commits, and the scaf
   assert.ok(isGenerated('src/x.g.cs', { generated: { paths: ['\\.g\\.cs$'] } }));
   assert.ok(isGenerated('src/x.cs', { sourcesCheck: { generatedMarker: 'generated' } }, () => '// <generated> do not edit'));
   assert.ok(!isGenerated('src/x.cs', { sourcesCheck: { generatedMarker: '<a marker>' } }, () => '// <a marker>'), 'a placeholder marks nothing');
+});
+
+test('the merge step releases the merged branch\'s work folder through disk.mjs only when the project has a "disk" setting', () => {
+  const root = fresh();
+  const git = gitAt(root);
+  git('init', '-q', '-b', 'main'); write(root, 'a.txt', 'a'); git('add', '.'); git('commit', '-q', '-m', 'a');
+  const wt = path.join(fresh(), 'work');
+  git('worktree', 'add', '-q', '-b', 'feat', wt);
+  const calls = [];
+  const run = (cmd, args) => { calls.push(args.slice(1)); return { status: 0, stdout: 'would remove 0.00 GB: x (list only)\n', stderr: '' }; };
+  const tool = path.join(here, 'merge.mjs');
+  const env = { FACTORY_DISK_TOOL: tool };
+  assert.equal(releaseDisk(root, 'feat', {}, { env, run }), null);
+  assert.equal(calls.length, 0, 'no setting: disk.mjs is not called');
+  assert.match(releaseDisk(root, 'feat', { disk: { floorGb: 1 } }, { env, run }), /^disk: would remove/);
+  assert.equal(calls[0][0], 'release');
+  assert.equal(fs.realpathSync.native(calls[0][1]), fs.realpathSync.native(wt));
+  assert.ok(!calls[0].includes('--apply'), 'off by default');
+  releaseDisk(root, 'feat', { disk: { applyEnabled: true } }, { env, run });
+  assert.ok(calls[1].includes('--apply'));
+  assert.equal(releaseDisk(root, 'nobranch', { disk: { floorGb: 1 } }, { env, run }), null);
 });

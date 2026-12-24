@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { tryTake, release, list, limits, joinQueue, queueHead, laneOf, laneWords, announceAlone, aloneWaiter, waitingJobs, STALE_MS } from './slots.mjs';
+import { tryTake, release, list, limits, joinQueue, queueHead, laneOf, laneWords, announceAlone, aloneWaiter, waitingJobs, diskGate, STALE_MS } from './slots.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const fresh = () => fs.mkdtempSync(path.join(os.tmpdir(), 'factory-slots-'));
@@ -131,4 +131,21 @@ test('run whole: --lane must name a configured lane', () => {
   assert.equal(run('Z').status, 2);
   assert.match(run('Z').stderr, /--lane is one of A, super, not Z/);
   assert.equal(run('A').status, 0);
+});
+
+test('the disk gate asks nothing without a "disk" setting, refuses with exit 3 when the gate says 1, and goes on when it cannot run', () => {
+  const project = (config) => { const root = fresh(); fs.mkdirSync(path.join(root, 'factory')); fs.writeFileSync(path.join(root, 'factory', 'harness.json'), JSON.stringify(config)); return root; };
+  const asked = [];
+  const answer = (status) => (cmd, args) => { asked.push(args); return { status }; };
+  const quietly = (fn) => { const e = console.error; console.error = () => {}; try { return fn(); } finally { console.error = e; } };
+  const tool = path.join(fresh(), 'disk.mjs'); fs.writeFileSync(tool, '');
+  const env = { FACTORY_DISK_TOOL: tool };
+  assert.equal(diskGate({ cwd: project({}), env, run: answer(1) }), 0);
+  assert.equal(asked.length, 0, 'no setting: nothing is asked');
+  const cwd = project({ disk: { floorGb: 1 } });
+  assert.equal(quietly(() => diskGate({ cwd, env, need: '4', run: answer(1) })), 3);
+  assert.deepEqual(asked.at(-1).slice(1), ['gate', '--need', '4']);
+  assert.equal(diskGate({ cwd, env, run: answer(0) }), 0);
+  assert.equal(quietly(() => diskGate({ cwd, env, run: answer(2) })), 0, 'a gate that cannot run does not stop the line');
+  assert.equal(quietly(() => diskGate({ cwd, env: { FACTORY_DISK_TOOL: path.join(fresh(), 'missing.mjs') }, run: answer(1) })), 0);
 });
