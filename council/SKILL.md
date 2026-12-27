@@ -5,7 +5,7 @@ description: Answer a question no file answers, at the smallest size that fits -
 
 # Council
 
-A council answers; it builds nothing. Its one output is a decision file. Who sits: `factory/council/SEATS.md`, selected through `factory-onboard` from this project's users and risks. If the roster is still a template, tailor it before a substantive sitting. Worked industry examples are not defaults.
+A council answers; it builds nothing. Its one output is a decision file. Who sits: `factory/council/SEATS.md`, selected by the `factory` skill's `references/onboard.md` from this project's users and risks. If the roster is still a template, tailor it before a substantive sitting. Worked industry examples are not defaults.
 
 ## Pick the smallest size that fits
 

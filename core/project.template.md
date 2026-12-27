@@ -1,6 +1,6 @@
 # Project profile
 
-Created by `factory-onboard`. Record answers with their source; use `unknown` for unresolved facts and `not applicable: <reason>` for capabilities this product does not need. This file describes the project; AGENTS.md and the existing factory configuration remain the executable operating rules.
+Created by the `factory` skill's `references/onboard.md`. Record answers with their source; use `unknown` for unresolved facts and `not applicable: <reason>` for capabilities this product does not need. This file describes the project; AGENTS.md and the existing factory configuration remain the executable operating rules.
 
 ## Product and people
 

@@ -1,6 +1,6 @@
 # AGENTS.md — how any agent works in this repository
 
-The entry point for every agent and tool. `CLAUDE.md` only points here. This file says which skill to use when; the skills hold how. Read this file, then the one skill for your job, then only what that skill names. A skill is a file: any agent can read `factory/skills/<name>/SKILL.md` by its path; host discovery copies (`.claude/skills/` by default) are optional. On a new project, start with `factory/skills/factory-onboard/SKILL.md` to ask questions, fill `factory/project.md` and select the project's council.
+The entry point for every agent and tool. `CLAUDE.md` only points here. This file says which skill to use when; the skills hold how. Read this file, then the one skill for your job, then only what that skill names. A skill is a file: any agent can read `factory/skills/<name>/SKILL.md` by its path; host discovery copies (`.claude/skills/` by default) are optional. On a new project, start with `factory/skills/factory/references/onboard.md` to ask questions, fill `factory/project.md` and select the project's council.
 
 ## 1. What this project is
 
@@ -12,6 +12,8 @@ The entry point for every agent and tool. `CLAUDE.md` only points here. This fil
 |---|---|
 | Write a brief, ticket, prompt, skill, handoff or a question for someone | `writing-for-agents` |
 | Break work down: milestones, journeys, work items, criteria, branches | `planning` |
+| Give a requirement its tables, permissions, connections, screens and words before it is built | `design` |
+| Own migration numbers, schema, shared records and the shared database when several build at once | `data-coordinator` |
 | Write or change any code: backend (APIs, data, workers, models) or frontend (screens, clients, i18n, accessibility) | `coding` |
 | Write, seal, run or judge tests, or record results | `testing` |
 | Build one work item as its builder session | `builder` |
@@ -23,7 +25,7 @@ The entry point for every agent and tool. `CLAUDE.md` only points here. This fil
 
 A milestone is cut into work items by the `factory` skill's `references/slice-tickets.md`, facts checked first. A work item's steps have their own references in the `factory` skill: `references/spec.md`, `references/sealed-tests.md`, `references/build.md`, `references/review.md` and `references/release.md`. The gate says which is next: `node factory/tools/gate.mjs work/<item>`. The harness profile adds `factory-super`, `factory-lane` and `factory-heartbeat`.
 
-A build runs in layers, each with its reference in the `factory` skill: `references/seams.md` (seams and contracts), `references/integrate.md` (integration wiring, and again once behaviour is complete), `references/migrations.md` (data migrations when needed) and `references/business-logic.md`, with `references/backend.md` for backend depth (`factory/methods/layered-build.md`). `factory` explains the whole, `factory-onboard` starts a new project, and `references/orchestrate.md` and `references/process.md` run and explain the stages.
+A build runs in layers, each with its reference in the `factory` skill: `references/seams.md` (seams and contracts), `references/integrate.md` (integration wiring, and again once behaviour is complete), `references/migrations.md` (data migrations when needed) and `references/business-logic.md`, with `references/backend.md` for backend depth (`factory/methods/layered-build.md`). `factory` explains the whole, `references/onboard.md` starts a new project, and `references/orchestrate.md` and `references/process.md` run and explain the stages.
 
 ## 3. Rules no skill can change
 

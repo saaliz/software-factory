@@ -39,6 +39,14 @@ Before code, write a short plan at the top of `3-build.md`:
 - **Database-backed tests:** where a test coordinator runs them (`factory/methods/three-test-layers.md`), you run only what needs no database. Submit your change with its journeys and move on. Never prepare or migrate a shared database yourself.
 - **Mirror tests** (`factory/methods/mirror-tests.md`) are the test writer's. Never edit a `Mirror/` folder.
 
+## Done means the effect, not the call
+
+| Rule | The check that catches it |
+|---|---|
+| A message is done when it is delivered with words in each language, never when it is accepted | a test with a provider that accepts and delivers nothing goes red; the delivered text is read per language |
+| A refused send leaves no sent mark | a test with a refusing provider asserts no sent mark, and that it can be sent again |
+| A charge is unique per who is charged, what for and which period, held by a database constraint | bill twice, and twice at once: one charge |
+
 ## 3. Build in small increments
 
 - **One increment is the smallest piece that does something you can check**: a contract and its port, one rule, one adapter. Keep the whole build compiling after every increment; never stack two broken increments.

@@ -18,6 +18,8 @@ A test that cannot fail proves nothing, and a reviewer reading test names cannot
 6. **Sealed by a session that did not build**, on a model other than the builder's. The `factory` skill's `references/sealed-tests.md` holds the steps (`factory/methods/test-first.md`). A test whose logic is not built yet is sealed as a strict expected failure, not a skip.
 7. **Sealing refuses what a script can see**: the rule cards in `factory/decisions/cannot-fail.example.json`, once copied into `rules.json`, stop a skip and a non-strict expected failure at seal time. A test whose assertion reads back a value the test itself set on a double stays a reading for the reviewer; the red proof is the evidence against it.
 
+- **Assert what reaches the person** (the delivered words, the row they see), never only that a call succeeded or was accepted: a fake that accepts and does nothing must turn the test red.
+
 ## Which tests a requirement needs (by risk)
 
 | Risk | What it gets |
@@ -45,6 +47,10 @@ A builder proves each step to itself on the cheapest rung that can show it: (1) 
 ## Judging tests
 
 A test named after a criterion has not proved it until someone has read its assertion: a reading can overrule a name. Prefer mutation results to opinions where they exist.
+
+## When a test fails
+
+Follow "Bugs: from a test run to a closed bug" in the `verify` skill.
 
 ## One database, one merged app, one runner (in trial since 7 Dec 2026)
 

@@ -2,7 +2,7 @@
 
 State: trial on one project since 2026-12-06, review by 2027-01-10
 
-For the orchestrator, the test writer and the builder, when a test writer has repaired sealed tests of a module whose build was already counted done. Source: the first project, December 2026: repaired tests showed real product gaps in modules marked done, and no step sent them back to a builder.
+For the orchestrator, the test writer and the builder, when a test writer has repaired sealed tests of a module whose build was already counted done. Source: the first project's line, December 2026: repaired tests showed real product gaps in modules marked done, and no step sent them back to a builder.
 
 Why: a test that failed in its setup said nothing about the product. Once the repair lets setup complete, the same test can fail at the behaviour it asserts, and that is a gap in the product, not in the test. If nothing routes it, the module stays "done" with the gap in it.
 

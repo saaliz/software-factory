@@ -88,6 +88,14 @@ Cutting a milestone into several tickets on a repository with other branches or 
 
 **Tests:** name the journeys each step changes. The test coordinator accepts a change only for the journeys it names (`factory/methods/three-test-layers.md`).
 
+## Rights in a design: a permission per action, not a role
+
+Where the project's decisions accept permission checks, each endpoint or action in a design names **one permission key**, never a role: a role is only that key's default bundle, and the key can be given to other roles or people. Keep the scopes (own records, own dependants, the unit). Say for each key whether it is `fixed` because one of the decision's exceptions applies: a relationship scope, a two-person rule, a named person for protection, a statutory or owner-reserved act, a platform or system actor. A design that names a role where no exception applies is sent back. Existing role checks move module by module, not inside a new design.
+
+## Data coordinator (plan time)
+
+A plan that adds or changes stored data names, per step, the tables and migrations it needs, and sends that list to the data coordinator before the build starts. Its answer (reserved numbers, existing tables to reuse, order against other lanes) goes into the plan. Never plan two lanes that make the same table or column. See factory/methods/data-coordinator.md.
+
 ## When the plan is wrong
 
 - A defect found late goes back to the step that made it, and that step's check gains a rule (`factory/methods/factory-line.md`). Do not patch it where it was found and move on.

@@ -9,13 +9,15 @@ The factory turns a product intention into a demonstrable journey through explic
 
 ## Start with the project
 
-Read the project's AGENTS.md. If its profile is unfilled, use `factory-onboard` from the sibling skill folder. Otherwise read only the profile sections and source files relevant to the request. Installed skills live at `factory/skills/<name>/SKILL.md`; host discovery copies are conveniences. Do not assume a language, database, tenancy model, frontend, cloud, AI provider or industry.
+Read the project's AGENTS.md. If its profile is unfilled, read `references/onboard.md`. Otherwise read only the profile sections and source files relevant to the request. Installed skills live at `factory/skills/<name>/SKILL.md`; host discovery copies are conveniences. Do not assume a language, database, tenancy model, frontend, cloud, AI provider or industry.
 
 ## Choose the workflow
 
 | Request | Skill or reference | Result |
 |---|---|---|
-| I want to build software; help me get started | `factory-onboard` | Questions answered, project profile, council and first journey |
+| I want to build software; help me get started | `references/onboard.md` | Questions answered, project profile, council and first journey |
+| Give a requirement its tables, permissions, connections, screens and words | `design` | An audited design a builder can follow |
+| Own schema, shared records and migrations | `data-coordinator` | Signed data changes |
 | How does the process work; what comes next? | `references/process.md` | Next station, inputs and exit evidence |
 | Run or resume the work | `references/orchestrate.md` | Ready work dispatched within authority and resources |
 | Turn a requirement into a work item | `references/spec.md` | Observable criteria with counterfactuals |
@@ -29,7 +31,7 @@ Read the project's AGENTS.md. If its profile is unfilled, use `factory-onboard` 
 | Backend depth across those layers | `references/backend.md` | Risk-specific checks and evidence |
 | Prove, review or ship | `references/sealed-tests.md`, `references/review.md`, `references/release.md` | Independent proof, verdict and release record |
 
-The steps and the layers are reference files of this skill, under `references/` (installed at `factory/skills/factory/references/<name>.md`); `factory-onboard`, `council` and the scenario skills are skills of their own. Load only the reference the current step or layer needs, not the folder; `references/backend.md` points to its own depth under `references/backend/`.
+The steps and the layers are reference files of this skill, under `references/` (installed at `factory/skills/factory/references/<name>.md`). `council`, `design`, `data-coordinator` and the scenario skills are skills of their own. Load only the reference the current step or layer needs, not the folder; `references/backend.md` points to its own depth under `references/backend/`.
 
 Load only the selected skill and the references it needs. These workflows share the installed factory; copying one SKILL.md without its dependencies is not a standalone installation.
 

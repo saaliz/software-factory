@@ -76,6 +76,7 @@
     { "when": "a decision only the owner can make, or whether something is done", "skill": "product-manager" },
     { "when": "running the line: what is ready, what is running, landing work, status", "skill": "project-manager" },
     { "when": "a builder session building one work item: its plan, the self-proof ladder and its report", "skill": "builder" },
+    { "when": "a test writer repaired sealed tests: route product gaps back to a builder (factory/methods/product-gap-loop.md)", "skill": "project-manager" },
     { "when": "choosing which tests a requirement needs, or judging a test", "skill": "testing" },
     { "when": "writing a brief, a ticket, a prompt or a skill", "skill": "writing-for-agents" }
   ]

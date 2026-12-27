@@ -34,7 +34,7 @@ Take the first line that applies, act, then take the next. One action per free r
 2. **Protected work is ready** (the profile's protected areas, for example rights, sign-in, privacy, migrations): read it line by line now. Reading is the fastest way to move a fix.
 3. **A writer is free and a failure has a cause class**: dispatch the fix. Protected failures come first, then the largest cause group. Fixing comes before any approval, digest or record work.
 4. **A test slot is free and a built fix waits for its tests**: book it. Never leave a slot empty while a fix waits.
-5. **A failure has no cause class**: classify it from retained evidence, with no rerun. Use the four classes: not built, wiring, code, suspect test. Not built is never a failure; it goes on the build list.
+5. **A failure has no cause class**: triage it by cause with the `verify` skill ("Bugs", step 2), from retained evidence, with no rerun. One ticket is one cause. Not built is never a failure; it goes on the build list.
 6. **Ready work has passed its tests**: merge it, unless a booking is waiting for admission (rule 7).
 7. **Gate paperwork** (approvals, records, fail-first, digests): only when 1 to 6 are empty, or a fix is blocked on it.
 
@@ -51,7 +51,7 @@ A fix needs four things. Name all four when you dispatch it, not when it is read
 - **a database lane** in parity with main;
 - **a test slot**, with the related tests named.
 
-Keep about four items ready for two slots. Do not open four branches to do it. An item that blocks frees its slot and stays visible with its blocker and owner.
+Keep about two items ready per slot. Do not open four branches to do it. An item that blocks frees its slot and stays visible with its blocker and owner.
 
 ## 4. Route each exception once
 

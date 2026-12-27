@@ -13,6 +13,7 @@ Write or change the contract files before any code: the API spec, the event spec
 - **One error shape** for every operation, with codes from one catalogue. A resource the caller may not see and one that does not exist look the same.
 - **Separate input and output types**, and give ids their own types, so a tenant id cannot be passed where a document id belongs.
 - **Predictable names and collections**: plural resources, one pagination style and one filter syntax across the API.
+- **Check a permission, not a role,** where the project's decisions accept it: an endpoint asks for the one permission key its design names and never names a role in new code. Scope and relationship rules (own records, own dependants) still run after it, and guards, two-person rules and fixed keys stay as the design's exceptions say. An unknown key or a missing assignment refuses.
 
 Done when: the contract files validate, generated types compile, and every operation lists every response it can return.
 

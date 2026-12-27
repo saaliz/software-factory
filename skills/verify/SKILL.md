@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Approve (seal) a gated work item's tests, pass or fail its build, read or run its sealed results, and check a build brief against the register, the same way every time, with one driver that reads every project name from factory/line.json. Use when you must decide whether tests may be trusted before a build, decide PASS, FAIL or INFRA-RETRY for a build, or release a brief.
+description: Take failing tests from a run to closed bugs by cause; Approve (seal) a gated work item's tests, pass or fail its build, read or run its sealed results, and check a build brief against the register, the same way every time, with one driver that reads every project name from factory/line.json. Use when you must decide whether tests may be trusted before a build, decide PASS, FAIL or INFRA-RETRY for a build, or release a brief.
 ---
 
 # verify
@@ -10,6 +10,29 @@ The rules (one test per criterion, real counterfactuals, sealed by someone who d
 The driver holds no project names. It reads them from `factory/line.json` (schema `factory/schemas/line.v1.schema.json`): the criterion id and the marker a test uses to name it, the item names (job, folder, plan, suite, result name), the tests folder and log format, the records a test change may carry, what makes a result stale, the infrastructure messages, the triage classes, the counterfactual's paths, what counts as failing for the expected reason before the build (`failFirst`) and the commands (seal lint, runs, submit, register text). Check it with `node factory/tools/line.mjs`; a value still in angle brackets is refused, and so is a field the schema does not know, a missing `freshness`, `infra`, `triage`, `counterfactual` or `failFirst` section (without them a stale result could pass and an infrastructure failure would count as a real red), and a criterion marker, test method or module pattern with no capture group. Every command then exits 2.
 
 `<item>` is a gate job (`build-calc-1`), its short form (`calc-1`, by `items.short`) or the item's folder (`items.folder`, e.g. `plans/calc/cut-1`). The line's state (`state` in line.json, never committed) lives in the main checkout and is found from any worktree; `FACTORY_ROOT` and `VERIFY_STATE` override it for tests only.
+
+## Bugs: from a test run to a closed bug
+
+Five steps and two stops. The default is go: if in doubt, take the sensible reading, start, and say so in the report. Nobody waits for an answer, except at a stop.
+
+1. **Run what is ready.** Skip a test whose feature, test data or runner is missing, and name it as not run. One quick start-up check, then run once. A run ordered by test names includes all their rows.
+2. **Sort by cause.** Use saved results, no rerun. Drop what already passes. Group by the first error and the shared part (test data, sign-in, clock, helper, runner). One ticket is one cause, with every test it breaks, in the one bug register. Not built goes to the build list.
+3. **Repair the shared part once.** Order: safety and access, then the main daily path, then the repair that frees the most tests. Read what the test sends before you blame the app.
+4. **Prove in the next common build,** at the project's fixed times. Run the ticket's tests and their direct neighbours, once. Merge the same day if its tests pass and nothing newly fails. If some still fail for another reason, merge, and open a ticket for that reason.
+5. **Close the ticket.** If it broke ten tests or more, fix the shared part or the start-up check so that it cannot come back.
+
+**The two stops**
+
+| Stop | Who clears it | Time |
+|---|---|---|
+| The change touches protection of people, rights, sign-in, privacy or a database migration | the orchestrator reads it | 30 minutes |
+| A test is changed | someone who did not write the change reads it, so that no test is bent to fit the code | 30 minutes |
+
+Work on the next ticket while a stop is open.
+
+**Not needed for a bug repair:** `approve`, fail-first, a counterfactual, a QA round or a `verdict` receipt. The saved red run and the new green run are the proof. Those gates, in the sections below, are for new features only. After two failed repairs of one cause, someone else looks at it.
+
+**Report four numbers:** bugs open, closed today, hours from repair to main, test hours used.
 
 ## Orchestrators
 
@@ -105,14 +128,14 @@ Rules it applies, in order:
 | Verdict | Action |
 |---|---|
 | PASS | merge |
-| FAIL, `code` misses, red quick steps or QA NOT CLEAR | resume the builder with exactly those failures; at round 3 `next:` says audit |
+| FAIL, `code` misses, red quick steps or QA NOT CLEAR | resume the builder with exactly those failures; at the last round `next:` says audit |
 | FAIL, `seal` or `requirement` misses | repair the input first: reseal or re-plan, then rerun sealed |
 | FAIL, `code?` misses | reproduce one by hand, then classify |
 | FAIL, no counterfactual | run counterfactual, then verdict again |
 | PENDING | wait for or submit the named stage |
 | INFRA-RETRY | rerun the named stage once |
 
-**Rounds and the audit.** A round is a FAIL with a usable sealed run on a commit not yet recorded; retries, PENDING and reruns of one commit are not rounds, and neither is a FAIL only for a missing counterfactual. `verdict` records each in `<state>/verify/rounds-<job>.json`. An item not PASS after 3 rounds gets an audit, never a fourth round. A reader who did not build, seal or approve it reads, for each failing criterion, the requirement, then the sealed test, then the code, and writes one line, `<id> | requirement|seal|code|brief | repair`:
+**Rounds and the audit.** A round is a FAIL with a usable sealed run on a commit not yet recorded; retries, PENDING and reruns of one commit are not rounds, and neither is a FAIL only for a missing counterfactual. `verdict` records each in `<state>/verify/rounds-<job>.json`. An item not PASS after the project's number of rounds (`rounds` in `factory/line.json`, 3 when it names none) gets an audit, never one more round. A reader who did not build, seal or approve it reads, for each failing criterion, the requirement, then the sealed test, then the code, and writes one line, `<id> | requirement|seal|code|brief | repair`:
 
 ```powershell
 node factory/tools/verify.mjs audit calc-1 --record tmp/audit.txt --by <reader>
