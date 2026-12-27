@@ -13,7 +13,7 @@ import { decide, stateRows } from './verify-rules.mjs';
 const item = 'work/01-sign-in';
 const GREEN = 'node -e "process.exit(0)"';
 const PROOF = 'entry :: node --test tests/sealed :: the check removed :: not ok 1 - a wrong password is refused';
-const ITEM = `# Sign in\n\n## Criteria\n- A teacher signs in\n- A wrong password is refused\n\n## Seal\n\n## Review\nclear\n\n## Release\n`;
+const ITEM = `# Sign in\n\n## Criteria\n- A member signs in\n- A wrong password is refused\n\n## Seal\n\n## Review\nclear\n\n## Release\n`;
 const git = (root, ...a) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...a], { cwd: root, encoding: 'utf8' });
 /** A git project with built code, a seal and an honest proof; the proof's record is returned for planting. */
 const proven = (withSeal = { command: GREEN }, reds = [PROOF], paths = {}) => {

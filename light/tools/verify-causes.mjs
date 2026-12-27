@@ -4,7 +4,8 @@
 //   requirement  the lines naming the criterion in the item's plan differ between the build base and the tests ref (it was re-planned)
 //   code         none of the above
 //   code?        uncertain: base unknown, no test file names the criterion, or seal and requirement both fired
-// Failure logs (run.out) are read by the line's tests.log format: xunit-sharded ("[s1]     Name [FAIL]" blocks) or node-tap (node --test --test-reporter=tap).
+// Failure logs (run.out) are read by the line's tests.log format: xunit-sharded ("[s1]     Name [FAIL]" blocks), node-tap (node --test --test-reporter=tap)
+// or junit-xml (the JUnit XML report most runners can write: one <testcase> per test, a <failure> or <error> inside a failed one).
 import { spawnSync } from 'node:child_process';
 
 /** Is a failing test's message infrastructure? The first four lines against the line's infra.test. */
@@ -47,7 +48,30 @@ export function nodeTapBlocks(text) {
   return out;
 }
 
-export const LOG_FORMATS = { 'xunit-sharded': xunitShardedBlocks, 'node-tap': nodeTapBlocks };
+const XML_TAG = (name) => new RegExp(`<(${name})\\b((?:[^>"']|"[^"]*"|'[^']*')*?)(?:/>|>([\\s\\S]*?)</\\1\\s*>)`, 'g');
+const xmlText = (s) => String(s ?? '').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+  .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d)))
+  .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
+const xmlAttr = (attrs, name) => { const m = new RegExp(`(?<![\\w:.-])${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`).exec(attrs ?? ''); return m ? xmlText(m[1] ?? m[2]) : ''; };
+
+/**
+ * A JUnit XML report: each <testcase> that holds a <failure> or an <error>. [{ name, method, msgs[] }]; a skipped or passing case is left out.
+ * name is "classname.name"; method is the case's own name without a parameter part ("test_total[3]" and "totals(int)" give the name before the bracket).
+ * msgs: the message attribute, then the element's text, up to 4 lines.
+ */
+export function junitXmlBlocks(text) {
+  const out = [];
+  for (const c of String(text).matchAll(XML_TAG('testcase'))) {
+    const bad = XML_TAG('failure|error').exec(c[3] ?? '');
+    if (!bad) continue;
+    const own = xmlAttr(c[2], 'name'), cls = xmlAttr(c[2], 'classname');
+    const lines = [...xmlAttr(bad[2], 'message').split(/\r?\n/), ...xmlText(bad[3]).split(/\r?\n/)].map((l) => l.trim().slice(0, 280)).filter(Boolean);
+    out.push({ name: cls ? `${cls}.${own}` : own, method: own.replace(/\s*[[(].*$/, '') || own, msgs: lines.filter((l, i) => lines.indexOf(l) === i).slice(0, 4) });
+  }
+  return out;
+}
+
+export const LOG_FORMATS = { 'xunit-sharded': xunitShardedBlocks, 'node-tap': nodeTapBlocks, 'junit-xml': junitXmlBlocks };
 /** The failure blocks of a run.out in the line's format. */
 export const failBlocks = (L, text) => {
   const f = LOG_FORMATS[L.tests.log];

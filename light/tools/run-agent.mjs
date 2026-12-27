@@ -309,6 +309,14 @@ export function reportOf(opts, rec, cwd, mark) {
 
 export const stamp = (iso) => iso.replace(/[:.]/g, '-');
 export const runsDir = (cwd) => path.join(cwd, '.local', 'factory', 'runs');
+/** The runner's own folder, .local/factory: made with a .gitignore of its own, so its records never show as the project's changes. */
+export function ownFolder(cwd) {
+  const dir = path.join(cwd, '.local', 'factory');
+  fs.mkdirSync(dir, { recursive: true });
+  const ignore = path.join(dir, '.gitignore');
+  if (!fs.existsSync(ignore)) fs.writeFileSync(ignore, '*\n');
+  return dir;
+}
 
 /** Runs one agent and writes its files. spawnImpl is node's spawn unless a test passes another. */
 export async function runAgent(opts, { spawnImpl = spawn, spawnSyncImpl = spawnSync, log = console.log, now = () => new Date().toISOString() } = {}) {
@@ -323,6 +331,7 @@ export async function runAgent(opts, { spawnImpl = spawn, spawnSyncImpl = spawnS
   if (dryRun) { log(display(cmd, prompt)); return null; }
 
   const dir = runsDir(cwd);
+  ownFolder(cwd);
   fs.mkdirSync(dir, { recursive: true });
   const started = now();
   // Signed out: record it and do not start, so a sign-in failure can never read as a result or a verdict.
@@ -362,6 +371,7 @@ export async function runAgent(opts, { spawnImpl = spawn, spawnSyncImpl = spawnS
   // A review is counted from the project ledger, so it is written there too (once, when the two are the same file).
   // "The same file" is judged by the real folder: two spellings of one path (a link, a Windows short name) must not write the line twice.
   const ledgers = new Set();
+  ownFolder(cwd);
   for (const f of [path.join(cwd, '.local', 'factory', 'usage.jsonl'), ...(tag.kind === 'review' ? [projectLedger] : [])]) {
     fs.mkdirSync(path.dirname(f), { recursive: true });
     ledgers.add(path.join(realDir(path.dirname(f)), path.basename(f)));

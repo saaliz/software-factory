@@ -13,7 +13,7 @@ import { count, report } from './findings.mjs';
 const item = 'work/01-sign-in';
 const GREEN = 'node -e "process.exit(0)"';
 const PROOF = 'entry :: node --test tests/sealed :: the check removed :: not ok 1 - a wrong password is refused';
-const ITEM = (review = '') => `# Sign in\n\n## Criteria\n- A teacher signs in\n- A wrong password is refused\n\n## Seal\n\n## Review\n${review}\n\n## Release\n`;
+const ITEM = (review = '') => `# Sign in\n\n## Criteria\n- A member signs in\n- A wrong password is refused\n\n## Seal\n\n## Review\n${review}\n\n## Release\n`;
 const project = (review) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'factory-checks-'));
   fs.mkdirSync(path.join(root, 'work', '01-sign-in'), { recursive: true });

@@ -4,7 +4,8 @@
 //   node init.mjs <project folder> --profile harness [--marketplace <owner/repo>]
 //       the light profile plus the harness: factory/harness.json, factory/harness/ (the super's rules, the lane brief and
 //       handover, the step briefs, the lessons), the slot, side-by-side, heartbeat, claim, merge-check, merge, merge-main,
-//       package-tests and sweep scripts, factory/records/, and .claude/settings.json
+//       package-tests and sweep scripts, factory/records/, .claude/settings.json (shared) and, without --marketplace,
+//       .claude/settings.local.json (this machine's kit folder, ignored by git)
 //       naming the factory-harness plugin (only if absent; otherwise it prints what to add)
 // What it writes: AGENTS.md and CLAUDE.md (if absent), factory/ (methods, tools, forms, council seats, decisions),
 // factory/review-cap.json (the review cap's docs roots and protected paths), factory/line.json (the line's project names, which
@@ -71,11 +72,18 @@ The forms, and who writes each: \`factory/harness/records.md\`. The super create
 `;
 export const PLUGIN = 'factory-harness@software-factory';
 
-/** .claude/settings.json for the harness: the kit as a marketplace, and its plugin on. */
+/** .claude/settings.json for the harness, the file a team shares: the plugin on, and the kit as a marketplace only where a repository names it. */
 export function harnessSettings(marketplace) {
-  const source = marketplace ? { source: 'github', repo: marketplace } : { source: 'directory', path: kit.split(path.sep).join('/') };
-  return `${JSON.stringify({ extraKnownMarketplaces: { 'software-factory': { source } }, enabledPlugins: { [PLUGIN]: true } }, null, 2)}\n`;
+  const market = marketplace ? { extraKnownMarketplaces: { 'software-factory': { source: { source: 'github', repo: marketplace } } } } : {};
+  return `${JSON.stringify({ ...market, enabledPlugins: { [PLUGIN]: true } }, null, 2)}\n`;
 }
+/** .claude/settings.local.json, this machine's own file: the kit's folder here as the marketplace. A machine's path never goes in the shared file. */
+export function harnessLocalSettings() {
+  return `${JSON.stringify({ extraKnownMarketplaces: { 'software-factory': { source: { source: 'directory', path: kit.split(path.sep).join('/') } } } }, null, 2)}\n`;
+}
+export const LOCAL_SETTINGS = '.claude/settings.local.json';
+const LOCAL_IGNORE = '.claude/.gitignore';
+const LOCAL_IGNORE_TEXT = "# this machine's own settings (the folder of its kit checkout); never committed\nsettings.local.json\n";
 
 export const GUARD_FILES = ['guard.mjs', 'guard-hosts.mjs'];
 
@@ -86,6 +94,7 @@ export function harnessPlan({ marketplace } = {}) {
     ['factory/records/README.md', { text: RECORDS_README }],
     ['factory/records/.gitignore', { text: "# the heartbeat's own log; never committed, so a beat does not read as work moving\nheartbeat.log\n" }],
     ['.claude/settings.json', { text: harnessSettings(marketplace) }],
+    ...(marketplace ? [] : [[LOCAL_SETTINGS, { text: harnessLocalSettings() }], [LOCAL_IGNORE, { text: LOCAL_IGNORE_TEXT }]]),
   ];
   for (const f of files('harness/templates').filter((n) => n.endsWith('.md'))) out.push([`factory/harness/${f}`, { from: `harness/templates/${f}` }]);
   for (const f of files('harness/templates/briefs')) out.push([`factory/harness/briefs/${f}`, { from: `harness/templates/briefs/${f}` }]);
@@ -169,7 +178,7 @@ export function install(target, { dryRun = false, profile, marketplace, skillsDi
 
 // What the installer writes from a template for the project to fill in or own: an upgrade never touches these.
 const PROJECT_OWNED = new Set(['AGENTS.md', 'CLAUDE.md', 'factory/project.md', 'factory/affected.json', 'factory/checks.json', 'factory/wiring.json', 'factory/skill-jobs.json', 'factory/process.json', 'factory/line.json', 'factory/council/SEATS.md',
-  'factory/review-cap.json', 'factory/harness.json', 'factory/kit-generic.json', '.claude/settings.json']);
+  'factory/review-cap.json', 'factory/harness.json', 'factory/kit-generic.json', '.claude/settings.json', LOCAL_SETTINGS, LOCAL_IGNORE]);
 const norm = (buf) => (buf && !buf.subarray(0, 8000).includes(0) ? Buffer.from(buf.toString('utf8').replace(/\r\n/g, '\n')) : buf);
 const same = (a, b) => Boolean(a && b) && Buffer.compare(norm(a), norm(b)) === 0;
 const kitGit = (...args) => { const r = spawnSync('git', ['-C', kit, ...args], { encoding: 'utf8' }); return { ok: r.status === 0, out: (r.stdout ?? '').trim() }; };
@@ -245,7 +254,7 @@ function oldDests(from, profile, skillsDir) {
  * fillIn: the files under factory/ a project fills in from a kit template and does not have. They are named, never written:
  * an upgrade writes no file the project owns.
  */
-export function upgrade(target, { dryRun = false, from, skillsDir } = {}) {
+export function upgrade(target, { dryRun = false, from, skillsDir, profile: namedProfile } = {}) {
   const root = path.resolve(target);
   if (root === kit) throw new Error('that is the kit itself: name your project folder');
   if (!fs.existsSync(path.join(root, 'factory'))) throw new Error('no factory/ folder there: install the kit first (node init.mjs <project folder>)');
@@ -264,8 +273,11 @@ export function upgrade(target, { dryRun = false, from, skillsDir } = {}) {
   if (old && !kitGit('merge-base', '--is-ancestor', old, head).ok) {
     throw new Error(`the project came from kit commit ${old.slice(0, 8)}, which is not behind this kit's HEAD (${head.slice(0, 8)}): update the kit checkout first (git pull), or name an earlier commit with --from`);
   }
-  const profile = fs.existsSync(path.join(root, 'factory', 'harness.json')) ? 'harness' : 'light';
   const there = (rel) => fs.existsSync(path.join(root, rel));
+  // A harness install holds both its settings and its folder of rules. The settings file alone is a light project that
+  // keeps a few settings there (its main branch, its disk budget): it stays light unless --profile says otherwise.
+  const settingsOnly = there('factory/harness.json') && !there('factory/harness');
+  const profile = namedProfile ?? (there('factory/harness.json') && !settingsOnly ? 'harness' : 'light');
   const known = ['.claude/skills', '.agents/skills'];
   const hosts = skillsDir ?? known.find(there) ?? 'none';
   // A project keeps its skills where it keeps them. With no factory/skills and a host folder, the host folder is the one
@@ -280,6 +292,7 @@ export function upgrade(target, { dryRun = false, from, skillsDir } = {}) {
   const atOld = old ? filesAt(old, froms) : {};
   const r = { from: old, to: head, release: kitRelease(), skills: unmanaged ? 'no folder this upgrade manages (--skills-dir none)' : oneCopy ? hosts : `factory/skills${hosts === 'none' ? '' : ` and ${hosts}`}`,
     added: [], updated: [], current: [], kept: [], removed: [], versionWritten: false, versionWhy: '',
+    profile, settingsOnly: settingsOnly && !namedProfile,
     fillIn: plan({ profile, skillsDir: hosts }).filter(([dest, src]) => src.from && PROJECT_OWNED.has(dest) && dest.startsWith('factory/') && !there(dest)).map(([dest, src]) => `${dest}  (the kit's ${src.from})`) };
   // Decide everything first, reading only; write afterwards, so a surprise half-way leaves the project as it was.
   const writes = [];
@@ -335,13 +348,13 @@ if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process
   try { skillPlan(skillsDir); } catch { invalidSkills = true; }
   const missingValue = valued.some((n) => args.includes(n) && (!opt(n) || opt(n).startsWith('--')));
   if (!target || !fs.existsSync(target) || !fs.statSync(target).isDirectory() || !PROFILES.includes(profile) || unknown.length || missingValue || invalidSkills || path.resolve(target) === kit) {
-    console.error('usage: node init.mjs <project folder> [--dry-run] [--profile light|harness] [--marketplace <owner/repo>] [--skills-dir <relative folder|none>]\n       node init.mjs <project folder> --upgrade [--dry-run] [--from <kit commit>] [--skills-dir <relative folder|none>]  (not the kit itself; name --skills-dir again where the host copies are not in .claude/skills or .agents/skills)');
+    console.error('usage: node init.mjs <project folder> [--dry-run] [--profile light|harness] [--marketplace <owner/repo>] [--skills-dir <relative folder|none>]\n       node init.mjs <project folder> --upgrade [--dry-run] [--from <kit commit>] [--profile light|harness] [--skills-dir <relative folder|none>]  (not the kit itself; name --skills-dir again where the host copies are not in .claude/skills or .agents/skills)');
     process.exit(2);
   }
   const dryRun = args.includes('--dry-run');
   if (args.includes('--upgrade')) {
     let r;
-    try { r = upgrade(path.resolve(target), { dryRun, from: opt('--from'), skillsDir: args.includes('--skills-dir') ? skillsDir : undefined }); } catch (e) { console.error(e.message); process.exit(2); }
+    try { r = upgrade(path.resolve(target), { dryRun, from: opt('--from'), skillsDir: args.includes('--skills-dir') ? skillsDir : undefined, profile: args.includes('--profile') ? profile : undefined }); } catch (e) { console.error(e.message); process.exit(2); }
     const did = dryRun ? 'would be ' : '';
     const list = (title, items) => { if (items.length) console.log(`${title} (${items.length}):\n  ${items.join('\n  ')}`); };
     console.log(`${dryRun ? 'would upgrade' : 'upgraded'} to kit ${r.to.slice(0, 8)}${r.release ? ` (${r.release})` : ''}, from ${r.from ? r.from.slice(0, 8) : 'no recorded commit'}; ${r.current.length} files already current; skills in ${r.skills}`);
@@ -350,6 +363,7 @@ if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process
     list('kept: changed here, so not replaced (lines only here / only in the kit)', r.kept.map((k) => `${k.dest}  ${k.why}; ${k.here} / ${k.kit}`));
     list('the kit once shipped a file at each of these paths and no longer does: kept, remove them yourself if unused', r.removed);
     list('the project fills these in and has none: not written; copy each from the kit and fill it in if the project uses what reads it', r.fillIn);
+    if (r.settingsOnly) console.log('factory/harness.json is here without factory/harness/: read as the light profile keeping some settings there. To install or upgrade the harness too, add --profile harness.');
     if (!r.from) console.log('Nothing was replaced: with no kit commit to compare with, a changed file cannot be told from an old one. Name the commit the project came from: --from <commit>.');
     if (!r.versionWritten) console.log(`factory/KIT_VERSION ${dryRun ? 'would not be' : 'was not'} written: ${r.versionWhy}.`);
     console.log('CHANGELOG.md in the kit says what each release asks of a project.');
@@ -363,6 +377,12 @@ if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process
   if (!dryRun) console.log('At first start or takeover, the project orchestration chat registers and verifies its own heartbeat using factory/methods/project-heartbeat.md.');
   if (profile === 'harness') {
     if (kept.includes('.claude/settings.json')) console.log(`.claude/settings.json was already there: add these keys to it by hand:\n${harnessSettings(marketplace)}`);
-    console.log('Harness: fill in every <...> in factory/harness.json. In Claude Code, trust the folder, run /plugin and install factory-harness from the software-factory marketplace, then start the super with /factory-harness:factory-super. With another agent, put the same guards in its hook file: node factory/tools/guard-hosts.mjs install codex|cursor|gemini. Set the heartbeat by factory/harness/heartbeat.md.');
+    if (!marketplace) {
+      const wrote = written.includes(LOCAL_SETTINGS);
+      if (!wrote && !dryRun && fs.existsSync(path.join(path.resolve(target), LOCAL_SETTINGS))) console.log(`${LOCAL_SETTINGS} was already there: add these keys to it by hand:\n${harnessLocalSettings()}`);
+      if (kept.includes(LOCAL_IGNORE)) console.log(`${LOCAL_IGNORE} was already there: make sure git ignores ${LOCAL_SETTINGS} (a line "settings.local.json" in it).`);
+      console.log(`The kit's folder on this machine is named only in ${LOCAL_SETTINGS}, which git ignores. On another machine, run this installer there too (it adds that one file), or install with --marketplace <owner/repo> so the shared file names the kit by its repository.`);
+    }
+    console.log('Harness: fill in factory/harness.json, starting with mainBranch, work, sources and sourcesCheck.code (harness/README.md in the kit lists what each part needs; a value left as <...> is skipped, never run). In Claude Code, trust the folder, run /plugin and install factory-harness from the software-factory marketplace, then start the super with /factory-harness:factory-super. With another agent, put the same guards in its hook file: node factory/tools/guard-hosts.mjs install codex|cursor|gemini. Set the heartbeat by factory/harness/heartbeat.md.');
   }
 }

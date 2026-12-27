@@ -40,6 +40,7 @@
 // text is compared, not its number, so an edit above it changes nothing). The settings' "projectFiles" are not searched; "folders" replaces the folders and files searched.
 // Exit 0 nothing new and nothing stale; 1 something is; 2 refused (no or wrong settings or baseline, or nothing to search).
 import { skillDrift, driftLine, SOURCE } from './skills.mjs';
+import { loadConfig, filled } from './settings.mjs';
 import crypto from 'node:crypto';
 import os from 'node:os';
 import fs from 'node:fs';
@@ -53,7 +54,7 @@ const { validate } = await import((fs.existsSync(beside) ? beside : new URL('../
 
 // What the installer writes from a template, for the project to fill in or own: never "behind" the kit.
 const PROJECT_OWNED = new Set(['AGENTS.md', 'CLAUDE.md', 'factory/project.md', 'factory/affected.json', 'factory/checks.json', 'factory/wiring.json', 'factory/skill-jobs.json', 'factory/process.json', 'factory/line.json', 'factory/council/SEATS.md',
-  'factory/review-cap.json', 'factory/harness.json', 'factory/kit-generic.json', '.claude/settings.json']);
+  'factory/review-cap.json', 'factory/harness.json', 'factory/kit-generic.json', '.claude/settings.json', '.claude/settings.local.json', '.claude/.gitignore']);
 
 const DEFAULT_REF = 'origin/master';
 const git = (cwd, ...args) => { const r = spawnSync('git', ['-C', cwd, ...args], { encoding: 'utf8' }); return { ok: r.status === 0, out: (r.stdout ?? '').trim() }; };
@@ -193,8 +194,9 @@ const short = (x) => (x ? x.slice(0, 7) : '-');
 /** The whole harness check. { lines, behind: [writer], ok } */
 export function harnessCheck(root, { ref, paths = harnessPaths(root), writers = [], ssh, refRepo } = {}) {
   const home = refRepo ?? root; // the repository the reference is read from (default: this checkout)
-  const refName = ref ?? firstRef(home, ['main', 'master']);
-  if (!refName) throw new Error('no main or master to compare the harness with (--ref <ref>)');
+  let named; try { named = loadConfig(root).config.mainBranch; } catch { /* no settings: main or master */ }
+  const refName = ref ?? firstRef(home, filled(named) ? [named] : ['main', 'master']);
+  if (!refName) throw new Error(filled(named) ? `the main branch "${named}" (the "mainBranch" setting) is not in this repository: name the reference with --ref <ref>` : 'no main or master to compare the harness with: name it with --ref <ref>, or set "mainBranch" in factory/harness.json');
   const target = {};
   for (const p of paths) { const t = git(home, 'rev-parse', '--verify', '-q', `${refName}:${p}`); target[p] = t.ok && t.out ? t.out : null; }
   const parsed = writers.map((w) => {

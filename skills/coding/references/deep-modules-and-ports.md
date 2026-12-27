@@ -16,7 +16,7 @@ Before you write a test or a port, put each dependency the module uses in one cl
 
 | Dependency | Example | In tests |
 |---|---|---|
-| **In-process**: pure computation, in-memory state, no I/O | a fee calculator, a timetable rule, a value object | Test it directly through the deep class's interface. No port, no double |
+| **In-process**: pure computation, in-memory state, no I/O | a price calculator, a scheduling rule, a value object | Test it directly through the deep class's interface. No port, no double |
 | **Local stand-in**: a real dependency with a faithful local version | the clock (a fixed `TimeProvider`), an in-memory cache, a temp folder | Use the stand-in. No port of your own at the module's interface |
 | **Our own module across a seam**: another module of this product, or our own database | `Enrolment` asking `Fees` for a balance; the module's data | A **port** at the seam. Tests use an **in-memory adapter**; production uses the real one (the other module's public contract, or the database adapter) |
 | **Truly external**: a service we do not run | SMS, email, payments, a government register, a model API | A port, and a **mock** of that port in tests. Only these are mocked |

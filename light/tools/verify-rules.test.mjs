@@ -9,7 +9,7 @@ import {
   approvalsFor, authorsOf, checkReseal, classCounts, criterionClass, decide, findBrief, heldOnlyChange, makeRules, parseBootReport, parseDisputes,
   planLinesOutsideHeld, quickDiff, reviewerIndependent, sealHash, stateRows, gateInfraReason,
 } from './verify-rules.mjs';
-import { nodeTapBlocks, xunitShardedBlocks, isInfraText } from './verify-causes.mjs';
+import { nodeTapBlocks, xunitShardedBlocks, junitXmlBlocks, failBlocks, isInfraText } from './verify-causes.mjs';
 
 // A toy line: criteria TOY-nnn, tests under tests/, a marker comment above each test.
 const toy = compileLine({
@@ -254,6 +254,30 @@ test('failure blocks: xunit sharded and node TAP', () => {
   assert.deepEqual(x.map((b) => [b.method, b.msgs]), [['Adds', ['Assert.Equal() Failure', 'Expected: 4']], ['Subs', ['boom']]]);
   const tap = ['TAP version 13', '# Subtest: adds two numbers', 'not ok 1 - adds two numbers', '  ---', '  duration_ms: 1', "  failureType: 'testCodeFailure'", '  error: |-', '    Expected values to be strictly equal:', '    ', '    5 !== 4', '  code: ERR_ASSERTION', '  ...', '# Subtest: subtracts', 'ok 2 - subtracts', 'not ok 3 - times out', '  ---', "  failureType: 'testTimeoutFailure'", "  error: 'test timed out after 10ms'", '  ...'].join('\n');
   assert.deepEqual(nodeTapBlocks(tap).map((b) => [b.method, b.msgs]), [['adds two numbers', ['Expected values to be strictly equal:', '5 !== 4']], ['times out', ['test timed out after 10ms']]]);
+});
+test('failure blocks: a JUnit XML report gives each failed or errored case, and leaves out the skipped and the passing', () => {
+  const xml = [
+    '<?xml version="1.0" encoding="utf-8"?>',
+    '<testsuites><testsuite name="suite" errors="1" failures="2" skipped="1" tests="5">',
+    '<testcase classname="tests.test_total" name="test_three_parcels" time="0.001"><failure message="assert 1 == 6&#10; +  where 1 = total([1, 2, 3])">def test_three_parcels():',
+    '&gt;       assert total([1, 2, 3]) == 6',
+    'E       assert 1 == 6</failure></testcase>',
+    '<testcase classname="tests.test_total" name="test_weights[3-kg]" time="0.001"><failure message="boom"><![CDATA[boom',
+    '  at <line 4> & more]]></failure></testcase>',
+    "<testcase name='opens(int)' classname='com.x.DoorTest'><error type='java.io.IOException' message='Connection refused'/></testcase>",
+    '<testcase classname="tests.test_total" name="test_skipped"><skipped message="later"/></testcase>',
+    '<testcase classname="tests.test_total" name="test_ok" time="0.001"/>',
+    '</testsuite></testsuites>'].join('\n');
+  const b = junitXmlBlocks(xml);
+  assert.deepEqual(b.map((x) => [x.name, x.method]), [
+    ['tests.test_total.test_three_parcels', 'test_three_parcels'], ['tests.test_total.test_weights[3-kg]', 'test_weights'], ['com.x.DoorTest.opens(int)', 'opens']]);
+  assert.deepEqual(b[0].msgs, ['assert 1 == 6', '+  where 1 = total([1, 2, 3])', 'def test_three_parcels():', '>       assert total([1, 2, 3]) == 6']);
+  assert.deepEqual(b[1].msgs, ['boom', 'at <line 4> & more']);
+  assert.deepEqual(b[2].msgs, ['Connection refused']);
+  assert.equal(isInfraText(b[2].msgs, /Connection refused/), true);
+  assert.deepEqual(junitXmlBlocks('<testsuite tests="1"><testcase name="a"/></testsuite>'), []);
+  assert.equal(failBlocks({ tests: { log: 'junit-xml' } }, xml).length, 3);
+  assert.throws(() => failBlocks({ tests: { log: 'other' } }, xml), /unknown format other \(xunit-sharded, node-tap, junit-xml\)/);
 });
 test('the line: item names from a short form or a folder, and freshness by its stale paths', () => {
   assert.deepEqual(toy.item('calc', 2), { module: 'calc', k: '2', job: 'build-calc-2', folder: 'plans/calc/cut-2', plan: 'plans/calc/cut-2.md', suite: 'tests/calc/cut-2', name: 'calc-cut-2' });

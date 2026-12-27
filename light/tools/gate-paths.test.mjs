@@ -17,7 +17,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const item = 'work/01-sign-in';
 const GREEN = 'node -e "process.exit(0)"';
 const PROOF = 'entry :: node --test tests/sealed :: the check removed :: not ok 1 - a wrong password is refused';
-const ITEM = `# Sign in\n\n## Criteria\n- A teacher signs in\n- A wrong password is refused\n\n## Seal\n\n## Review\n\n## Release\n`;
+const ITEM = `# Sign in\n\n## Criteria\n- A member signs in\n- A wrong password is refused\n\n## Seal\n\n## Review\n\n## Release\n`;
 // A stand-in for a project's own command: prints lines, then exits with a code.
 const say = (lines, code = 0) => `node -e "${[].concat(lines).map((l) => `console.log('${l}');`).join('')}process.exit(${code})"`;
 const OK = `sign-in :: ${say(['starting', '200 signed in'])} :: 200 signed in`;

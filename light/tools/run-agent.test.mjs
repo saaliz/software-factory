@@ -128,6 +128,7 @@ test('a run writes its record and a usage line, and removes its running file', a
   assert.equal(rec.report.ok, false, 'the answer "OK" is not a report; without --report-form that is kept and not counted');
   assert.equal(rec.exit, 0);
   assert.equal(rec.readOnly, false);
+  assert.equal(fs.readFileSync(path.join(cwd, '.local/factory/.gitignore'), 'utf8'), '*\n', 'the runner keeps its own records out of git');
   const lines = fs.readFileSync(path.join(cwd, '.local/factory/usage.jsonl'), 'utf8').trim().split('\n');
   const { result: _answer, ...counted } = rec;
   assert.deepEqual(JSON.parse(lines[0]), counted); // the ledger keeps the counts, never the answer

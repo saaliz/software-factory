@@ -28,7 +28,7 @@
       "\\.(test|spec)\\.[cm]?[jt]sx?$"
     ],
     "method": "<in the lines after a marker, the test's name as the log prints it, group 1>",
-    "log": "<xunit-sharded or node-tap>",
+    "log": "<junit-xml, node-tap or xunit-sharded>",
     "filter": {
       "each": "{method}",
       "join": "|"

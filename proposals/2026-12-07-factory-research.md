@@ -2,13 +2,13 @@
 
 Read-only research for the kit session of 7 Dec 2026. Nothing was edited, built or run in the second project. It is the evidence for `2026-12-07-factory-improvements-plan.md`. Every number names its source; **estimate** marks a number no record holds directly. It builds on the second project's own research of 6 Dec (`.local/orchestrator/research/factory-delivery-research-20261206.md`) and does not repeat it.
 
-Path prefixes: **M** = the second project's main branch, checked out at `../.wt-bayan-main` (commit fdbf8817, train-36). **L** = `../DocumentIntelligence/.local`. **O** = `L/orchestrator`. **R** = `O/runs`.
+Path prefixes: **M** = the second project's main branch, checked out at `<a checkout of the second project's main>` (commit fdbf8817, train-36). **L** = `<the second project>/.local`. **O** = `L/orchestrator`. **R** = `O/runs`.
 
 Sections 2 and 3 are the reports of two research sessions, kept as they were returned. The kit session spot-checked them: the 225 gate files, that no gate or window script names a journey, the conversion map's counts, the exclusions in `M/code/tools/ci/unit.sh`, and the quote and the 32 P1 lines in `R/2026-11-25/P4-msf1-identity-fix3-brief.txt`.
 
 ## 1. Tokens (the agents' own counters, 22 Nov to 7 Dec 2026)
 
-Command, from the kit checkout: `node light/tools/tokens.mjs --project ../DocumentIntelligence --from 2026-11-22 --by model`, then `--by day` and `--by session`. It counts the sessions run from that folder only.
+Command, from the kit checkout: `node light/tools/tokens.mjs --project <the second project> --from 2026-11-22 --by model`, then `--by day` and `--by session`. It counts the sessions run from that folder only.
 
 | Model | Calls | New input | Sent again | Output | Average context | Helpers' share |
 |---|---|---|---|---|---|---|
@@ -44,7 +44,7 @@ New input plus output: 109,710,331. Eleven days have calls (22 to 26 Nov, 30 Nov
 | 4 | MS-V1 Cited answers orchestrator | 1,933 | 389,709,859 | 206,466 | 59% |
 | 5 | Software factory local deployment | 726 | 302,421,914 | 421,066 | 64% |
 | 6 | IAM implementation over Azure | 906 | 204,914,181 | 229,316 | 68% |
-| 7 | Merge lane (Bayan main) | 734 | 176,179,878 | 245,190 | 71% |
+| 7 | Merge lane (the second project's main) | 734 | 176,179,878 | 245,190 | 71% |
 | 8 | MS-P1-P7 ticket rewrite and planning | 735 | 166,641,907 | 230,258 | 74% |
 | 9 | MS-V3 first-wave lane orchestrator | 968 | 148,499,311 | 158,639 | 76% |
 | 10 | MS-F2 + MS-F4 orchestrator | 270 | 121,264,601 | 454,894 | 78% |

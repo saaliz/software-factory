@@ -33,6 +33,7 @@ export function check(root, paths = ['work', 'factory', 'docs']) {
   for (const page of pages(root, paths)) {
     const rel = path.relative(root, page);
     for (const [, words, cited] of fs.readFileSync(page, 'utf8').matchAll(QUOTE)) {
+      if (/[<>]/.test(cited)) continue; // a form showing how to cite ("<file>.md"), not a citation
       const file = path.join(root, cited);
       if (!fs.existsSync(file)) { problems.push(`${rel}: cites ${cited}, which does not exist`); continue; }
       const said = ownerWords(fs.readFileSync(file, 'utf8'));

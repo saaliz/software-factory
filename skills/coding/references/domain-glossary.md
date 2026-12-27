@@ -14,7 +14,7 @@ The glossary sits below the requirements in the authority order. Changing what a
 
 ## Challenge fuzzy and conflicting terms
 
-- **A term used two ways** (the requirement says "class" for a teaching group, the code means a timetable slot): stop that criterion and ask, naming both sources and lines. Do not pick one silently.
+- **A term used two ways** (the requirement says "order" for a customer's request, the code means the sequence of a list): stop that criterion and ask, naming both sources and lines. Do not pick one silently.
 - **A vague or overloaded word** ("record", "account", "status"): propose the precise term the glossary should hold, with one example of each meaning it could have had.
 - **Test the boundary with a concrete case** (for example, in a lending library): can a borrower also be a staff member? What is a membership between two renewals? A case the sources do not answer is a question, not a guess.
 - **Code that disagrees with a stated rule** is reported, with both places.

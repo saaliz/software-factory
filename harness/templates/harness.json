@@ -40,7 +40,7 @@
   "generated": { "paths": ["<a regular expression for a generated path, e.g. /Generated/>"] },
   "merge": { "prefix": "records", "trailer": "" },
   "sweep": {
-    "emptyFallback": { "files": "<code files, e.g. \\.cs$>", "call": "<a call to another module's interface, e.g. \\b\\w+Source\\.\\w+Async\\b>", "empty": "<an empty or false fallback, e.g. \\?\\?\\s*(\\[\\]|false\\b)>" },
+    "emptyFallback": { "files": "<code files, e.g. \\.(py|ts|java|cs)$>", "call": "<a call to another module's interface, in your code's own spelling, e.g. \\b\\w+_client\\.\\w+\\(>", "empty": "<an empty or false fallback after such a call, in your language's spelling, e.g. \\bor\\s*(\\[\\]|False\\b)>" },
     "wordFiles": "<the word (string) files, e.g. (^|/)strings\\.json$>",
     "catalogue": { "files": "<the files of role and status constants, generated ones included>", "constant": "<captures a constant's name and value, e.g. (\\w+)\\s*=\\s*\"([a-z][a-z -]*)\">", "code": "<code files>" },
     "builtButDesigned": { "files": "<migration files, e.g. \\.sql$>", "creates": "create table (?:if not exists )?([a-z_]+\\.[a-z_]+)", "design": "<the design files that list tables>", "designed": "<a row still marked designed, {name} the table>" }
