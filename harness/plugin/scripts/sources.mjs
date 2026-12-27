@@ -8,6 +8,7 @@
 // Set in factory/harness.json "sourcesCheck": { code: [folders], extensions: [".js", ...], generatedMarker: "<text in a
 // generated file's first line>", backlog: "factory/sources-backlog.txt" }, and the product's id pattern in
 // sources.product.idPattern (a regular expression, e.g. "REQ-\\d+"). The four sources' paths come from "sources".
+import { need } from './config.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -137,7 +138,7 @@ if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process
     console.log(`wrote ${files.length} files to ${s.backlog}`);
     process.exit(0);
   }
-  const v = verdict(root, s, { touched: changed(root, cfg.mainBranch ?? 'main') });
+  const v = verdict(root, s, { touched: changed(root, need(cfg, 'mainBranch')) });
   if (v.reported.length) console.log(`backlog, reported only: ${v.reported.length} problems`);
   v.red.forEach((l) => console.error(l));
   console.log(v.red.length ? `sources: ${v.red.length} red` : `sources: green, ${codeFiles(root, s).length} files`);

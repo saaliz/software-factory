@@ -204,6 +204,8 @@ test('the heartbeat names a CI past 40 minutes, a wait past an hour, a green CI 
 
 test('the heartbeat run whole: ok after a fresh merge; act, and --then runs, when there is a finding', () => {
   const root = repo();
+  fs.mkdirSync(path.join(root, 'factory'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'factory', 'harness.json'), JSON.stringify({ mainBranch: 'main' }));
   const env = { ...process.env, FACTORY_SLOTS: fresh() };
   const hb = (...a) => spawnSync(process.execPath, [path.join(here, 'heartbeat.mjs'), ...a], { cwd: root, env, encoding: 'utf8' });
   assert.match(hb().stdout, /^ok: last merge 0 minutes ago/);

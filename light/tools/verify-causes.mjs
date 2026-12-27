@@ -1,4 +1,4 @@
-// The causes of missed sealed criteria, read mechanically (lifted from School ERP's first-pass-lib, proven there 1-8 Dec 2026). Read only: git plumbing.
+// The causes of missed sealed criteria, read mechanically (lifted from the first project's first-pass library, proven there 1-8 Dec 2026). Read only: git plumbing.
 //   infra        the failing test's first lines match the line's infra.test (a timeout, a refused connection, no space left...)
 //   seal         a sealed test file naming the criterion has another blob on the tests ref than at the build base (it was resealed)
 //   requirement  the lines naming the criterion in the item's plan differ between the build base and the tests ref (it was re-planned)

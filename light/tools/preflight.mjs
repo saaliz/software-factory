@@ -17,6 +17,7 @@
 // line each; a rename counts even with the content unchanged, since a ledger keeps the file name; a file added on --ref
 // passes. It is the one mode that exits 1: 1 when any file is listed, 0 when none is, 2 on a usage error, and 2 when the --migrations
 // folder holds no file on the merge base or on --ref (a typo in the name must not read as "nothing changed").
+import { loadConfig, filled } from './settings.mjs';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -43,15 +44,20 @@ export function globToRegExp(glob) {
   return new RegExp(`^${re}$`);
 }
 
-/** The leading number of a migration file name ("0012_add_users.sql" gives 12), or null. */
-export function migrationNumber(name) {
-  const m = baseName(name).match(/^(\d+)(?=[_\-.])/);
+/** A migration file name's number is its leading digits, unless the project's "migrations.pattern" says otherwise (first group). */
+const LEADING = '^(\\d+)(?=[_\\-.])';
+const setting = (repo, read) => { const v = read(loadConfig(repo).config); return filled(v) ? v : undefined; };
+
+/** The number of a migration file name ("0012_add_users.sql" gives 12), or null. */
+export function migrationNumber(name, pattern = LEADING) {
+  const m = baseName(name).match(new RegExp(pattern));
   return m ? Number(m[1]) : null;
 }
 
 export function resolveBase(repo, named) {
-  for (const b of named ? [named] : ['main', 'master']) if (git(repo, ['rev-parse', '--verify', '--quiet', `${b}^{commit}`])) return b;
-  throw new Error(named ? `unknown base "${named}"` : 'no main or master branch: pass --base <ref>');
+  const set = named ?? setting(repo, (c) => c.mainBranch);
+  for (const b of set ? [set] : ['main', 'master']) if (git(repo, ['rev-parse', '--verify', '--quiet', `${b}^{commit}`])) return b;
+  throw new Error(set ? `unknown base "${set}"` : 'no main or master branch: pass --base <ref>');
 }
 
 /** Branches ahead of the base: [{ ref, ahead, tip }], most commits ahead first. */
@@ -83,10 +89,11 @@ export function scan(repo, { base: named, paths, migrations, successors, remotes
 
   if (migrations) {
     const dir = migrations.replace(/\/+$/, '');
+    const pattern = setting(repo, (c) => c.migrations?.pattern);
     const files = new Map(); // file name -> { number, refs }
     for (const ref of refs) {
       for (const f of lines(git(repo, ['ls-tree', '--name-only', ref, `${dir}/`]))) {
-        const name = baseName(f), number = migrationNumber(name);
+        const name = baseName(f), number = migrationNumber(name, pattern);
         if (number === null) continue;
         if (!files.has(name)) files.set(name, { number, file: name, refs: [] });
         files.get(name).refs.push(ref);
@@ -137,13 +144,14 @@ export function appliedChanges(repo, { base: named, ref = 'HEAD', migrations } =
   const mb = git(repo, ['merge-base', base, ref]);
   if (!mb) throw new Error(`no merge base of "${base}" and "${ref}"`);
   const dir = migrations.replace(/\/+$/, '');
+  const pattern = setting(repo, (c) => c.migrations?.pattern);
   const held = (r) => git(repo, ['ls-tree', '-r', '--name-only', r, '--', `${dir}/`]);
   if (!held(mb) && !held(ref)) throw new Error(`no file under ${dir}/ on the merge base or on ${ref}: check the --migrations folder`);
   const f = git(repo, ['diff', '--name-status', '-z', '-M', mb, ref, '--', `${dir}/`]).split('\0').filter(Boolean);
   const out = [];
   for (let i = 0; i < f.length; i++) {
     const status = f[i][0], from = f[++i], to = status === 'R' ? f[++i] : undefined;
-    if (status === 'A' || migrationNumber(from) === null) continue;
+    if (status === 'A' || migrationNumber(from, pattern) === null) continue;
     out.push({ kind: status === 'D' ? 'removed' : status === 'R' ? 'renamed' : 'changed', file: from, ...(to && { to }) });
   }
   return out.sort((a, b) => a.file.localeCompare(b.file));

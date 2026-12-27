@@ -114,7 +114,8 @@ const dateWords = (d) => d.toISOString().slice(0, 10);
 export function merge(repo, { branch, pkg, checkFrom, dryRun = false, cfg = loadConfig(repo).config, now = new Date(), log = console.log,
   stale = () => staleModules(repo, cfg).stale, regen = (mods) => regenerate(repo, cfg, mods) } = {}) {
   const git = gitIn(repo);
-  const main = cfg.mainBranch ?? 'main';
+  const main = cfg.mainBranch;
+  if (!filled(main)) throw new Error('factory/harness.json: the setting "mainBranch" is missing');
   const prefix = cfg.merge?.prefix ?? 'records';
   const trailer = filled(cfg.merge?.trailer) ? ['-m', cfg.merge.trailer] : [];
   const must = (...args) => {

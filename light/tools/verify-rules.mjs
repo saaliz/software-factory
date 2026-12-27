@@ -1,5 +1,5 @@
 // The verify rules: the one verdict the line applies to a gated item, and the checks behind approve, audit and the overrides.
-// Lifted from School ERP's verdict-lib (proven there on its gated cuts, 1-8 Dec 2026). Pure: no git, no machine, no clock;
+// Lifted from the first project's verdict library (proven there on its gated cuts, 1-8 Dec 2026). Pure: no git, no machine, no clock;
 // verify.mjs feeds it data and prints what it returns. Rules that read a project name (a criterion id, a test path, a records
 // path, a test's module) are made by makeRules(line), line being loadLine()'s compiled factory/line.json; the rest need none.
 import crypto from 'node:crypto';
@@ -53,7 +53,7 @@ const TRIAGE_WAITS = ['not-built', 'wiring', 'suspect-test'];
  * A stale or infrastructure stage is rerun, never red. A stage not run yet is PENDING, never PASS; real evidence on the other stages still decides.
  * Every stage clean: PASS needs a recorded counterfactual on the built candidate (a test goes red when the real input is broken).
  */
-function decideCore({ sealed, quick, qa, classes = {}, secondInfra = false, counterfactual = null, triage = {} }) {
+function decideCore({ sealed, quick, qa, classes = {}, secondInfra = false, counterfactual = null, triage = {}, limit = ROUND_LIMIT }) {
   const stages = [['sealed', sealed], ['quick', quick], ['qa', qa]];
   const usable = (st) => st && !st.stale && !st.infra && !st.pending;
   const allMisses = usable(sealed) ? sealed.rows.filter((r) => r.state === 'MISS' || r.state === 'NOT RUN') : [];
@@ -86,7 +86,7 @@ function decideCore({ sealed, quick, qa, classes = {}, secondInfra = false, coun
     const code = by('code'), input = by('seal') + by('requirement'), unsure = misses.filter((r) => !['code', 'seal', 'requirement', 'infra'].includes(classes[r.code])).length;
     const quickBad = usable(quick) && quick.result !== 'green';
     const steps = [];
-    if (code || quickBad || qaBad(qa)) steps.push(`resume the builder with these failures (${code} code misses${quickBad ? ', the red quick steps' : ''}${qaBad(qa) ? ', the QA NOT CLEAR lines' : ''}); closed loop, at most ${ROUND_LIMIT} rounds`);
+    if (code || quickBad || qaBad(qa)) steps.push(`resume the builder with these failures (${code} code misses${quickBad ? ', the red quick steps' : ''}${qaBad(qa) ? ', the QA NOT CLEAR lines' : ''}); closed loop, at most ${limit} rounds`);
     if (input) steps.push(`repair the input first for the ${input} seal/requirement misses: the sealer reseals or the planner re-plans, then rerun sealed`);
     if (unsure) steps.push(`${unsure} misses are code? (uncertain): reproduce one by hand before resuming the builder`);
     if (rerun.length) steps.push(`also rerun: ${rerun.join('; ')}`);
@@ -248,6 +248,7 @@ export function decide(args) {
 
 // ---- rounds and the audit: at most three FAIL rounds to the builder, then an independent audit, never a fourth round.
 // History entries, oldest first: a FAIL round { commit, date, failing[], classes{} }, an audit { date, audit: { by, lines[] } }, or a pass { commit, date, pass: true }.
+/** Failed build rounds before the audit, where factory/line.json names no "rounds". */
 export const ROUND_LIMIT = 3;
 export const AUDIT_CLASSES = ['requirement', 'seal', 'code', 'brief'];
 
@@ -262,7 +263,7 @@ export function roundState(history = []) {
 const auditLine = (l) => `${l.id} | ${l.class} | ${l.repair}`;
 
 /** The round rule on top of a verdict: adds { round, auditRequired, record } and rewrites the action when the builder may not be resumed. */
-function withRounds(core, { history = [], sealed, classes = {}, cut = '<item>' }) {
+function withRounds(core, { history = [], sealed, classes = {}, cut = '<item>', limit = ROUND_LIMIT }) {
   const { failing = [], noCounterfactual = false, ...r } = core;
   const commit = sealed && !sealed.stale && !sealed.infra && !sealed.pending ? sealed.commit : null;
   const failed = r.verdict === 'FAIL' && !noCounterfactual;
@@ -271,10 +272,10 @@ function withRounds(core, { history = [], sealed, classes = {}, cut = '<item>' }
   if (commit && failed && !history.some((e) => !e.pass && !e.audit && e.commit === commit)) record = { commit, failing, classes: Object.fromEntries(failing.map((c) => [c, classes[c] ?? null])) };
   if (commit && r.verdict === 'PASS' && (before.fails.length || before.audit)) record = { commit, pass: true };
   const { fails, audit } = record ? roundState([...history, record]) : before;
-  const due = fails.length >= ROUND_LIMIT && !noCounterfactual && r.verdict !== 'PASS';
+  const due = fails.length >= limit && !noCounterfactual && r.verdict !== 'PASS';
   let action = r.action;
   if (due && audit) action = `to the orchestrator with the audit lines, no further round: ${audit.lines.map(auditLine).join('; ')}`;
-  else if (due) action = `audit, no fourth round to the builder: failing ${fails.at(-1).failing.join(', ') || '(no criterion: see why)'}; a reader who did not build, seal or approve this item writes one line each (id | ${AUDIT_CLASSES.join(' or ')} | repair), then: verify.mjs audit ${cut} --record <file> --by <reader>`;
+  else if (due) action = `audit, no ${limit === 3 ? 'fourth round' : `round ${limit + 1}`} to the builder: failing ${fails.at(-1).failing.join(', ') || '(no criterion: see why)'}; a reader who did not build, seal or approve this item writes one line each (id | ${AUDIT_CLASSES.join(' or ')} | repair), then: verify.mjs audit ${cut} --record <file> --by <reader>`;
   else if (failed && audit && !fails.length) action = `audit recorded: send each repair to its owner, then the item runs again as round 1: ${audit.lines.map(auditLine).join('; ')}`;
   return { ...r, action, round: fails.length, auditRequired: due && !audit, record };
 }
@@ -482,7 +483,7 @@ export function makeRules(L) {
   const checkAudit = ({ text, history = [], reader, identities = {} }) => {
     const reasons = [], lines = [];
     const { fails, audit } = roundState(history);
-    if (fails.length < ROUND_LIMIT) reasons.push(`no audit is due: ${fails.length} failed round(s) in this count, the audit comes at ${ROUND_LIMIT}`);
+    if (fails.length < (L.rounds ?? ROUND_LIMIT)) reasons.push(`no audit is due: ${fails.length} failed round(s) in this count, the audit comes at ${L.rounds ?? ROUND_LIMIT}`);
     else if (audit) reasons.push('this item was audited already and failed again: it goes to the orchestrator with the audit lines, no further round');
     const re = new RegExp(`^\\s*(?:-\\s+)?(${ID})(?![\\w-])(.*)$`);
     for (const l of String(text ?? '').split(/\r?\n/)) {

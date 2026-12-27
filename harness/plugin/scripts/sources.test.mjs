@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { settings, lineProblems, sourceLine, check, verdict } from './sources.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const cfg = { sources: { product: { path: 'docs/product/', idPattern: 'REQ-\\d+' }, design: { path: 'docs/design/' } }, sourcesCheck: { code: ['src'], backlog: 'factory/sources-backlog.txt' } };
+const cfg = { mainBranch: 'main', sources: { product: { path: 'docs/product/', idPattern: 'REQ-\\d+' }, design: { path: 'docs/design/' } }, sourcesCheck: { code: ['src'], backlog: 'factory/sources-backlog.txt' } };
 
 function project(files) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'factory-sources-'));

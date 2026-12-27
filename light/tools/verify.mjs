@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // verify: one driver for the gated jobs on a work item (a cut): test, approve (seal), verdict (pass or fail a build), and their records.
-// Lifted from School ERP's .claude/skills/verify/driver.mjs (proven there 1-8 Dec 2026). Every project name comes from factory/line.json
+// Lifted from the first project's own verify driver (proven there 1-8 Dec 2026). Every project name comes from factory/line.json
 // (factory/tools/line.mjs); the rules are factory/tools/verify-rules.mjs, the causes factory/tools/verify-causes.mjs. The skill is skills/verify/SKILL.md.
 //   node factory/tools/verify.mjs verdict <item> [--dir <folder>] [--tip <sha>] [--all]
 //   node factory/tools/verify.mjs fail-first <item> [--base <sha>] | --record <collected run dir>
@@ -206,7 +206,7 @@ function verdict() {
     const hint = L.hints?.collect ? ` If the job ran elsewhere, collect it: ${fill(L.hints.collect, { job, dest: gateDir })}, then run verdict again.` : '';
     const msg = `NO LOCAL RESULTS for ${job}: looked in ${gateDir} and ${[...new Set(flats)].join(', ')} (${sealedName}). Nothing was guessed.${hint}`;
     const st = roundState(roundHistory(job, pkg));
-    emit({ verdict: 'INFRA-RETRY', cut: job, commit: entry?.tip ?? null, round: st.fails.length, auditRequired: st.fails.length >= ROUND_LIMIT && !st.audit, criteria: [], next: msg }, msg, EXIT['INFRA-RETRY']);
+    emit({ verdict: 'INFRA-RETRY', cut: job, commit: entry?.tip ?? null, round: st.fails.length, auditRequired: st.fails.length >= (L.rounds ?? ROUND_LIMIT) && !st.audit, criteria: [], next: msg }, msg, EXIT['INFRA-RETRY']);
   }
   const tipArg = strFlag('--tip');
   let tip = entry?.tip;
@@ -264,14 +264,14 @@ function verdict() {
   const second = !!(entry?.jobs && Object.values(entry.jobs).some((j) => j?.ir1));
   const qaOverrides = [...R.parseQaOverrides(readText(path.join(OWN, 'disputes.log')), job).values()];
   // the round is keyed on the commit the sealed run was on, so a records-only move of the tip is not a new round
-  const d = decide({ sealed: { ...sealed, commit: sj ? sj.commit ?? tip : null }, quick, qa, classes, secondInfra: second, counterfactual, triage: triageByCode, qaOverrides, history: roundHistory(job, pkg), cut: target });
+  const d = decide({ limit: L.rounds, sealed: { ...sealed, commit: sj ? sj.commit ?? tip : null }, quick, qa, classes, secondInfra: second, counterfactual, triage: triageByCode, qaOverrides, history: roundHistory(job, pkg), cut: target });
   if (d.record) addRound(job, pkg, d.record);
   const c = {}; for (const r of rows) c[r.state] = (c[r.state] ?? 0) + 1;
   const lines = [];
   const say = (s) => lines.push(s);
   say(`VERDICT: ${d.verdict}  ${job}  ${pkg ?? ''}  tip ${short(tip)}  sealed-run ${short(sealed.commit)}${useGate ? '' : '  (from flat results, no gate folder: no QA verdict)'}`);
   say(`sealed: ${sealed.stale ? '(stale) ' : ''}${sealed.totals ? `${sealed.totals.passed}/${sealed.totals.criteria} passed` : 'no result'} (${Object.entries(c).map(([k, v]) => `${v} ${k}`).join(', ')})  quick: ${quick.result ?? (quick.pending ? 'pending' : 'no result')}${quick.stale ? ` (stale: on ${short(qj.commit)})` : ''}${quick.steps?.length ? ` [red: ${quick.steps.join(', ')}]` : ''}  QA: ${qa.first ?? (qa.pending ? 'pending' : 'no verdict')}  counterfactual: ${counterfactual.recorded}/${counterfactual.needed}`);
-  say(`round: ${d.round} of ${ROUND_LIMIT}${d.auditRequired ? '  AUDIT REQUIRED' : ''}`);
+  say(`round: ${d.round} of ${L.rounds ?? ROUND_LIMIT}${d.auditRequired ? '  AUDIT REQUIRED' : ''}`);
   for (const r of d.reasons) say(`why: ${r}`);
   const show = flag('--all') ? rows : rows.filter((r) => r.state !== 'PASS');
   if (show.length) say(table(['criterion', 'state', 'class', 'triage', 'what'], show.map((r) => [r.code, r.state, classes[r.code] ?? (r.state === 'MISS' || r.state === 'NOT RUN' ? '?' : '-'), triageByCode[r.code]?.class ?? '-', r.name])));

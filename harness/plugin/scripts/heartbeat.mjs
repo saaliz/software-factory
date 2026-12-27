@@ -11,6 +11,7 @@
 //   a stale slot (its process gone): stuck
 //   a lane named in factory/harness.json "lanes" with no slot held, no job waiting and no job ended in idleLaneMinutes
 //   (default 60): nudge it, with its next package or what blocks it. One heartbeat, the super's, nudges; lanes run none.
+import { need } from './config.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
@@ -33,7 +34,7 @@ export function thresholds(cfg = {}) {
 }
 
 /** When the main branch last moved, in ms: its newest first-parent commit (a merge, or a commit the super made there). */
-export function lastMerge(cwd, main = 'main') {
+export function lastMerge(cwd, main) {
   const r = spawnSync('git', ['log', main, '--first-parent', '-1', '--format=%ct'], { cwd, encoding: 'utf8' });
   const s = Number(r.stdout?.trim());
   return r.status === 0 && s ? s * 1000 : null;
@@ -51,7 +52,7 @@ const ago = (ms) => (ms >= HOUR ? `${(ms / HOUR).toFixed(1)} hours` : `${Math.ro
 /** { ok, findings, stuck } for a project at cwd. Every input can be given, for tests. */
 export function beat(cwd, { now = Date.now(), dir = slotDir(), locks = list({ dir }), waits = waitingJobs({ dir }), log = jobLog(dir), mergeAt, cfg = config(cwd), words = laneWords(cwd) } = {}) {
   const t = thresholds(cfg);
-  const merged = mergeAt === undefined ? lastMerge(cwd, cfg.mainBranch ?? 'main') : mergeAt;
+  const merged = mergeAt === undefined ? lastMerge(cwd, need(cfg, 'mainBranch')) : mergeAt;
   const findings = [], stuck = [];
   if (!merged || now - merged > t.noMergeHours * HOUR) findings.push(`no merge on ${cfg.mainBranch ?? 'main'} in ${merged ? ago(now - merged) : 'its history'}: find why`);
   for (const l of locks) {

@@ -9,6 +9,9 @@
     "decisions": { "path": "factory/decisions/", "cite": "by file; principles by number" }
   },
   "work": "work",
+  "sourceAdmission": "none",
+  "skills": { "hosts": [".claude/skills"], "own": [] },
+  "migrations": { "pattern": "^(\\d+)(?=[_\\-.])" },
   "records": "factory/records",
   "commands": {
     "tests": "<the full test command, required at delivery/release checkpoints>",

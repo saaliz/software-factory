@@ -24,7 +24,8 @@ export function isGenerated(file, cfg, firstLine = () => '') {
 export function mergeMain(repo, { dryRun = false, cfg = loadConfig(repo).config, log = console.log,
   stale = () => staleModules(repo, cfg).stale, regen = (mods) => regenerate(repo, cfg, mods) } = {}) {
   const git = gitIn(repo);
-  const main = cfg.mainBranch ?? 'main';
+  const main = cfg.mainBranch;
+  if (!filled(main)) throw new Error('factory/harness.json: the setting "mainBranch" is missing');
   const merged = git('merge', '--no-ff', '--no-commit', main);
   const conflicted = git('diff', '--name-only', '--diff-filter=U').stdout.split(/\r?\n/).filter(Boolean);
   const nothing = /Already up to date/i.test(merged.stdout);

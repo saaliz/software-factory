@@ -157,8 +157,11 @@ export function pre(input, ctx) {
 
   if (command && isOn('mainBranch', config, env)) {
     if (/claim-super\.mjs/.test(command)) { ctx.claim?.(input.session_id); return {}; }
-    const main = config.mainBranch ?? 'main';
-    const why = touchesMain(command, ctx.branch?.(cwd) ?? null, main);
+    const main = config.mainBranch;
+    const named = typeof main === 'string' && main.trim() !== '' && !main.startsWith('<');
+    // with no main branch named nothing can be told apart: every merge and push is refused until it is
+    if (!named && /\bgit\b[^|;&]*\b(merge|push)\b/.test(command)) return deny('factory/harness.json: the setting "mainBranch" is missing: a merge or push cannot be judged without it');
+    const why = named ? touchesMain(command, ctx.branch?.(cwd) ?? null, main) : null;
     if (why) {
       const claim = ctx.readClaim?.(cwd);
       const isSuper = String(env.FACTORY_ROLE ?? '').toLowerCase() === 'super' || (claim && claim.session === input.session_id);

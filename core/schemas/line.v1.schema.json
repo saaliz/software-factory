@@ -33,6 +33,11 @@
       "minLength": 1,
       "description": "One line: what this project is."
     },
+    "rounds": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Failed build rounds before an item goes to the independent audit; 3 when absent."
+    },
     "mainRef": {
       "type": "string",
       "minLength": 1,

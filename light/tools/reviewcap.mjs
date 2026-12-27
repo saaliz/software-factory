@@ -12,6 +12,7 @@
 // the top of the git common dir (shared by every worktree), unless --ledger names one; branch names are compared without refs/heads/ or origin/.
 // A protected pattern matches whole path segments, in any case, from any depth: `*` is any run of characters inside a segment,
 // `**` any run across segments, a trailing `/` a folder. "*acl*" also matches "oracle": the doubt goes to CODE, never to the cap.
+import { loadConfig as loadSettings, filled } from './settings.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -105,9 +106,14 @@ export function classify(paths, config = DEFAULTS, executable = new Set()) {
 }
 
 
-/** The base ref of a review: --base, else origin/HEAD, main or master. */
+/** The base ref of a review: --base, else the main branch the main checkout's settings name (not the reviewed branch's), else origin/HEAD, main or master. */
 export function resolveBase(repo, base) {
   if (base) return base;
+  const named = loadSettings(path.dirname(path.dirname(path.dirname(sharedLedger(repo))))).config.mainBranch;
+  if (filled(named)) {
+    if (git(repo, 'rev-parse', '--verify', '-q', `${named}^{commit}`).status === 0) return named;
+    throw new Error(`no --base given, and the main branch "${named}" is not in this repository`);
+  }
   for (const ref of ['origin/HEAD', 'main', 'master']) if (git(repo, 'rev-parse', '--verify', '-q', `${ref}^{commit}`).status === 0) return ref;
   throw new Error('no --base given and no origin/HEAD, main or master to compare with');
 }

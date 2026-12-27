@@ -2,6 +2,7 @@
   "_": "The line's names for this project: the kit's line tools (factory/tools/verify.mjs first) read every project name from here and hold none. Fill in every <...>; the tools refuse a value still in angle brackets. Schema: factory/schemas/line.v1.schema.json. Check it: node factory/tools/line.mjs",
   "schema": "factory/line@1",
   "project": "<one line: what this project is>",
+  "rounds": 3,
   "mainRef": "main",
   "state": "tmp/state",
   "criterion": {

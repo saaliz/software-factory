@@ -1,0 +1,12 @@
+{
+  "schema": "factory/kit-generic@1",
+  "words": {
+    "project": ["<the project's name>"],
+    "product": ["<the product's name>"],
+    "database": ["<a database name>"],
+    "folder": ["<a machine path, or a folder only this project has>"],
+    "machine": ["<a machine's name>"],
+    "person": ["<a person's name or user name>"]
+  },
+  "projectFiles": ["factory/profile.md", "factory/project.md", "factory/harness.json", "factory/kit-generic.json", "factory/decisions/rules.json"]
+}

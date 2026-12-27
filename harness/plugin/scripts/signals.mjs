@@ -2,14 +2,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { fileURLToPath } from 'node:url';
-import { loadConfig } from './config.mjs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { loadConfig, required as setting, KIT_ROOT } from './config.mjs';
 
-// A project may install a native source-admission adapter at ../../tooling/ops/factory-source-admission.mjs (relative to this file).
-// When it exists, every publication below runs under its guard and A-D registrations need a committed reservation. There is no
-// option to skip it. Projects without the file (generic installs) keep the original unguarded behaviour.
-const adapterUrl = new URL('../../tooling/ops/factory-source-admission.mjs', import.meta.url);
-const adapter = fs.existsSync(adapterUrl) ? await import(adapterUrl.href) : null;
+// A project names its own source-admission adapter in "sourceAdmission" of factory/harness.json (a path from the project's
+// top folder), or says "none". With one, every publication below runs under its guard and A-D registrations need a committed
+// reservation; there is no option to skip it. A project with harness settings must say which: a guard is never dropped
+// because somebody forgot it. Without factory/harness.json (the light profile, the plugin's own copy) there is none.
+const admission = fs.existsSync(path.join(KIT_ROOT, 'factory', 'harness.json')) ? setting('sourceAdmission') : 'none';
+const adapter = admission === 'none' ? null : await import(pathToFileURL(path.join(KIT_ROOT, admission)).href);
 if (adapter && (typeof adapter.guardFactorySource !== 'function' || typeof adapter.assertFactorySourceReserved !== 'function' || typeof adapter.SOURCE_ADMISSION_PROTOCOL !== 'string' || !adapter.SOURCE_ADMISSION_PROTOCOL)) throw Error('Invalid source admission adapter');
 
 /** True when the native adapter is installed: registration then already publishes the snapshot under the guard. */
