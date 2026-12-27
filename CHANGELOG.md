@@ -49,7 +49,7 @@ The kit's tools carried names, folders and dates of the project they were built 
 - There is a short window between the last in-use check and a build trim.
 - A build-only removal does not look for a build folder inside a nested repository.
 - `orphans.mjs --remove`, run by hand, does not search build folders and is not stopped by `applyEnabled`.
-- A secret file outside `secrets/` goes unless its name is protected.
+- A secret file outside `secrets/` goes unless its name is protected: by default `.env*`, `*.pem`, `*.key` and `*.pfx`, and whatever the `protected` setting adds.
 - `node_modules` is not searched before a folder goes, unless `buildOutput` names it.
 - `kitcheck --harness` ignores a failed `git status`. In the kit's own checkout `--generic` needs `folders` set.
 - Some method files still carry trial dates and "the first project".
