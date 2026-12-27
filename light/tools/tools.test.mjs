@@ -22,7 +22,7 @@ const write = (root, text) => fs.writeFileSync(path.join(root, item, 'item.md'),
 const GREEN = 'node -e "process.exit(0)"';
 const PROOF = 'entry :: node --test tests/sealed :: the sign-in check removed from signIn :: not ok 1 - a wrong password is refused';
 const RED = 'node -e "console.log(\'1 failed\'); process.exit(3)"';
-const ITEM = (review = '', release = '') => `# Sign in\n\n## Criteria\n- A teacher signs in with her email\n- A wrong password is refused\n\n## Seal\n\n## Review\n${review}\n\n## Release\n${release}\n`;
+const ITEM = (review = '', release = '') => `# Sign in\n\n## Criteria\n- A member signs in with her email\n- A wrong password is refused\n\n## Seal\n\n## Review\n${review}\n\n## Release\n${release}\n`;
 
 test('a seal holds until a sealed file changes, vanishes or gains a neighbour', () => {
   const root = project();
@@ -81,11 +81,11 @@ test('the gate reads criteria and refuses a bad item file', () => {
   assert.equal(r.ok, false);
   assert.ok(r.reasons.some((x) => /lacks the heading "## Review"/.test(x)));
   assert.ok(r.reasons.some((x) => /no criteria/.test(x)));
-  write(root, ITEM().replace('- A wrong password is refused', '- A teacher signs in with her email'));
+  write(root, ITEM().replace('- A wrong password is refused', '- A member signs in with her email'));
   assert.match(canStart(root, item, 'tests').reasons[0], /written twice/);
   write(root, `## Criteria\n${Array.from({ length: 16 }, (_, i) => `- criterion ${i}`).join('\n')}\n## Seal\n## Review\n## Release\n`);
   assert.match(canStart(root, item, 'tests').reasons[0], /16 criteria/);
-  assert.deepEqual(criteria(sections(ITEM())), ['A teacher signs in with her email', 'A wrong password is refused']);
+  assert.deepEqual(criteria(sections(ITEM())), ['A member signs in with her email', 'A wrong password is refused']);
 });
 
 test('the layered order builds first, then seals the tests, and still refuses review and release without a seal', () => {

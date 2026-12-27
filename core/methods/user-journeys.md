@@ -2,7 +2,7 @@
 
 State: trial on one project since 2026-11-24, review by 2027-01-05
 
-Trial review, 24 December 2026: Journey tests were written for the main journeys and one found a possible access fault (a class teacher receiving another class's report), which was traced and repaired before shipping. Journey files and tests were used through mid-December; some journey clients still publish without a second factor, and no record shows the owner signing the walkthrough. Watch: journey clients kept in step with the sign-in rules.
+Trial review, 24 December 2026: Journey tests were written for the main journeys and one found a possible access fault (one user receiving a report meant for another group), which was traced and repaired before shipping. Journey files and tests were used through mid-December; some journey clients still publish without a second factor, and no record shows the owner signing the walkthrough. Watch: journey clients kept in step with the sign-in rules.
 
 Used by whoever writes requirements or plans a milestone, by test writers, and by whoever signs a release. `node factory/tools/journeys.mjs` checks the files, renders the walkthrough and prints the trace matrix.
 

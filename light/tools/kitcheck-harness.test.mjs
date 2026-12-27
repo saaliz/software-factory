@@ -229,3 +229,21 @@ test('generic: --root checks another folder', () => {
   put(dir, 'factory/tools/b.mjs', '// Ferdinand\n');
   assert.equal(generic(os.tmpdir(), '--root', dir).status, 1);
 });
+
+test('the reference is the project\'s "mainBranch" where it names one; a name that is not there is said, with the flag', () => {
+  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'kitcheck-trunk-')));
+  sh(base, 'init', '-q', '-b', 'trunk');
+  put(base, 'factory/a.txt', 'a\n'); put(base, '.claude/skills/s/SKILL.md', 's\n'); put(base, 'AGENTS.md', 'rules\n');
+  put(base, 'factory/harness.json', '{"harnessPaths":["factory",".claude/skills"]}\n');
+  sh(base, 'add', '-A'); sh(base, 'commit', '-q', '-m', 'one');
+  const none = run(base, '--harness');
+  assert.equal(none.status, 2, none.stdout + none.stderr);
+  assert.match(none.stdout + none.stderr, /no main or master to compare the harness with: name it with --ref <ref>, or set "mainBranch" in factory\/harness\.json/);
+  put(base, 'factory/harness.json', '{"mainBranch":"trunk","harnessPaths":["factory",".claude/skills"]}\n');
+  sh(base, 'add', '-A'); sh(base, 'commit', '-q', '-m', 'two');
+  const named = run(base, '--harness');
+  assert.equal(named.status, 0, named.stdout + named.stderr);
+  assert.equal(named.stdout.trim().split('\n').at(-1), 'HARNESS CURRENT');
+  put(base, 'factory/harness.json', '{"mainBranch":"gone","harnessPaths":["factory",".claude/skills"]}\n');
+  assert.match(run(base, '--harness').stdout + run(base, '--harness').stderr, /the main branch "gone" \(the "mainBranch" setting\) is not in this repository/);
+});

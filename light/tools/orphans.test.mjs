@@ -5,7 +5,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { findings, removeWorktree, mountsIn } from './orphans.mjs';
+import { findings, removeWorktree, mountsIn, mainBranch } from './orphans.mjs';
+import { fileURLToPath } from 'node:url';
 
 const sh = (cwd, ...args) => {
   const r = spawnSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } });
@@ -250,4 +251,25 @@ test('a tracked file edited during the archive copy stops the removal', () => {
   assert.equal(r.removed, false);
   assert.match(r.refused.join(' '), new RegExp(f.replace('.', '\\.')));
   assert.ok(fs.existsSync(wt));
+});
+
+test('the main branch: --main, else the project\'s "mainBranch" setting, else main or master; none found is a message, not a crash', () => {
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'factory-orphans-trunk-')));
+  sh(root, 'init', '-q', '-b', 'trunk');
+  commit(root, 'a');
+  const tool = path.join(path.dirname(fileURLToPath(import.meta.url)), 'orphans.mjs');
+  const run = (...args) => spawnSync(process.execPath, [tool, ...args], { cwd: root, encoding: 'utf8' });
+  const none = run();
+  assert.equal(none.status, 2, none.stdout + none.stderr);
+  assert.match(none.stderr, /^orphans: no main or master branch: pass --main <branch>, or set "mainBranch" in factory\/harness\.json\n$/);
+  assert.equal(run('--main', 'trunk').status, 0);
+  fs.mkdirSync(path.join(root, 'factory'));
+  fs.writeFileSync(path.join(root, 'factory', 'harness.json'), '{"mainBranch":"trunk"}\n');
+  assert.equal(mainBranch(root), 'trunk');
+  assert.equal(run().status, 0);
+  fs.writeFileSync(path.join(root, 'factory', 'harness.json'), '{"mainBranch":"gone"}\n');
+  assert.throws(() => mainBranch(root), /no branch "gone" \(the "mainBranch" setting in factory\/harness\.json\)/);
+  assert.equal(mainBranch(root, 'trunk'), 'trunk');
+  fs.writeFileSync(path.join(root, 'factory', 'harness.json'), '{"mainBranch":"<your main branch>"}\n');
+  assert.throws(() => mainBranch(root), /no main or master branch/);
 });

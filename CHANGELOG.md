@@ -4,6 +4,37 @@ One entry for each release of the kit, newest first. Each says what changed and,
 
 ## Unreleased
 
+### A second project's first day (27 December 2026; not released)
+
+The kit was installed into made-up projects (light and harness, no git, another skills folder, main branches named `trunk` and `develop`, a Python project) and one work item was taken from its form to done with the installed tools alone. The light profile needed nothing. What a newcomer tripped on is repaired here.
+
+**Added**
+- `verify`: a third failure log format, `junit-xml` (`tests.log` in `factory/line.json`): each `<testcase>` holding a `<failure>` or an `<error>`.
+- The harness install writes the kit's folder on this machine to `.claude/settings.local.json`, with `.claude/.gitignore` keeping it out of git; `.claude/settings.json`, the shared file, holds only the plugin switch. With `--marketplace <owner/repo>` the shared file names the repository and no local file is written. A second machine runs the installer again and gets its own local file.
+- `harness/README.md`: which settings are needed before the first session, the first build, a second lane and the first merge, and what reads each.
+- `init.test.mjs`: with `KIT_NOUNS` set, every tracked file of the kit is read for those words (`KIT_NOUNS_SKIP` leaves files out). The CI workflow passes an optional repository secret of that name; unset, the test is skipped.
+- `run-agent.mjs` gives `.local/factory/` a `.gitignore` of its own.
+
+**Changed**
+- `orphans.mjs` and `kitcheck.mjs --harness` read `"mainBranch"` from `factory/harness.json` before they look for `main` or `master`. `orphans.mjs` with no main branch found prints one line and exits 2; it used to end in a stack trace.
+- `init.mjs --upgrade` reads a project as the harness profile only where it holds both `factory/harness.json` and `factory/harness/`; the settings file alone is a light project keeping a few settings there, and it used to be upgraded into a full harness. `--profile` on an upgrade overrides the reading.
+- `quotes.mjs` no longer reads a form's own example (`factory/decisions/<file>.md`) as a citation, so it passes on a fresh install.
+- `disk.mjs` with no settings says where they go; a file of its own sits in the project's top folder.
+- The harness template's sweep examples are no longer in one language's spelling; the installer's closing lines say what to fill first.
+- Four proposals named the two projects the kit grew in, or folders on one machine: they now say "the first project" and "the second project". Examples and test fixtures drawn from one kind of product are replaced.
+
+**What a project must do**
+- Harness profile, installed earlier: `.claude/settings.json` still holds a machine's path. Move its `extraKnownMarketplaces` part to `.claude/settings.local.json`, and add a line `settings.local.json` to `.claude/.gitignore`. Nothing breaks if you do not.
+- Nothing else.
+
+**Not checked.** The JUnit XML reader on a report a test runner wrote itself (the tests use reports written by hand in the shape of two runners'). The local settings file in a live Claude Code session: its settings reference lists both keys as valid in any settings file. Windows and Linux, other than by the kit's CI.
+
+**Left as it is**
+- `council/seats/school.md`, a worked example labelled as one, is still installed.
+- "the first project" and "the second project" in methods, and the trial reviews of 24 December: they are the kit's evidence.
+- `tmp/ci` as the fixed folder for status files and signals, and the default protected names in `factory/review-cap.json`.
+- `THIRD-PARTY.md` names methods by their path in the kit (`core/methods/`), not in a project.
+
 ### Settings instead of one project's facts, and what a second project needed (27 December 2026; not released)
 
 The kit's tools carried names, folders and dates of the project they were built in. They now read them from the project's settings, a second made-up project (`sample.test.mjs`) runs them unchanged, and a check refuses a kit that holds a project's words.

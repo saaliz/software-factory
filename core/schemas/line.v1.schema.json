@@ -149,9 +149,10 @@
         "log": {
           "enum": [
             "xunit-sharded",
-            "node-tap"
+            "node-tap",
+            "junit-xml"
           ],
-          "description": "The failure log format of run.out."
+          "description": "The failure log format of run.out. junit-xml is the JUnit XML report most test runners can write."
         },
         "filter": {
           "type": "object",

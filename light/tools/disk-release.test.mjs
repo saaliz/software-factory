@@ -158,7 +158,7 @@ test('join -> build output only: copies of tracked .sql files go with it, anothe
   put(dir, 'work.cs'); // untracked work does not stop build output, and stays
   put(dir, 'app/bin/init.sql', 'create table a;');
   put(dir, 'app/obj/o.cache');
-  put(dir, 'other/bin/init.sql', 'insert into pupils values (1);');
+  put(dir, 'other/bin/init.sql', 'insert into parcels values (1);');
   commit(dir, 'script.cs', 's');
   put(dir, 'scripts/dist/run.ps1');
   git(dir, 'add', '-f', 'scripts/dist/run.ps1');

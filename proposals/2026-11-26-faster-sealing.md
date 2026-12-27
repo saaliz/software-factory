@@ -1,6 +1,6 @@
 # Faster sealing: one proposal
 
-**Proposed in the School ERP trial, 26 November 2026; not yet accepted there.** Nothing below has been run. It answers the owner's question why sealing took so long.
+**Proposed in the first project's trial, 26 November 2026; not yet accepted there.** Nothing below has been run. It answers the owner's question why sealing took so long.
 
 ## The problem
 

@@ -109,7 +109,7 @@ It reads the results on this machine only: `--dir`, then the collected gate fold
 | File | Shape |
 |---|---|
 | `sealed/sealed-<name>.json` | `{ commit, at, package, rows: [{ code, name, result: passed|failed|not run|deferred, tests }], totals: { criteria, passed, failed, notRun, deferred } }` |
-| `sealed/run.out` | the failure log, in the line's `tests.log` format: `xunit-sharded` or `node-tap` |
+| `sealed/run.out` | the failure log, in the line's `tests.log` format: `junit-xml` (the JUnit XML report your runner writes), `node-tap` or `xunit-sharded` |
 | `quick/quick.json` | `{ commit, result: green|red, steps: [{ step, result }] }` |
 | `qa/last.md` | first line `CLEAR` or `NOT CLEAR`; then `<id> \| CLEAR|NOT CLEAR \| why` lines |
 | `<stage>/receipt-done.txt`, `receipt-failed.txt` | the stage finished; `rc=<n>` |

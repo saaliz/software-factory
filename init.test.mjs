@@ -139,6 +139,26 @@ test('a skill names no one project: its nouns belong in that project, a method m
   assert.deepEqual(found, []);
 });
 
+// The check above reads the installed skills only. This one reads every tracked file of the kit (proposals, tests and this file too),
+// and runs only where the words are given: KIT_NOUNS, comma separated, set in a shell or as a CI secret, so the kit never lists them itself.
+// KIT_NOUNS_SKIP names files to leave out (comma separated); LICENSE is always left out.
+test('the whole kit holds no word of KIT_NOUNS', { skip: !process.env.KIT_NOUNS && 'KIT_NOUNS is not set: nothing to look for' }, () => {
+  const kitRoot = path.dirname(fileURLToPath(import.meta.url));
+  const list = (v) => (v ?? '').split(',').map((w) => w.trim()).filter(Boolean);
+  const words = list(process.env.KIT_NOUNS);
+  const skip = new Set(['LICENSE', ...list(process.env.KIT_NOUNS_SKIP)]);
+  const rx = new RegExp(`(?<![\\p{L}\\p{N}])(${words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})(?![\\p{L}\\p{N}])`, 'iu');
+  const tracked = spawnSync('git', ['-C', kitRoot, 'ls-files', '-z'], { encoding: 'utf8' });
+  assert.equal(tracked.status, 0, 'the kit is read through git: run this in a git checkout');
+  const found = [];
+  for (const f of tracked.stdout.split('\0').filter((x) => x && !skip.has(x))) {
+    const buf = fs.readFileSync(path.join(kitRoot, f));
+    if (buf.subarray(0, 8000).includes(0)) continue;
+    buf.toString('utf8').split(/\r?\n/).forEach((line, i) => { const m = line.match(rx); if (m) found.push(`${f}:${i + 1} "${m[0]}"`); });
+  }
+  assert.deepEqual(found, []);
+});
+
 test('the installed tools walk one work item from the unfilled form to done', () => {
   const target = fresh();
   install(target);
@@ -151,7 +171,7 @@ test('the installed tools walk one work item from the unfilled form to done', ()
   assert.match(r.stderr, /no criteria/);
 
   const fill = (review, release) => fs.writeFileSync(path.join(item, 'item.md'),
-    `# Sign in\n\n## Criteria\n\n- A teacher signs in with her email\n\n## Seal\n\n## Review\n\n${review}\n\n## Release\n\n${release}\n`);
+    `# Sign in\n\n## Criteria\n\n- A member signs in with her email\n\n## Seal\n\n## Review\n\n${review}\n\n## Release\n\n${release}\n`);
   fill('<!-- empty -->', '<!-- empty -->');
   // A new install builds in layers: the build first, then the sealed tests.
   assert.equal(fs.readFileSync(path.join(target, 'factory', 'build-order'), 'utf8').trim(), 'layered');
@@ -213,7 +233,13 @@ test('the harness profile installs the light one and the harness, and the light 
   for (const k of ['mergeCheck', 'generated', 'merge', 'sweep', 'lanes']) assert.ok(cfg[k], k);
   const settings = JSON.parse(fs.readFileSync(path.join(target, '.claude', 'settings.json'), 'utf8'));
   assert.equal(settings.enabledPlugins[PLUGIN], true);
-  assert.equal(settings.extraKnownMarketplaces['software-factory'].source.source, 'directory');
+  // The shared file holds no machine's path: the kit's folder here is in the local file, which git ignores.
+  assert.equal(settings.extraKnownMarketplaces, undefined);
+  const kitHere = path.dirname(fileURLToPath(import.meta.url)).split(path.sep).join('/');
+  assert.ok(!fs.readFileSync(path.join(target, '.claude', 'settings.json'), 'utf8').includes(kitHere));
+  const local = JSON.parse(fs.readFileSync(path.join(target, '.claude', 'settings.local.json'), 'utf8'));
+  assert.deepEqual(local.extraKnownMarketplaces['software-factory'].source, { source: 'directory', path: kitHere });
+  assert.match(fs.readFileSync(path.join(target, '.claude', '.gitignore'), 'utf8'), /^settings\.local\.json$/m);
   assert.ok(!plan().some(([to]) => to.startsWith('factory/harness')));
 });
 
@@ -226,8 +252,22 @@ test('a harness install never overwrites: an existing settings.json is kept, and
   assert.equal(r.status, 0);
   assert.match(r.stdout, /settings\.json was already there[\s\S]*"repo": "someone\/factory"/);
   assert.equal(fs.readFileSync(path.join(target, '.claude', 'settings.json'), 'utf8'), '{"mine":true}\n');
-  const again = install(target, { profile: 'harness' });
+  const again = install(target, { profile: 'harness', marketplace: 'someone/factory' });
   assert.equal(again.written.length, 0);
+});
+
+test('a harness named by repository writes no local file; a second machine gets only its own local file', () => {
+  const byRepo = fresh();
+  install(byRepo, { profile: 'harness', marketplace: 'someone/factory' });
+  assert.ok(!fs.existsSync(path.join(byRepo, '.claude', 'settings.local.json')));
+  assert.equal(JSON.parse(fs.readFileSync(path.join(byRepo, '.claude', 'settings.json'), 'utf8')).extraKnownMarketplaces['software-factory'].source.repo, 'someone/factory');
+  const target = fresh();
+  install(target, { profile: 'harness' });
+  spawnSync('git', ['init', '-q'], { cwd: target });
+  const ignored = spawnSync('git', ['check-ignore', '.claude/settings.local.json'], { cwd: target, encoding: 'utf8' });
+  assert.equal(ignored.status, 0, 'git ignores the local settings file');
+  fs.rmSync(path.join(target, '.claude', 'settings.local.json')); // what a fresh clone on another machine lacks
+  assert.deepEqual(install(target, { profile: 'harness' }).written, ['.claude/settings.local.json']);
 });
 
 test('the guards are project files too: an agent other than Claude Code runs the installed copy from its own hook file', () => {
@@ -681,4 +721,29 @@ test('every method the kit ships says its state, and none is past its review dat
   const methods = fs.readdirSync(dir).filter((n) => n.endsWith('.md') && n !== 'README.md').map((n) => [n, fs.readFileSync(path.join(dir, n), 'utf8')]);
   assert.ok(methods.length >= 30);
   assert.deepEqual(methodStateProblems(methods, new Date().toISOString().slice(0, 10)), []);
+});
+
+test('a light project that keeps a few settings in factory/harness.json is upgraded as light; --profile harness says otherwise', async (t) => {
+  if (spawnSync('git', ['--version']).status !== 0) return t.skip('no git on this machine');
+  const k = await kitCopy(t);
+  const target = fresh();
+  k.mod.install(target);
+  fs.writeFileSync(path.join(target, 'factory/harness.json'), '{"mainBranch":"trunk"}\n');
+  fs.appendFileSync(path.join(k.dir, 'light/tools/gate.mjs'), '\n// the KIT, version two\n');
+  k.git('add', '-A'); k.git('commit', '-q', '-m', 'v2');
+  const r = k.mod.upgrade(target);
+  assert.equal(r.profile, 'light');
+  assert.equal(r.settingsOnly, true);
+  assert.ok(r.updated.includes('factory/tools/gate.mjs'));
+  assert.ok(!fs.existsSync(path.join(target, 'factory/harness')), 'no harness folder was added');
+  assert.ok(!fs.existsSync(path.join(target, 'factory/tools/slots.mjs')), 'no harness tool was added');
+  assert.equal(text(target, 'factory/harness.json'), '{"mainBranch":"trunk"}\n');
+  const asked = k.mod.upgrade(target, { profile: 'harness', dryRun: true });
+  assert.equal(asked.profile, 'harness');
+  assert.ok(asked.added.includes('factory/tools/slots.mjs'));
+  const full = fresh();
+  k.mod.install(full, { profile: 'harness' });
+  const h = k.mod.upgrade(full, { dryRun: true });
+  assert.equal(h.profile, 'harness');
+  assert.equal(h.settingsOnly, false);
 });

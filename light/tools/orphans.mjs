@@ -17,6 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { sections } from './criteria.mjs';
 import { windowsProcessesIn } from './windows-processes.mjs';
 import { withLock, writeAtomic } from './lockfile.mjs';
+import { loadConfig, filled } from './settings.mjs';
 
 const DAY = 86_400_000;
 // One spelling per folder: a path through a link (macOS /var), in a Windows short name (RUNNER~1) or in another case is the same folder.
@@ -26,10 +27,13 @@ const git = (root, args) => {
   return { ok: r.status === 0, out: (r.stdout ?? '').trim() };
 };
 
+/** The main branch: --main, else the project's "mainBranch" setting, else main or master. */
 export function mainBranch(root, named) {
-  for (const b of named ? [named] : ['main', 'master']) if (git(root, ['rev-parse', '--verify', '--quiet', `refs/heads/${b}`]).ok) return b;
-  throw new Error(named ? `no branch "${named}"` : 'no main or master branch: pass --main <branch>');
+  const set = named ?? settingMain(root);
+  for (const b of set ? [set] : ['main', 'master']) if (git(root, ['rev-parse', '--verify', '--quiet', `refs/heads/${b}`]).ok) return b;
+  throw new Error(set ? `no branch "${set}"${named ? '' : ' (the "mainBranch" setting in factory/harness.json)'}` : 'no main or master branch: pass --main <branch>, or set "mainBranch" in factory/harness.json');
 }
+const settingMain = (root) => { try { const v = loadConfig(root).config.mainBranch; return filled(v) ? v : undefined; } catch { return undefined; } };
 
 export function ledger(root) {
   const f = path.join(root, 'factory', 'branches.json');
@@ -267,19 +271,21 @@ export function removeWorktree(root, wtPath, { main, dryRun = false, noDocker = 
 }
 
 if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const args = process.argv.slice(2);
-  const opt = (n) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : undefined; };
-  if (args.includes('--remove')) {
-    const r = removeWorktree(process.cwd(), opt('--remove'), { main: opt('--main'), dryRun: args.includes('--dry-run'), noDocker: args.includes('--no-docker') });
-    r.notes.forEach((n) => console.log(`note: ${n}`));
-    if (r.refused.length) { console.log('refused:'); r.refused.forEach((x) => console.log(`- ${x}`)); process.exit(1); }
-    console.log(`${args.includes('--dry-run') ? 'would archive' : 'archived'} ${r.archived.length} file(s) to ${r.archiveDir}`);
-    console.log(args.includes('--dry-run') ? 'would remove the worktree (dry run: nothing changed)' : 'removed');
-    process.exit(0);
-  }
-  const f = findings(process.cwd(), { main: opt('--main'), idleDays: Number(opt('--idle') ?? 3) });
-  if (args.includes('--json')) console.log(JSON.stringify(f, null, 2));
-  else if (!f.length) console.log('no orphans');
-  else { f.forEach((x) => console.log(`${x.kind}\t${x.name}\t${x.suggest}`)); console.log(`\n${f.length} findings; nothing was deleted`); }
-  process.exit(f.length ? 1 : 0);
+  try {
+    const args = process.argv.slice(2);
+    const opt = (n) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : undefined; };
+    if (args.includes('--remove')) {
+      const r = removeWorktree(process.cwd(), opt('--remove'), { main: opt('--main'), dryRun: args.includes('--dry-run'), noDocker: args.includes('--no-docker') });
+      r.notes.forEach((n) => console.log(`note: ${n}`));
+      if (r.refused.length) { console.log('refused:'); r.refused.forEach((x) => console.log(`- ${x}`)); process.exit(1); }
+      console.log(`${args.includes('--dry-run') ? 'would archive' : 'archived'} ${r.archived.length} file(s) to ${r.archiveDir}`);
+      console.log(args.includes('--dry-run') ? 'would remove the worktree (dry run: nothing changed)' : 'removed');
+      process.exit(0);
+    }
+    const f = findings(process.cwd(), { main: opt('--main'), idleDays: Number(opt('--idle') ?? 3) });
+    if (args.includes('--json')) console.log(JSON.stringify(f, null, 2));
+    else if (!f.length) console.log('no orphans');
+    else { f.forEach((x) => console.log(`${x.kind}\t${x.name}\t${x.suggest}`)); console.log(`\n${f.length} findings; nothing was deleted`); }
+    process.exit(f.length ? 1 : 0);
+  } catch (e) { console.error(`orphans: ${e.message}`); process.exit(2); }
 }

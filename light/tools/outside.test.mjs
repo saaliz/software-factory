@@ -16,7 +16,7 @@ test('a summary with a path, a secret, too many words or nothing in it is refuse
   assert.match(summaryProblems('It lives in D:\\Projects\\app.')[0], /names a file/);
   assert.match(summaryProblems(`The key is sk-${'a'.repeat(24)}`).join(' '), /secret/);
   assert.match(summaryProblems('word '.repeat(401))[0], /401 words/);
-  assert.match(summaryProblems('Ask the head at head@school.example about it.')[0], /looks like a contact \(head@school\.example\)/);
+  assert.match(summaryProblems('Ask the lead at lead@shop.example about it.')[0], /looks like a contact \(lead@shop\.example\)/);
   assert.match(summaryProblems('Her mother can be reached on +974 5550 1234 today.')[0], /looks like a contact/);
   assert.deepEqual(summaryProblems('It cost 574,000 tokens across 8 sessions, 47,000 to 89,000 each, on 2026-11-13.'), []);
   assert.match(summaryProblems('   ')[0], /empty/);

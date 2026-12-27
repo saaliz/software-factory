@@ -64,7 +64,7 @@ export function loadSettings({ cwd = process.cwd(), file } = {}) {
     for (let d = path.resolve(cwd); ; d = path.dirname(d)) {
       const f = path.join(d, 'factory', 'harness.json');
       if (fs.existsSync(f)) { root = d; text = fs.readFileSync(f, 'utf8'); break; }
-      if (path.dirname(d) === d) throw new Error('no factory/harness.json here or above: name a settings file with --settings');
+      if (path.dirname(d) === d) throw new Error('no factory/harness.json here or above: put the "disk" part there (factory/methods/machine-capacity.md, Disk), or in a file of its own in the top folder of the project, named with --settings <file> (its paths are read from the folder of that file)');
     }
   }
   const disk = JSON.parse(text).disk;

@@ -11,7 +11,7 @@ const project = () => {
   fs.mkdirSync(path.join(root, 'factory', 'decisions'), { recursive: true });
   fs.mkdirSync(path.join(root, 'work', '01-sign-in'), { recursive: true });
   fs.writeFileSync(path.join(root, 'factory', 'decisions', '2026-11-24-scope.md'),
-    'The owner\'s decision · 2026-11-24 · scope\n\nAsked: "Approve the whole plan?"\n\nConfirmed by: Ammar, 2026-11-24, Approve the breakdown\n');
+    'The owner\'s decision · 2026-11-24 · scope\n\nAsked: "Approve the whole plan?"\n\nConfirmed by: Dana, 2026-11-24, Approve the breakdown\n');
   return root;
 };
 const page = (root, text) => fs.writeFileSync(path.join(root, 'work', '01-sign-in', 'item.md'), text);
@@ -41,4 +41,11 @@ test('a missing decision file, or one with no Confirmed by line, fails', () => {
 
 test('only the Confirmed by lines hold owner words', () => {
   assert.deepEqual(ownerWords('Asked: "x"\nConfirmed by: the owner, 2026-11-24, Yes, apply them\n'), ['the owner, 2026-11-24, Yes, apply them']);
+});
+
+test('a form that shows how to cite, with a placeholder for the file, is not a citation', () => {
+  const root = project();
+  fs.mkdirSync(path.join(root, 'factory', 'council'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'factory', 'council', 'decision.md'), 'A page that quotes them writes `"<words>" (factory/decisions/<file>.md)`.\n');
+  assert.deepEqual(check(root), []);
 });

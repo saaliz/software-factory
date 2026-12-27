@@ -15,7 +15,7 @@ function project(files) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'factory-sources-'));
   const all = {
     'factory/harness.json': JSON.stringify(cfg),
-    'docs/product/sign-in.md': '# Sign in\n\nREQ-1 A teacher signs in.\nREQ-2 A wrong password is refused.\n',
+    'docs/product/sign-in.md': '# Sign in\n\nREQ-1 A member signs in.\nREQ-2 A wrong password is refused.\n',
     'docs/design/sign-in.md': '# Sign in\n\n## Endpoints\n\n## Rules\n',
     ...files,
   };
