@@ -23,10 +23,10 @@ test('a fresh install writes the entry files, the skills, the methods and the to
     assert.ok(fs.existsSync(path.join(target, f)), f);
   }
   assert.ok(!written.some((f) => f.endsWith('.test.mjs')), 'the kit keeps its own tests');
-  // The skills fold: ten skills and the council, in both destinations; the steps and the layers are the factory skill's references.
+  // The skills fold: the council, eleven scenario skills and the factory skill, in both destinations; the steps and the layers are the factory skill's references.
   for (const dest of ['factory/skills', '.claude/skills']) {
-    assert.deepEqual(fs.readdirSync(path.join(target, dest)).sort(), ['builder', 'coding', 'council', 'factory', 'factory-onboard', 'planning', 'product-manager', 'project-manager', 'review', 'testing', 'verify', 'writing-for-agents']);
-    assert.deepEqual(fs.readdirSync(path.join(target, dest, 'factory/references')).sort(), ['backend', 'backend.md', 'build.md', 'business-logic.md', 'integrate.md', 'migrations.md', 'orchestrate.md', 'process.md', 'release.md', 'review.md', 'sealed-tests.md', 'seams.md', 'slice-tickets.md', 'spec.md']);
+    assert.deepEqual(fs.readdirSync(path.join(target, dest)).sort(), ['builder', 'coding', 'council', 'data-coordinator', 'design', 'factory', 'planning', 'product-manager', 'project-manager', 'review', 'testing', 'verify', 'writing-for-agents']);
+    assert.deepEqual(fs.readdirSync(path.join(target, dest, 'factory/references')).sort(), ['backend', 'backend.md', 'build.md', 'business-logic.md', 'integrate.md', 'migrations.md', 'onboard', 'onboard.md', 'orchestrate.md', 'process.md', 'release.md', 'review.md', 'sealed-tests.md', 'seams.md', 'slice-tickets.md', 'spec.md']);
     assert.equal(fs.readdirSync(path.join(target, dest, 'factory/references/backend')).length, 5);
   }
 });
@@ -65,7 +65,7 @@ test('portable and selected host installs include complete skills and their refe
       assert.equal(new Set(result.written).size, result.written.length, 'no duplicate destinations');
       assert.ok(fs.existsSync(path.join(target, 'factory/project.md')));
       for (const relative of ['factory/SKILL.md', 'council/SKILL.md', 'factory/references/process.md', 'factory/references/orchestrate.md',
-        'factory-onboard/references/interview.md', 'factory-onboard/references/council-selection.md',
+        'factory/references/onboard.md', 'factory/references/onboard/interview.md', 'factory/references/onboard/council-selection.md',
         'factory/references/seams.md', 'factory/references/integrate.md', 'factory/references/migrations.md', 'factory/references/slice-tickets.md',
         'factory/references/business-logic.md', 'factory/references/backend.md', 'factory/references/backend/data-and-consistency.md']) {
         const canonical = fs.readFileSync(path.join(target, 'factory/skills', relative));
@@ -100,7 +100,7 @@ test('discovery destinations reject path traversal and malformed CLI options wri
   }
   const r = run(target, cli, '.', '--skills-dir', 'none');
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /factory-onboard/);
+  assert.match(r.stdout, /references\/onboard\.md/);
   assert.ok(fs.existsSync(path.join(target, 'factory/skills/factory/SKILL.md')));
 });
 

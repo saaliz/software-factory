@@ -4,6 +4,35 @@ One entry for each release of the kit, newest first. Each says what changed and,
 
 ## Unreleased
 
+### Settings instead of one project's facts, and what a second project needed (27 December 2026; not released)
+
+The kit's tools carried names, folders and dates of the project they were built in. They now read them from the project's settings, a second made-up project (`sample.test.mjs`) runs them unchanged, and a check refuses a kit that holds a project's words.
+
+**Added**
+- `kitcheck.mjs --generic`, with `factory/kit-generic.json` (your project's names, databases, folders, machines and people). It refuses while a word is still a `<placeholder>`.
+- `skills.mjs`: `factory/skills` is the one source; the host copies are written from it and a hand edit is named.
+- Skills `design` (tables, permissions, connections, screens and words before a build, with an audit) and `data-coordinator` (one owner for migrations and shared data). A task-contract template for `writing-for-agents`.
+- Disk clean-up: whole finished work folders, build output after a join, ownership from a ledger, results copied out before a folder goes, an optional tracker (`methods/machine-capacity.md`, Disk). Removal stays **off** unless `"applyEnabled": true`.
+- `rounds` in `factory/line.json` (3 when absent).
+- The orphan report asks about containers once, and a container that ends during the question no longer keeps every folder.
+- In the skills: fixing a test run's failures by cause (`verify`), "done means the effect, not the call" (`builder`), a permission per action (`planning`, `coding`).
+
+**Changed**
+- Onboarding is no longer a skill of its own: `factory/skills/factory/references/onboard.md` (with `onboard/`).
+- `guard.mjs`, `heartbeat.mjs`, `merge.mjs`, `merge-check.mjs`, `merge-main.mjs`, `sources.mjs` and `sweep.mjs` no longer assume the main branch is `main`: without `mainBranch` they refuse.
+- `signals.mjs` no longer looks for a source-admission file at a fixed path.
+
+**What a project must do**
+- Harness profile, before the next run: add to `factory/harness.json` `"mainBranch"` if absent, `"sourceAdmission": "none"` (or the path of your adapter), `"skills": { "hosts": [".claude/skills"] }`. Without `sourceAdmission` the signal scripts refuse to start. `migrations.pattern` is needed only where your migration files are not numbered by leading digits.
+- A project that had the source-admission adapter at the old fixed path must name it in `sourceAdmission`, or its guard is off on the light profile.
+- Remove the old `factory-onboard` skill folders; the upgrade lists them.
+- For the generic check: fill `factory/kit-generic.json` (copy it from `core/kit-generic.template.json`).
+
+**Not included, because it is not finished or needs more than the kit holds**
+- The work tracker and its approval rule: four of its tests failed and it waits for an independent audit.
+- The branch join and ship commands, and the tools for branch records and recorded work-folder loans: they build on a project's own store and are not yet generic. The disk clean-up's `tracker` and `ownership` settings expect records the kit does not write.
+- The project-specific test-run driver that sat beside the `verify` skill; `verify.mjs` stays the kit's driver.
+
 ### A disk budget (24 December 2026; not released)
 
 Agents that work side by side each hold a full copy of the repository and each build leaves output behind; nothing measured the disk, so it was noticed when a job failed. Nothing here acts in a project with no `disk` setting in `factory/harness.json`.

@@ -122,6 +122,7 @@ export function plan({ profile = 'light', marketplace, skillsDir = '.claude/skil
     ['factory/skill-jobs.json', { from: 'core/skill-jobs.template.json' }],
     ['factory/skill-jobs.example.json', { from: 'core/skill-jobs.example.json' }],
     ['factory/line.json', { from: 'core/line.template.json' }],
+    ['factory/kit-generic.json', { from: 'core/kit-generic.template.json' }],
     ['factory/decisions/cannot-fail.example.json', { from: 'core/cannot-fail.example.json' }],
     ['factory/review-cap.json', { from: 'core/review-cap.json' }],
     ['factory/council/SEATS.md', { from: 'council/SEATS.template.md' }],
@@ -168,7 +169,7 @@ export function install(target, { dryRun = false, profile, marketplace, skillsDi
 
 // What the installer writes from a template for the project to fill in or own: an upgrade never touches these.
 const PROJECT_OWNED = new Set(['AGENTS.md', 'CLAUDE.md', 'factory/project.md', 'factory/affected.json', 'factory/checks.json', 'factory/wiring.json', 'factory/skill-jobs.json', 'factory/process.json', 'factory/line.json', 'factory/council/SEATS.md',
-  'factory/review-cap.json', 'factory/harness.json', '.claude/settings.json']);
+  'factory/review-cap.json', 'factory/harness.json', 'factory/kit-generic.json', '.claude/settings.json']);
 const norm = (buf) => (buf && !buf.subarray(0, 8000).includes(0) ? Buffer.from(buf.toString('utf8').replace(/\r\n/g, '\n')) : buf);
 const same = (a, b) => Boolean(a && b) && Buffer.compare(norm(a), norm(b)) === 0;
 const kitGit = (...args) => { const r = spawnSync('git', ['-C', kit, ...args], { encoding: 'utf8' }); return { ok: r.status === 0, out: (r.stdout ?? '').trim() }; };
@@ -358,7 +359,7 @@ if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process
   console.log(`${dryRun ? 'would write' : 'wrote'} ${written.length} files${written.length ? `:\n  ${written.join('\n  ')}` : ''}`);
   if (kept.length) console.log(`kept ${kept.length} already there, untouched:\n  ${kept.join('\n  ')}`);
   if (kept.includes('AGENTS.md')) console.log('AGENTS.md was already there: merge in the rules from core/AGENTS.template.md by hand.');
-  if (!dryRun && written.length) console.log('\nNext: ask your agent to read factory/skills/factory-onboard/SKILL.md and start the interview. It captures factory/project.md, selects your council and prepares the first journey. Existing files are kept: review the kept list when upgrading.');
+  if (!dryRun && written.length) console.log('\nNext: ask your agent to read factory/skills/factory/references/onboard.md and start the interview. It captures factory/project.md, selects your council and prepares the first journey. Existing files are kept: review the kept list when upgrading.');
   if (!dryRun) console.log('At first start or takeover, the project orchestration chat registers and verifies its own heartbeat using factory/methods/project-heartbeat.md.');
   if (profile === 'harness') {
     if (kept.includes('.claude/settings.json')) console.log(`.claude/settings.json was already there: add these keys to it by hand:\n${harnessSettings(marketplace)}`);

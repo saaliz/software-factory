@@ -34,7 +34,7 @@ What is proven, as of 30 November 2026:
 | | Light harness and strong skills | Harness |
 |---|---|---|
 | Who drives | One person, one session at a time | A super orchestrator over lane orchestrators; workers are subagents |
-| Where the process lives | Ten portable skills (eight scenario skills, the `factory` skill, which holds a reference for each of the five steps and for the process, orchestration, ticket-cutting and layer work, and the onboarding skill), each loading only when called, with references loaded as needed | The same skills plus supervision scripts, the super's rules, a brief per step, records and an optional Claude Code plugin (six agents, three skills, six hooks) |
+| Where the process lives | Thirteen portable skills: the council, eleven scenario skills and the `factory` skill, which holds a reference for onboarding, each of the five steps, the process, orchestration, ticket-cutting and layer work, each loading only when called, with references loaded as needed | The same skills plus supervision scripts, the super's rules, a brief per step, records and an optional Claude Code plugin (six agents, three skills, six hooks) |
 | Scripts | The gate, the seal, the token counter, a way to ask another maker's model, the criteria check, the journey check with its walkthrough and trace matrix, the orphan-branch report, the disk report, and the owner-quote check | Those, plus machine slots for CI and heavy jobs, a runner for test suites side by side, a heartbeat judged by merges that nudges idle lanes, a throughput measure, a measure of who waited on whom, a sources check, the merge check, the super's merge and a lane's merge of the main branch, one package's sealed tests, a sweep before review, a lessons file, and the interfaces of a scaffold and contract tests |
 | Fits | A solo builder or a small product | Concurrent work with clear ownership, resumable supervision and a team |
 | In this repository | **Yes: `light/`, installable now** | **Yes: `harness/`, installable now** with `--profile harness`; built, mostly not yet run outside its first project |
@@ -53,8 +53,12 @@ Four steps; the kit is generic, and everything about your project goes in files 
 
 1. **Copy.** `node init.mjs path/to/your/project` (add `--profile harness` for concurrent lanes). It copies the kit's skills, methods, tools and forms into `factory/` and never overwrites a file.
 2. **Fill the profile.** Fill `AGENTS.md` (sections 1 and 5, rule 3 and the off-limits line) and `factory/project.md`. For the project manager, copy `factory/skills/project-manager/profile-template.md` to `factory/profile.md` and fill it: machines, heavy slots, writers, protected areas, owner-only decisions, report times, handover threshold. Nothing project-specific belongs in a skill; change the profile instead.
-3. **Run onboarding.** Tell your agent: "Read factory/skills/factory-onboard/SKILL.md" (the exact prompt is under Start below). It interviews you, writes the council to `factory/council/SEATS.md` and prepares the first journey. The seat files under `council/seats/` are worked examples, not defaults.
+3. **Run onboarding.** Tell your agent: "Read factory/skills/factory/references/onboard.md" (the exact prompt is under Start below). It interviews you, writes the council to `factory/council/SEATS.md` and prepares the first journey. The seat files under `council/seats/` are worked examples, not defaults.
 4. **Start the first work item** with the `factory` skill's `references/spec.md`; `node factory/tools/gate.mjs work/NN-words` always says what comes next.
+
+## Your project's facts stay yours
+
+The kit holds no project's names, folders or databases. The tools read them from files you own, mostly `factory/harness.json` and `factory/line.json`; a harness setting a tool cannot work without is refused by name. Fill `factory/kit-generic.json` with your project's words and `node factory/tools/kitcheck.mjs --generic` lists each place where one of them has got into the kit's files. `sample.test.mjs` installs the kit into a second, made-up project and runs it from that project's settings alone. With harness settings, `skills.mjs` writes the host copies of the skills from `factory/skills`.
 
 ## Start
 
@@ -70,7 +74,7 @@ node init.mjs path/to/your/project
 
 It never overwrites a file. It writes `AGENTS.md` and `CLAUDE.md` if absent, `factory/` (profile, skills and references, methods, tools, forms, council and decisions), `.claude/skills/` discovery copies and `work/`. Start the agent with:
 
-> Read factory/skills/factory-onboard/SKILL.md. Help me define what I want to build, ask the questions you need, and create the expert council appropriate to this project.
+> Read factory/skills/factory/references/onboard.md. Help me define what I want to build, ask the questions you need, and create the expert council appropriate to this project.
 
 Onboarding uses short question rounds, reuses facts already in the repository, and records unknowns. It selects seats from user needs and risks rather than an industry template. It fills the project profile, sources, commands and council, then prepares a first journey for the `factory` skill's `references/spec.md`.
 
@@ -98,7 +102,7 @@ Existing installs keep their files when the installer is run again: it adds what
 | Purpose | Skills |
 |---|---|
 | How the factory works | `factory` |
-| Ask questions and form the council | `factory-onboard`, `council` |
+| Ask questions and form the council | `factory` (`references/onboard.md`), `council` |
 | How coordination and process work | `references/orchestrate.md`, `references/process.md` |
 | Define and implement an item | `references/spec.md`, `references/build.md` |
 | Cut a milestone into tickets, facts checked first | `references/slice-tickets.md` |
@@ -142,7 +146,7 @@ node factory/tools/tokens.mjs --by session
 
 ## Status without a model
 
-A project's scripts write its status as JSON against `core/schemas/` (progress, lanes, pulse, walks, decisions; version 1), and `pm/` shows it: the swimlane board, the pulse with its alarms, progress by module with a burn-up, trends per cut and the decisions waiting on the owner. It is a small read-only Node app run with `docker compose -f pm/compose.yaml up -d --build`, on port 5190; see `pm/README.md`. New on 24 November 2026; its first project is the second project's School ERP.
+A project's scripts write its status as JSON against `core/schemas/` (progress, lanes, pulse, walks, decisions; version 1), and `pm/` shows it: the swimlane board, the pulse with its alarms, progress by module with a burn-up, trends per cut and the decisions waiting on the owner. It is a small read-only Node app run with `docker compose -f pm/compose.yaml up -d --build`, on port 5190; see `pm/README.md`. New on 24 November 2026, in use on one project.
 
 **Shared status for any factory (proposed, 25 November 2026).** A study of six factories on one machine and about twenty on GitHub found that none of the public ones publishes a status format another tool can write. `proposals/2026-11-25-shared-status.md` proposes one status writer with an adapter per shape of status, and three things to borrow from andon and dark-factory. Not yet run; it waits for the owner.
 
