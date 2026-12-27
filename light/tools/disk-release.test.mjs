@@ -353,3 +353,39 @@ test('unknown ignored content keeps the folder, by every way through disk.mjs; w
   const [gone] = go(w, dir);
   assert.equal(gone.why, null, gone.why);
 });
+
+// ------------------------------------------------------------------ what a build folder, a setting or an unreadable check may hide
+
+const inBuild = [
+  ['an .sql dump', 'bin/customers.sql', /database, dump or mail/],
+  ['a secrets folder', 'bin/secrets/key.pem', /secrets or evidence/],
+  ['an evidence folder', 'obj/evidence/shot.png', /secrets or evidence/],
+  ['a _before_ copy', 'dist/users_before_fix.csv', /_before_/],
+  ['a protected name', 'bin/x/keepme.txt', /protected/],
+];
+for (const [what, file, why] of inBuild) {
+  test(`build folder: ${what} under it keeps the whole folder`, () => {
+    const w = world();
+    const dir = w.folder('hid');
+    put(dir, file);
+    const [r] = go(w, dir);
+    assert.match(String(r.why), why);
+    assert.equal(fs.existsSync(path.join(dir, file)), true);
+  });
+}
+
+test('build folder: its test results are saved before the folder goes, whole or build output only', () => {
+  for (const builds of [false, true]) {
+    const w = world();
+    const dir = w.folder('logs');
+    put(dir, 'bin/TestResults/run.log', 'the run');
+    put(dir, 'obj/other.log', 'another');
+    const head = git(dir, 'rev-parse', 'HEAD');
+    const rows = go(w, dir, { builds });
+    assert.deepEqual(rows.map((r) => r.why), rows.map(() => null));
+    const kept = path.join(w.top, 'evidence', `logs-${head.slice(0, 12)}`);
+    assert.equal(fs.readFileSync(path.join(kept, 'bin', 'TestResults', 'run.log'), 'utf8'), 'the run');
+    assert.equal(JSON.parse(fs.readFileSync(path.join(kept, 'saved-results.json'), 'utf8')).files.length, 2);
+  }
+});
+

@@ -326,9 +326,6 @@ function stored(dir) {
 
 // ------------------------------------------------------------------ what may never go
 
-/** Database, dump and mail files other than .sql: tracked migrations are copied into build output as .sql. */
-const RISKY_IN_BUILD = /\.(dump|bak|backup|mdf|ldf|sqlite3?|db|mbox|eml|pst|pgdump)$/i;
-
 /** Every file under p (p itself when it is one), links included and never followed. */
 function filesUnder(p, out = []) {
   const st = fs.lstatSync(p, { throwIfNoEntry: false });
@@ -361,8 +358,33 @@ function riskyInBuild(dir, files) {
   return files.filter((f) => !copy(f));
 }
 
-/** Why the folder holds something that no removal may take, among its ignored and untracked files, or null. */
-export function folderContent(S, dir, { builds = [] } = {}) {
+/**
+ * One build folder, file by file: { why, results }. why: it holds something no removal may take. results: its test results
+ * (relative to the work folder), to be saved first. Files git tracks are in the repository and are not judged.
+ */
+export function judgeBuild(S, dir, build) {
+  const no = (why) => ({ why, results: [] });
+  const tracked = git(dir, ['ls-files', '-z', '--', path.relative(dir, build)]);
+  if (!tracked.ok) return no('git could not say whether it holds tracked files');
+  const have = new Set(tracked.out.split('\0').filter(Boolean).map((p) => fold(path.join(dir, p))));
+  let files;
+  try { files = filesUnder(build).filter((f) => !have.has(fold(f.path))); } catch { return no('holds a folder that could not be read'); }
+  const risky = riskyInBuild(dir, files.map((f) => f.path).filter((p) => RISKY.test(path.basename(p))));
+  if (risky.length) return no(`holds a database, dump or mail file (${path.relative(dir, risky[0]).split(path.sep).join('/')})`);
+  const matches = nameMatcher(S.disk.protected ?? []), sort = sorter(S.disk), results = [];
+  for (const f of files) {
+    const rel = path.relative(dir, f.path).split(path.sep).join('/');
+    if (f.link) return no(`holds a link (${rel}): never followed`);
+    if (/_before_/i.test(rel)) return no(`holds a "_before_" copy (${rel})`);
+    if (/(^|\/)(secrets|evidence)\//i.test(rel)) return no(`holds secrets or evidence (${rel})`);
+    if (matches && rel.split('/').some(matches)) return no(`holds a protected name (${rel})`);
+    if (sort(rel) === 'results') results.push(rel);
+  }
+  return { why: null, results };
+}
+
+/** Why the folder holds something that no removal may take, among its build, ignored and untracked files, or null. */
+export function folderContent(S, dir) {
   const names = [...new Set([...S.disk.roots.flatMap((r) => r.buildOutput ?? []), 'node_modules'])];
   const listed = spawnSync('git', ['status', '--porcelain', '-z', '--ignored', '--untracked-files=all', '--', '.', ...names.map((n) => `:(exclude,glob)**/${n}/**`)],
     { cwd: dir, encoding: 'utf8', maxBuffer: 1 << 28 });
@@ -382,8 +404,13 @@ export function folderContent(S, dir, { builds = [] } = {}) {
       else if (kind === 'unknown') unknown.push(rel);
     }
   }
-  const inBuild = builds.flatMap((b) => b.risky).find((f) => RISKY_IN_BUILD.test(f));
-  if (inBuild) return no(`holds a database, dump or mail file (${path.relative(dir, inBuild)})`);
+  // git status leaves the build folders out above, so each is walked here: nothing in one goes unseen.
+  const outputs = walk(dir, { builds: new Set(S.disk.roots.flatMap((r) => r.buildOutput ?? [])) }).builds;
+  for (const b of outputs) {
+    const inner = judgeBuild(S, dir, b.path);
+    if (inner.why) return no(inner.why);
+    results.push(...inner.results);
+  }
   return unknown.length ? no(`holds ignored files the settings do not know (${unknown.slice(0, 3).join(', ')}${unknown.length > 3 ? `, ${unknown.length} in all` : ''})`) : { why: null, results };
 }
 
@@ -489,11 +516,15 @@ export const heldBranches = (S) => [...(S.disk.protectedBranches ?? []), ...(lis
 
 /** Before a whole folder goes, by any route: its content is judged and its test results are copied out: { to, count, why }. */
 export function keepResults(S, dir, commit) {
-  const content = folderContent(S, dir, walk(dir, { builds: new Set(S.disk.roots.flatMap((r) => r.buildOutput ?? [])) }));
-  if (content.why) return { to: null, count: 0, why: content.why };
+  const content = folderContent(S, dir);
+  return content.why ? { to: null, count: 0, why: content.why } : saveTo(S, dir, commit, content.results);
+}
+
+/** Copies result files to the evidence place and reads them back: { to, count, why }. */
+function saveTo(S, dir, commit, rels) {
   const to = S.disk.evidenceDir ? path.resolve(S.root, S.disk.evidenceDir) : null;
   if (to && S.disk.roots.some((r) => r.class === 'worktree' && inside(real(r.abs), real(to)))) return { to: null, count: 0, why: 'the evidence place is inside the work folders' };
-  return saveResults(dir, commit, content.results, to);
+  return saveResults(dir, commit, rels, to);
 }
 
 /** One work folder directly under a worktree root, measured, as { name, path, info }; null when it is not one. */
@@ -535,7 +566,7 @@ export function wholeRefusal(S, f, { probes = DEFAULT_PROBES } = {}) {
   const changed = git(f.path, ['status', '--porcelain', '--untracked-files=normal']);
   if (!changed.ok) return 'git could not read its status';
   if (changed.out) return 'has changed or untracked files';
-  const content = folderContent(S, f.path, f.info);
+  const content = folderContent(S, f.path);
   if (content.why) return content.why;
   f.results = content.results.length;
   const use = busy(f.path, S, probes);
@@ -552,10 +583,9 @@ function buildRefusal(S, f, b) {
   if (bad) return bad;
   const theirs = ownerRefusal(S, f.path, { whole: false, ended: f.ended });
   if (theirs) return theirs;
-  const risky = riskyInBuild(f.path, b.risky);
-  if (risky.length) return `holds a database, dump or mail file (${path.basename(risky[0])})`;
   if (b.unreadable.length) return 'holds a folder that could not be read';
-  if (b.hit) return `holds a protected name (${path.basename(b.hit)})`;
+  const inner = judgeBuild(S, f.path, b.path);
+  if (inner.why) return inner.why;
   const tracked = git(f.path, ['ls-files', '-z', '--', path.relative(f.path, b.path)]);
   if (!tracked.ok) return 'git could not say whether it holds tracked files';
   return tracked.out ? 'holds files git tracks: it is source, not build output' : null;
@@ -711,9 +741,13 @@ export function applyItems(S, items, { probes = DEFAULT_PROBES, free = freeBytes
         const w = walk(item.path);
         const use = busy(item.folder, S, probes);
         if (w.links.length) why = 'now holds a link: never followed';
-        else if (riskyInBuild(item.folder, w.risky).length || w.unreadable.length) why = 'now holds a database file or an unreadable folder';
+        else if (w.unreadable.length) why = 'now holds an unreadable folder';
         else if (use.length) why = use.join('; ');
         else why = held(item.path);
+        const inner = why ? null : judgeBuild(S, item.folder, item.path);
+        why ??= inner.why;
+        if (!why) { saved = saveTo(S, item.folder, item.commit, inner.results); why = saved.why; }
+        if (saved?.to) fields.rule = `${fields.rule}; ${saved.count} result files saved in ${saved.to}`;
         remove = () => { fs.rmSync(item.path, { recursive: true, force: true, maxRetries: 2 }); return null; };
       }
       if (!why) ({ why, note } = removeTold(S, fields, remove));
@@ -841,7 +875,7 @@ export function main(argv, ctx = {}) {
         // Any work folder of the repository, wherever it is: the daily clean-up asks before it removes one.
         const dir = path.resolve(target);
         const slot = slotNames(dir, S)[0], pid = walking(dir);
-        let why = folderContent(S, dir, walk(dir, { builds: new Set(S.disk.roots.flatMap((r) => r.buildOutput ?? [])) })).why
+        let why = folderContent(S, dir).why
           ?? ownerRefusal(S, dir) ?? (slot ? `slot file ${slot} names it` : null) ?? (pid ? `a walk runs in it (process ${pid})` : null);
         let saved = null;
         if (!why && has('--save')) { saved = keepResults(S, dir, commit); why = saved.why; }

@@ -45,7 +45,11 @@ export function saveResults(dir, commit, rels, evidenceDir, { copy = fs.copyFile
     }
     const bad = files.filter((f) => { const at = path.join(to, f.path); if (!fs.existsSync(at)) return true; const got = sizeAndHash(at); return got.bytes !== f.bytes || got.sha256 !== f.sha256; });
     if (bad.length) return no(`${bad.length} of ${files.length} copies do not match (${bad[0].path})`);
-    fs.writeFileSync(path.join(to, 'saved-results.json'), JSON.stringify({ folder: path.resolve(dir).split(path.sep).join('/'), commit, count: files.length, files }, null, 1));
+    // A later save into the same place (build output first, the folder later) adds to the list, it does not replace it.
+    let earlier = [];
+    try { earlier = JSON.parse(fs.readFileSync(path.join(to, 'saved-results.json'), 'utf8')).files; } catch { /* the first save */ }
+    const all = [...earlier.filter((e) => !files.some((f) => f.path === e.path)), ...files];
+    fs.writeFileSync(path.join(to, 'saved-results.json'), JSON.stringify({ folder: path.resolve(dir).split(path.sep).join('/'), commit, count: all.length, files: all }, null, 1));
     return { to: to.split(path.sep).join('/'), count: files.length, why: null };
   } catch (e) { return no(e.message.split('\n')[0]); }
 }
