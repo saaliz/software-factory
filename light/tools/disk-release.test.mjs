@@ -470,3 +470,29 @@ test('build output only: a nested repository in it keeps it', () => {
   assert.match(String(r.why), /nested git repository/);
   assert.equal(fs.existsSync(inner), true);
 });
+
+test('content: a link, or a folder reached through one, is never called free', (t) => {
+  const w = world();
+  const dir = w.folder('target');
+  const link = path.join(w.top, 'alias');
+  const parent = path.join(w.top, 'door');
+  try { fs.symlinkSync(dir, link, 'junction'); fs.symlinkSync(w.wt, parent, 'junction'); } catch { return t.skip('this machine does not allow links'); }
+  const own = contentOf(w, link);
+  assert.equal(own.code, 1, own.said);
+  assert.match(own.said, /is a link/);
+  w.set({ protected: [dir] });
+  const through = contentOf(w, path.join(parent, 'target'));
+  assert.equal(through.code, 1, through.said);
+  assert.match(through.said, /protected by/);
+});
+
+test('secret file names are protected without being listed: .env, key and certificate files keep the folder', () => {
+  const w = world();
+  w.set({ protected: [] });
+  for (const [i, file] of ['bin/.env', 'bin/.env.local', 'obj/server.pem', 'dist/a.key', 'bin/a.pfx'].entries()) {
+    const dir = w.folder(`sec${i}`);
+    put(dir, file);
+    for (const builds of [false, true]) assert.match(String(go(w, dir, { builds })[0].why), /protected/, file);
+    assert.equal(fs.existsSync(path.join(dir, file)), true);
+  }
+});

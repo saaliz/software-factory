@@ -45,6 +45,9 @@ export const CLASSES = ['worktree', 'cache', 'evidence'];
 const DEFAULT_PROBES = { processesIn, mountsIn };
 const RISKY = /\.(sql|dump|bak|backup|mdf|ldf|sqlite3?|db|mbox|eml|pst|pgdump)$/i;
 
+/** Secret files by name, protected in every project beside what its setting lists. */
+const SECRET_NAMES = ['.env*', '*.pem', '*.key', '*.pfx'];
+
 const fmt = (b) => `${(b / GB).toFixed(2)} GB`;
 const fold = (p) => { const s = p.split(path.sep).join('/'); return process.platform === 'linux' ? s : s.toLowerCase(); };
 const real = (p) => { try { return fs.realpathSync.native(path.resolve(p)); } catch { return path.resolve(p); } };
@@ -68,7 +71,7 @@ export function loadSettings({ cwd = process.cwd(), file } = {}) {
   if (!disk || typeof disk !== 'object') throw new Error('the project has no "disk" setting');
   validate(disk);
   const roots = disk.roots.map((r) => ({ ...r, abs: path.resolve(root, r.path) }));
-  return { root, disk: { ...disk, roots }, stateDir: path.resolve(root, disk.stateDir ?? path.join('.local', 'factory', 'disk')) };
+  return { root, disk: { ...disk, protected: [...SECRET_NAMES, ...(disk.protected ?? [])], roots }, stateDir: path.resolve(root, disk.stateDir ?? path.join('.local', 'factory', 'disk')) };
 }
 
 export function validate(d) {
@@ -889,10 +892,13 @@ export function main(argv, ctx = {}) {
       if (cmd === 'content') {
         const commit = rest[rest.indexOf('--save') + 1];
         // Any work folder of the repository, wherever it is: the daily clean-up asks before it removes one.
-        const dir = path.resolve(target);
-        const used = slotNames(dir, S)[0] ?? walking(dir);
+        const named = path.resolve(target);
+        // A link is never read through; a folder reached through a link above it is judged by its real path too.
+        if (fs.lstatSync(named, { throwIfNoEntry: false })?.isSymbolicLink()) { say('is a link: never followed'); return 1; }
+        const dir = real(named);
+        const used = slotNames(named, S)[0] ?? slotNames(dir, S)[0] ?? walking(dir);
         const info = walk(dir);
-        let why = pathRefusal(S, dir, info) ?? (info.unreadable.length ? 'holds a folder that could not be read' : null) ?? folderContent(S, dir).why
+        let why = pathRefusal(S, named, info) ?? pathRefusal(S, dir, info) ?? (info.unreadable.length ? 'holds a folder that could not be read' : null) ?? folderContent(S, dir).why
           ?? ownerRefusal(S, dir) ?? used;
         let saved = null;
         if (!why && has('--save')) { saved = keepResults(S, dir, commit); why = saved.why; }

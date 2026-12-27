@@ -59,7 +59,7 @@ Settings a project adds before it lets whole folders go, all optional:
 | `listRuns` | `{ "dir", "match", "plan", "end", "quietMinutes", "withinHours", "driver": { "run", "args" } }`: how an unfinished test list is recognised |
 | `tracker` | a command-line tracker that is told before and after each removal; when it does not answer the folder stays (`factory/tools/folder-tracker.mjs` names the calls). The kit does not ship one |
 
-A `protected` entry is a name or a path; `*` stands for any run of characters within one name. `**`, `?`, brackets and braces cannot be matched and are refused. Paths are relative to the project's top folder. `stateDir` (default `.local/factory/disk`) holds the log, the receipts and the lock. Free space is read on the volume of the first root. `targetGb` is recorded for the report; no command reads it yet. Not built: removal of ended containers (the `containers` part of the first proposal), and the end-of-session clean-up.
+A `protected` entry is a name or a path; `*` stands for any run of characters within one name. `**`, `?`, brackets and braces cannot be matched and are refused. `.env*`, `*.pem`, `*.key` and `*.pfx` are always protected. Paths are relative to the project's top folder. `stateDir` (default `.local/factory/disk`) holds the log, the receipts and the lock. Free space is read on the volume of the first root. `targetGb` is recorded for the report; no command reads it yet. Not built: removal of ended containers (the `containers` part of the first proposal), and the end-of-session clean-up.
 
 ## Limits to know
 
