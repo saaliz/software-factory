@@ -105,40 +105,6 @@ The rules are the same on every agent, because one script holds them; only the r
 node --test "harness/plugin/hooks/*.test.mjs" "harness/plugin/scripts/*.test.mjs" init.test.mjs
 ```
 
-## What is proven, and what is not
+## Status
 
-The harness generalizes how its first project runs today. Each part is running there (measured once, or not yet measured), built here and not yet run, or being built.
-
-| Part | State |
-|---|---|
-| The super's rules: lanes, contract first and integration, sources, finish before starting, vendors and cover, the loop | Running on one project since 14 November 2026, not yet measured |
-| The lane brief and the lane handover | Running on one project since 14 November 2026, not yet measured |
-| Lane rule: merge first, and a green candidate reported at once | Running on one project since 14 November 2026, measured once: one merge in nine hours before it |
-| Lane rules: long questions in a committed questions file; a lane edits its own modules' designs; fill toward the cap; seal one ahead | Running on one project since 14 November 2026, not yet measured |
-| The step briefs: ready, panel, seam repairs, sealed tests, build, review | Running on one project since 14 November 2026, not yet measured |
-| The slot script: one CI, a few heavy jobs, stale locks taken over | Running on one project since 14 November 2026, not yet measured; this generalized copy is tested here |
-| Slots: heavy tickets first come first served, a lane's share of the heavy slots, a file untouched for two minutes dead | Running on one project since 15 November 2026; the dead-file rule came after a reused process id held 18 jobs behind three free slots, not yet measured since; this generalized copy is tested here |
-| The merge check, the super's merge and a lane's merge of the main branch (`merge-check.mjs`, `merge.mjs`, `merge-main.mjs`) | Running on one project since 15 November 2026 as that project's own scripts, not yet measured; these generalized copies are built and tested here on throwaway repositories, not yet run on a project |
-| One package's sealed tests and the sweep (`package-tests.mjs`, `sweep.mjs`) | Running on one project since 15 November 2026, not yet measured; generalized and tested here, the sweep's four kinds as patterns a project sets |
-| FEWER ROUNDS, ONE BUILDER A MODULE, every branch through the merge check, no chasing main, BUILD FIRST, ALL TESTS ALL FAILURES, the floor exception, one heartbeat that nudges idle lanes | Running on one project since 15 or 16 November 2026, not yet measured |
-| The lessons file | Written here from the first project's commits of 15 to 17 and 22 to 23 November 2026; each row's fix is in a script or a rule |
-| Slots: `ci --alone` and the waiting marker | Running on one project since 14 November 2026, measured once: before it, a CI waiting to run alone was passed by for 18.5 minutes |
-| Slots: run from the main checkout's copy | Running on one project since 14 November 2026, measured once: before it, a worktree's old copy held a CI back about 3 hours |
-| Slots: a log line per job, a 5-second poll, a waiting file per job | Running on one project since 14 November 2026, not yet measured |
-| `side-by-side.mjs`, test suites two at a time inside one CI | Running on one project since 14 November 2026, measured once: platform tests took 687 seconds against about 1,100 |
-| `throughput.mjs`: criteria an hour, seal to merge, slot waits and runs | Running on one project since 14 November 2026, not yet measured; this generalized copy is tested here |
-| `waits.mjs`: every second a job waited for a slot, charged to what held it back (`core/methods/nobody-waits.md`) | Written on the first project on 15 November 2026 and run there once, on one day's log: builds waited 24.8 of 30.3 hours behind a running CI. A council found its first version hid 9.9 of those hours; corrected, and this generalized copy is tested here |
-| `sources.mjs`, the sources step with a backlog; the scaffold's Source lines and new projects | Running on one project since 14 November 2026, not yet measured; the kit's check works by file, tested here, and the scaffold ships as its form only |
-| The super's heartbeat, judged by merges | Running on one project since 14 November 2026, measured once: one merge in nine hours while the earlier heartbeat said "moving" |
-| Project chat heartbeat | Both profiles include setup, route verification and pickup reporting. Live delivery uses the project's chat scheduler. |
-| Shared services restarted by the super alone | Running on one project since 14 November 2026, measured once: one outage cost about 30 minutes of every lane's runs and five red runs (first written here as 3.5 hours, a time zone misread that a later study corrected) |
-| The contrarian council on a change to the process (`council/process-change.template.md`) | Running on one project since 14 November 2026, measured once: it checked fifteen of the study's figures and found seven wrong or loose |
-| The sealed rerun: every merged package's sealed tests rerun on the main branch | Being built on the first project, because "proven" had meant "passed once, at merge"; documented here only |
-| The gate, scaffold and contract tests, as interfaces | Running on one project since 14 November 2026, not yet measured, as that project's own code; the kit ships the form only |
-| The plugin: agents and skills | Built, not yet run |
-| The `skillForJob` reminder | Built and tested here, 22 December 2026. **Not yet run on a project** or in a live session of any agent |
-| The five refusing and warning hooks | Built, not yet run on a project. Tested here; the sealed-test and main-branch guards refused once each in a live headless session of Claude Code, and once each in a live run of Cursor's terminal agent (21 December 2026). On Codex and Gemini CLI: tested here only |
-| `init.mjs --profile harness` | Built, not yet run on a project; tested here |
-| Common affected repair planner and Node exact-file runner | Built and tested on synthetic Git repositories here; not yet run on a real project. Targeted evidence does not replace independent QA, either semantic source-review axis or full checkpoint gates |
-
-Measured so far, on the first project: before the lanes, ten packages of about 25 criteria each merged in about 12 hours with Claude alone. Earlier, under the first version of the harness, no package merged in its first 41 hours, and a worker ran for at most 26 of 116 hours, mostly because each next step waited for a person: the heartbeat and never-idle rules come from that. With five lanes, on 14 November, the line ran at 15 criteria an hour, 28 in its best stretch, against a ceiling of about 34 the machine set (`core/methods/throughput.md`).
+The harness generalizes how its first project runs today: its rules, briefs, slots and heartbeat have run that project's lanes since 14 November 2026. Which part is running there, measured or tested in the kit is in [Status](../docs/status.md#harness-profile).

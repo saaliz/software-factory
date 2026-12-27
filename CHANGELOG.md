@@ -23,6 +23,8 @@ The kit was installed into made-up projects (light and harness, no git, another 
 - The harness template's sweep examples are no longer in one language's spelling; the installer's closing lines say what to fill first.
 - Four proposals named the two projects the kit grew in, or folders on one machine: they now say "the first project" and "the second project". Examples and test fixtures drawn from one kind of product are replaced.
 
+- `README.md` opens with what is in use: the kit's creator builds two products with it. The tables of what is proven, from it and from `harness/README.md`, are now `docs/status.md`, one row a part with a state (in use, measured, in pilot, being built, tested in the kit, written). Rows a project had overtaken are brought up to date: the light profile and the upgrade are in use on the second project.
+
 **What a project must do**
 - Harness profile, installed earlier: `.claude/settings.json` still holds a machine's path. Move its `extraKnownMarketplaces` part to `.claude/settings.local.json`, and add a line `settings.local.json` to `.claude/.gitignore`. Nothing breaks if you do not.
 - Nothing else.
