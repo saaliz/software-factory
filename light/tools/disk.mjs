@@ -875,7 +875,8 @@ export function main(argv, ctx = {}) {
         // Any work folder of the repository, wherever it is: the daily clean-up asks before it removes one.
         const dir = path.resolve(target);
         const slot = slotNames(dir, S)[0], pid = walking(dir);
-        let why = folderContent(S, dir).why
+        const info = walk(dir);
+        let why = pathRefusal(S, dir, info) ?? (info.unreadable.length ? 'holds a folder that could not be read' : null) ?? folderContent(S, dir).why
           ?? ownerRefusal(S, dir) ?? (slot ? `slot file ${slot} names it` : null) ?? (pid ? `a walk runs in it (process ${pid})` : null);
         let saved = null;
         if (!why && has('--save')) { saved = keepResults(S, dir, commit); why = saved.why; }

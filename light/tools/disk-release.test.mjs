@@ -389,3 +389,32 @@ test('build folder: its test results are saved before the folder goes, whole or 
   }
 });
 
+const contentOf = (w, dir) => { const said = []; return { code: disk(['content', dir, '--settings', w.settings], { say: (l) => said.push(l) }), said: said.join('\n') }; };
+
+test('content: a folder protected by its path is not free', () => {
+  const w = world();
+  const dir = w.folder('mine');
+  w.set({ protected: [dir] });
+  const r = contentOf(w, dir);
+  assert.equal(r.code, 1, r.said);
+  assert.match(r.said, /protected by/);
+});
+
+test('content: a folder with a link in it is not free', (t) => {
+  const w = world();
+  const dir = w.folder('linked');
+  fs.mkdirSync(path.join(w.top, 'outside'));
+  fs.mkdirSync(path.join(dir, 'tmp'));
+  try { fs.symlinkSync(path.join(w.top, 'outside'), path.join(dir, 'tmp', 'out'), 'junction'); } catch { return t.skip('this machine does not allow links'); }
+  const r = contentOf(w, dir);
+  assert.equal(r.code, 1, r.said);
+  assert.match(r.said, /link/);
+});
+
+test('content: a folder that cannot be read is not free', () => {
+  const w = world();
+  const r = contentOf(w, path.join(w.wt, 'not-there'));
+  assert.equal(r.code, 1, r.said);
+  assert.match(r.said, /could not be read/);
+});
+
