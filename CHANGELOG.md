@@ -33,6 +33,23 @@ The kit's tools carried names, folders and dates of the project they were built 
 - The branch join and ship commands, and the tools for branch records and recorded work-folder loans: they build on a project's own store and are not yet generic. The disk clean-up's `tracker` and `ownership` settings expect records the kit does not write.
 - The project-specific test-run driver that sat beside the `verify` skill; `verify.mjs` stays the kit's driver.
 
+**Repaired after review**
+- A whole-folder release searches the build folders file by file: a database or dump (an `.sql` file that is not a copy of a tracked one), `secrets/`, `evidence/`, a `_before_` copy or a protected name keeps the folder, and result files there are saved first. A build-only removal does the same, needs a git work folder of its own and keeps a nested repository.
+- `disk.mjs content` never calls a protected, linked or unreadable folder free.
+- A `protected` path may use `*`; a pattern that cannot be matched is refused. An unreadable slot folder or `walk.lock` counts as in use.
+- The `verify` skill's bug route says a sealed test goes only to the independent test writer.
+- The installer's guard against project nouns holds made-up ones; a project adds its own with `KIT_NOUNS`.
+
+**Known, not yet repaired (read these before turning removal on)**
+- `gate` with removal on cleans while a test list runs (`clean --apply` refuses then).
+- The one disk lock is taken over from a live holder after 6 hours, and a relative `stateDir` gives each checkout its own lock.
+- The walk lock's path, `tmp/ci/walk.lock`, is fixed: one project's convention.
+- Not verified: a container engine may report mounted folders in a form that does not match, and a Windows volume mounted into a folder may not be seen as a link; either would read as free.
+- `node_modules` is not searched before a folder goes, unless `buildOutput` names it.
+- `kitcheck --harness` ignores a failed `git status`. In the kit's own checkout `--generic` needs `folders` set.
+- Some method files still carry trial dates and "the first project".
+- Whole-folder removal has tests and one review; it has not run on a second project's real disk.
+
 ### A disk budget (24 December 2026; not released)
 
 Agents that work side by side each hold a full copy of the repository and each build leaves output behind; nothing measured the disk, so it was noticed when a job failed. Nothing here acts in a project with no `disk` setting in `factory/harness.json`.
