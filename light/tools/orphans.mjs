@@ -118,8 +118,14 @@ export function processesIn(dir) {
  * Containers mounting dir, a path inside it, or a folder above it: { checked, absent, found: [name] }.
  * absent: docker is not installed, so no container can use it. checked false: docker is there but did not answer.
  */
-export function mountsIn(dir, { noDocker = false } = {}) {
-  const v = spawnSync('docker', ['--version'], { encoding: 'utf8' });
+export function mountsIn(dir, { noDocker = false } = {}, running = containers({ noDocker })) {
+  const found = running.list.filter((c) => c.sources.some((s) => s && (inside(dir, s) || inside(s, dir)))).map((c) => c.name);
+  return { checked: running.checked, absent: running.absent, found };
+}
+
+/** Every running container and what it mounts, asked once: { checked, absent, list: [{ name, sources }] }. */
+export function containers({ noDocker = false, run = spawnSync } = {}) {
+  const v = run('docker', ['--version'], { encoding: 'utf8' });
   // Not installed only if the command is missing AND no docker socket exists; anything else is a failed check.
   const uid = typeof process.getuid === 'function' ? process.getuid() : null;
   const socket = [
@@ -131,17 +137,19 @@ export function mountsIn(dir, { noDocker = false } = {}) {
     uid !== null && `/run/user/${uid}/docker.sock`,
   ].filter(Boolean).some((s) => fs.existsSync(s));
   // A daemon can listen on a socket no list knows, so a missing command is "absent" only on the caller's word.
-  if (v.error) return { checked: false, absent: noDocker && v.error.code === 'ENOENT' && !socket && !process.env.DOCKER_HOST, found: [] };
-  const ids = spawnSync('docker', ['ps', '-q'], { encoding: 'utf8' });
-  if (ids.status !== 0) return { checked: false, absent: false, found: [] };
-  const found = [];
+  if (v.error) return { checked: false, absent: noDocker && v.error.code === 'ENOENT' && !socket && !process.env.DOCKER_HOST, list: [] };
+  const ids = run('docker', ['ps', '-q'], { encoding: 'utf8' });
+  if (ids.status !== 0) return { checked: false, absent: false, list: [] };
+  const list = [];
   for (const id of (ids.stdout ?? '').split('\n').filter(Boolean)) {
-    const r = spawnSync('docker', ['inspect', '-f', '{{.Name}}{{range .Mounts}}|{{.Source}}{{end}}', id], { encoding: 'utf8' });
-    if (r.status !== 0) return { checked: false, absent: false, found };
+    const r = run('docker', ['inspect', '-f', '{{.Name}}{{range .Mounts}}|{{.Source}}{{end}}', id], { encoding: 'utf8' });
+    // A container removed since the list was read mounts nothing: test runs start and drop them all the time.
+    if (r.status !== 0 && /no such (object|container)/i.test(r.stderr ?? '')) continue;
+    if (r.status !== 0) return { checked: false, absent: false, list };
     const [name, ...sources] = (r.stdout ?? '').trim().split('|');
-    if (sources.some((s) => s && (inside(dir, s) || inside(s, dir)))) found.push(name.replace(/^\//, ''));
+    list.push({ name: name.replace(/^\//, ''), sources });
   }
-  return { checked: true, absent: false, found };
+  return { checked: true, absent: false, list };
 }
 
 /** Ignored and untracked paths in the worktree that are not build output, relative to it; null when git failed. */
@@ -164,7 +172,7 @@ function copyInto(src, dest) {
  * probes lets a test replace the process and container checks, and act after the copy (afterCopy).
  * noDocker: the caller says docker is not installed; without it a missing docker command refuses.
  */
-export function removeWorktree(root, wtPath, { main, dryRun = false, noDocker = false, now = new Date(), probes = { processesIn, mountsIn } } = {}) {
+export function removeWorktree(root, wtPath, { main, dryRun = false, noDocker = false, now = new Date(), probes = { processesIn, mountsIn }, archiveDir = null } = {}) {
   // A link is refused before its path is made real, so the worktree it points to is never removed through it.
   if (fs.lstatSync(wtPath, { throwIfNoEntry: false })?.isSymbolicLink()) return { removed: false, refused: [`${wtPath} is a symbolic link: remove the worktree it points to, by its own path`], archived: [], archiveDir: null, notes: [] };
   const wt = real(wtPath);
@@ -213,7 +221,7 @@ export function removeWorktree(root, wtPath, { main, dryRun = false, noDocker = 
   res.archived = files ?? [];
   if (res.refused.length) return res;
   const stampDay = now.toISOString().slice(0, 10);
-  res.archiveDir = path.join(top, '.local', 'archive', 'worktrees', `${stampDay}-${path.basename(wt)}`);
+  res.archiveDir = archiveDir ?? path.join(top, '.local', 'archive', 'worktrees', `${stampDay}-${path.basename(wt)}`);
   if (dryRun) return res;
   for (const f of files) copyInto(path.join(wt, f), path.join(res.archiveDir, f));
   probes.afterCopy?.(); // a test acts here, between the copy and the read-back

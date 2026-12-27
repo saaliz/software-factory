@@ -1,4 +1,4 @@
-# Machine capacity: the laptop is the limit
+# Machine capacity: the build machine is the limit
 
 State: trial on one project since 2026-11-25, review by 2027-01-05
 
@@ -24,15 +24,17 @@ A full disk is noticed only when a job is refused. `node factory/tools/disk.mjs`
 - `clean`: the list of what the rules would remove, oldest first, with size and reason. It shows only.
 - `gate --need <GB>`: exit 0 when floor + need is free. Otherwise exit 1 and the five largest removable items. The slot script asks it after a job holds its slots (`slots.mjs --need-gb <GB>`, else `disk.needGb`); a refusal exits 3 and the job does not start.
 - `clean --apply`, and `gate` cleaning before it refuses: **off** until the project says `"applyEnabled": true`. While off, `--apply` refuses and says why, and `gate` only lists. Show first: run the lists for a week and have a person read them before turning it on. One wrong removal turns it off again until the cause is repaired.
-- `release <worktree> [--apply]`: one finished work folder. The merge step calls it for the merged branch's folder.
+- `release <worktree> [--apply]`: one finished work folder. The merge step calls it for the merged branch's folder. `release <worktree> --builds` takes only its build output, and `trim` the build output of all but the newest `keepNewest` folders.
+- `content <worktree>`: exit 1 when the folder holds a file that is never removed, or a slot or a walk names it.
+- `record removing|removed|kept` and `reconcile`: for a project with a `tracker` setting, the record of removals and where it differs from the disk.
 
 | Class | Rule |
 |---|---|
-| `worktree` | Build output named in `buildOutput`, in a work folder that is not among the `keepNewest` newest, untouched for `keepDays`, not in use, with its commit on a branch of the shared repository, holding no file git tracks. A whole finished work folder is removed only through `orphans.mjs --remove`, after its own checks and after the commit is known to be stored |
+| `worktree` | Build output named in `buildOutput`, in a work folder that is not among the `keepNewest` newest, untouched for `keepDays`, not in use, with its commit on a branch of the shared repository, holding no file git tracks. A whole finished work folder goes only after `orphans.mjs`'s checks, with its commit in the main branch, no changed or untracked file, no ignored database, dump, mail, `*_before_*`, `evidence/` or `secrets/` file, and only listed ignored content (below); it gets an `archive/<day>/<folder>` tag first |
 | `cache` | Listed from the oldest entry once the folder is over `maxGb`; never removed by `--apply` (a build may need the network after it) |
 | `evidence` | Measured, never listed, never removed |
 
-In use means a process names the folder, a container mounts it, or a slot lock or ticket names it; a check that cannot run counts as in use (set `"noDocker": true` where there is no container engine). A link or junction is never followed, and an item that is one or holds one is refused. Removal stays inside the named roots; a folder in no root is never touched; an unknown class is an error. A database, dump, mail or protected path is refused. One lock (`<stateDir>/disk.lock`) keeps two sessions from cleaning at once, and every removal leaves a line in `<stateDir>/receipts.jsonl`: path, size, commit, rule, time.
+In use means a process names the folder, a container mounts it, or a slot lock or ticket names it; a check that cannot run counts as in use (set `"noDocker": true` where there is no container engine). A link or junction is never followed, and an item that is one or holds one is refused. Removal stays inside the named roots; a folder in no root is never touched; an unknown class is an error. A database, dump, mail or protected path is refused. A folder that cannot be renamed and renamed back is in use. One lock (`<stateDir>/disk.lock`) keeps two sessions from cleaning at once, and every removal leaves a line in `<stateDir>/receipts.jsonl`: path, size, commit, rule, time.
 
 ```json
 "disk": {
@@ -45,6 +47,17 @@ In use means a process names the folder, a container mounts it, or a slot lock o
   "protected": ["<path or name pattern>"]
 }
 ```
+
+Settings a project adds before it lets whole folders go, all optional:
+
+| Setting | What it does |
+|---|---|
+| `roots[].repo` | the shared repository; a folder of another clone under this root is only listed |
+| `results`, `mayGo`, `evidenceDir` | ignored content: `results` is copied to `evidenceDir` and read back before the folder goes, `mayGo` may go, anything else keeps the folder |
+| `ownership` | `{ "ledger": "<file, one JSON row a line: branch, owner, state, at>", "whole": [states], "builds": [states] }`: a folder whose owner is unknown or whose work is not in a finished state stays. The kit does not ship a tool that writes this ledger |
+| `protectedBranches`, `protectedWhileListRuns` | branch name patterns never released, always or while a test list runs |
+| `listRuns` | `{ "dir", "match", "plan", "end", "quietMinutes", "withinHours", "driver": { "run", "args" } }`: how an unfinished test list is recognised |
+| `tracker` | a command-line tracker that is told before and after each removal; when it does not answer the folder stays (`factory/tools/folder-tracker.mjs` names the calls). The kit does not ship one |
 
 Paths are relative to the project's top folder. `stateDir` (default `.local/factory/disk`) holds the log, the receipts and the lock. Free space is read on the volume of the first root. `targetGb` is recorded for the report; no command reads it yet. Not built: removal of ended containers (the `containers` part of the first proposal), and the end-of-session clean-up.
 

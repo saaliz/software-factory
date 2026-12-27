@@ -255,11 +255,11 @@ test('release: one named work folder, only inside a root, only after orphans.mjs
   const f = fixture([{ name: 'done', merged: true, days: 0 }, { name: 'live' }]);
   const done = path.join(f.wt, 'done');
   assert.match(run(['release', done, '--settings', f.file]).text, /would remove .*list only/);
-  assert.match(run(['release', done, '--apply', '--settings', f.file]).text, /apply is off/);
+  assert.match(run(['release', done, '--apply', '--settings', f.file]).text, /list only: the setting is off/);
   assert.ok(fs.existsSync(done));
   assert.match(run(['release', f.repo, '--settings', f.file]).text, /not a work folder directly under a worktree root/);
   enable(f);
-  assert.match(run(['release', path.join(f.wt, 'live'), '--apply', '--settings', f.file]).text, /orphans.mjs refuses/);
+  assert.match(run(['release', path.join(f.wt, 'live'), '--apply', '--settings', f.file]).text, /is not in main/);
   const r = run(['release', done, '--apply', '--settings', f.file]);
   assert.equal(r.code, 0, r.text);
   assert.ok(!fs.existsSync(done));
