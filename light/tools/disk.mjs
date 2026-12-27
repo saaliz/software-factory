@@ -388,6 +388,7 @@ export function judgeBuild(S, dir, build) {
   for (const f of files) {
     const rel = path.relative(dir, f.path).split(path.sep).join('/');
     if (f.link) return no(`holds a link (${rel}): never followed`);
+    if (/(^|\/)\.git(\/|$)/i.test(rel)) return no(`holds a nested git repository (${rel})`);
     if (/_before_/i.test(rel)) return no(`holds a "_before_" copy (${rel})`);
     if (/(^|\/)(secrets|evidence)\//i.test(rel)) return no(`holds secrets or evidence (${rel})`);
     if (matches && rel.split('/').some(matches)) return no(`holds a protected name (${rel})`);
@@ -594,6 +595,8 @@ function buildRefusal(S, f, b) {
   if (b.links.length) return `holds a link (${path.basename(b.links[0])}): never followed`;
   const bad = pathRefusal(S, f.path, null) ?? foreign(S, f.path) ?? (f.info.hit && inside(b.path, f.info.hit) ? `holds a protected name (${path.basename(f.info.hit)})` : null);
   if (bad) return bad;
+  const own = git(f.path, ['rev-parse', '--show-toplevel']);
+  if (!own.ok || fold(real(own.out)) !== fold(f.path)) return 'is not a git work folder of its own';
   const theirs = ownerRefusal(S, f.path, { whole: false, ended: f.ended });
   if (theirs) return theirs;
   if (b.unreadable.length) return 'holds a folder that could not be read';

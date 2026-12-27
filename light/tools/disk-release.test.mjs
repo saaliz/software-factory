@@ -448,3 +448,25 @@ test('in use: a slot folder that cannot be read, or a walk.lock that cannot be r
   } finally { if (env !== undefined) process.env.FACTORY_SLOTS = env; }
 });
 
+test('build output only: a folder that is not a git work folder of its own keeps it', () => {
+  const w = world();
+  git(w.wt, 'init', '-q'); // the root itself is a repository: a plain folder in it answers git, but with another top
+  const dir = path.join(w.wt, 'plain');
+  put(dir, 'bin/a.dll');
+  w.set({ roots: [{ path: w.wt, class: 'worktree', buildOutput: ['bin'], keepNewest: 0, keepDays: 0 }] });
+  const [r] = go(w, dir, { builds: true });
+  assert.match(String(r.why), /not a git work folder of its own/);
+  assert.equal(fs.existsSync(path.join(dir, 'bin', 'a.dll')), true);
+});
+
+test('build output only: a nested repository in it keeps it', () => {
+  const w = world();
+  const dir = w.folder('nest');
+  const inner = path.join(dir, 'bin', 'pages');
+  fs.mkdirSync(inner, { recursive: true });
+  git(inner, 'init', '-q');
+  git(inner, 'commit', '-qm', 'unpushed', '--allow-empty');
+  const [r] = go(w, dir, { builds: true });
+  assert.match(String(r.why), /nested git repository/);
+  assert.equal(fs.existsSync(inner), true);
+});
