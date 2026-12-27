@@ -1,4 +1,4 @@
-// The verify rules, with a toy project's names: the cases School ERP's verdict-lib tests proved, ported.
+// The verify rules, with a made-up toy project's names.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

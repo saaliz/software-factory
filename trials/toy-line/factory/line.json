@@ -1,5 +1,5 @@
 {
-  "_": "The toy project's line: a second project, so the kit's verify is proven on names that are not School ERP's.",
+  "_": "The toy project's line: a made-up second project, so the kit's verify is proven on names that are not the first project's.",
   "schema": "factory/line@1",
   "project": "toy: a calculator, the proof project for the kit's line tools",
   "mainRef": "main",

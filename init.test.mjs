@@ -127,11 +127,14 @@ test('every file a skill or the entry file points to is installed', () => {
 test('a skill names no one project: its nouns belong in that project, a method may cite it as evidence', () => {
   const target = fresh();
   install(target);
-  // Words from the projects the kit grew on. Add a project's own nouns here when it joins.
-  const nouns = /\b(schools?|school erp|erp|tenant-a|bayan|documentintelligence|identityaccess)\b/i;
+  // No real project is named in the kit. A project checks for its own nouns with KIT_NOUNS (comma separated), or with
+  // `kitcheck.mjs --generic`, which reads them from its own settings.
+  const MADE_UP_NOUNS = ['crumb book', 'rye pilot', 'crumb_db'];
+  const nouns = [...MADE_UP_NOUNS, ...(process.env.KIT_NOUNS ?? '').split(',').filter(Boolean)];
+  const noun = new RegExp(`\\b(${nouns.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})\\b`, 'i');
   const found = [];
   for (const [to] of plan().filter(([f]) => f.startsWith('factory/skills/') && f.endsWith('SKILL.md'))) {
-    fs.readFileSync(path.join(target, to), 'utf8').split(/\r?\n/).forEach((line, i) => { const m = line.match(nouns); if (m) found.push(`${to}:${i + 1} "${m[0]}"`); });
+    fs.readFileSync(path.join(target, to), 'utf8').split(/\r?\n/).forEach((line, i) => { const m = line.match(noun); if (m) found.push(`${to}:${i + 1} "${m[0]}"`); });
   }
   assert.deepEqual(found, []);
 });
