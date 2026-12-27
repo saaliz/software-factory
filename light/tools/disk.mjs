@@ -79,6 +79,10 @@ export function validate(d) {
   if (d.needGb !== undefined && !num(d.needGb)) bad.push('needGb must be a number of GB');
   for (const k of ['applyEnabled', 'noDocker']) if (d[k] !== undefined && typeof d[k] !== 'boolean') bad.push(`${k} must be true or false`);
   if (d.protected !== undefined && !(Array.isArray(d.protected) && d.protected.every((x) => typeof x === 'string' && x))) bad.push('protected must be a list of strings');
+  for (const x of Array.isArray(d.protected) ? d.protected : []) {
+    const parts = String(x).split(/[\\/]/), star = parts.findIndex((s) => s.includes('*'));
+    if (/\*\*|[?[\]{}]/.test(x) || (star >= 0 && parts.lastIndexOf('..') > star)) bad.push(`protected "${x}" cannot be matched: only * is a wildcard, within one name, and no ".." may follow it`);
+  }
   for (const k of ['results', 'mayGo']) if (d[k] !== undefined && !(Array.isArray(d[k]) && d[k].every((x) => typeof x === 'string' && x))) bad.push(`${k} must be a list of paths`);
   for (const k of ['protectedBranches', 'protectedWhileListRuns']) if (d[k] !== undefined && !(Array.isArray(d[k]) && d[k].every((x) => typeof x === 'string' && x))) bad.push(`${k} must be a list of branch names`);
   if (d.ownership !== undefined && !(typeof d.ownership?.ledger === 'string' && ['whole', 'builds'].every((k) => Array.isArray(d.ownership[k])))) bad.push('ownership needs a ledger and the finished states "whole" and "builds"');
@@ -146,13 +150,18 @@ function nameMatcher(patterns) {
   return res.length ? (n) => res.some((r) => r.test(n)) : null;
 }
 
+/** Do a path and a protected path pattern lie on one line: the item, something above it or something under it? "*" is within one name. */
+function onPath(np, pattern) {
+  const have = np.split('/'), want = pattern.split('/');
+  return want.slice(0, have.length).every((w, i) => (w === '' ? have[i] === '' : nameMatcher([w])?.(have[i]) ?? w === have[i]));
+}
+
 /** The protected pattern that covers p (the item or anything above or under it), or null. */
 export function protectedBy(p, S) {
   const np = fold(p);
   for (const pat of S.disk.protected ?? []) {
     if (/[\\/]/.test(pat) || path.isAbsolute(pat)) {
-      const abs = fold(path.resolve(S.root, pat));
-      if (np === abs || np.startsWith(`${abs}/`) || abs.startsWith(`${np}/`)) return pat;
+      if (onPath(np, fold(path.resolve(S.root, pat)))) return pat;
     } else if (np.split('/').some((seg) => nameMatcher([pat])(seg))) return pat;
   }
   return null;

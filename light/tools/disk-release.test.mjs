@@ -418,3 +418,16 @@ test('content: a folder that cannot be read is not free', () => {
   assert.match(r.said, /could not be read/);
 });
 
+test('protected: a path with a wildcard is matched, and a pattern that cannot be matched is refused', () => {
+  const w = world();
+  const dir = w.folder('wild');
+  w.set({ protected: [`${w.wt}/wi*`] });
+  const [r] = go(w, dir);
+  assert.match(String(r.why), /protected by/);
+  assert.equal(fs.existsSync(dir), true);
+  for (const bad of ['../wt/**/x', 'a?b', '../wt/[ab]', '../w*/../x', '{a,b}']) {
+    w.set({ protected: [bad] });
+    assert.throws(() => w.S(), /protected/, bad);
+  }
+});
+
