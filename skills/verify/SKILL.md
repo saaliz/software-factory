@@ -26,7 +26,8 @@ Five steps and two stops. The default is go: if in doubt, take the sensible read
 | Stop | Who clears it | Time |
 |---|---|---|
 | The change touches protection of people, rights, sign-in, privacy or a database migration | the orchestrator reads it | 30 minutes |
-| A test is changed | someone who did not write the change reads it, so that no test is bent to fit the code | 30 minutes |
+| A sealed test looks wrong | A sealed test goes only to the independent test writer, for a seal review (`project-manager` skill, section 4): never to the builder or whoever repairs the bug, who does not edit it | 30 minutes |
+| A test that is not sealed is changed | someone who did not write the change reads it, so that no test is bent to fit the code | 30 minutes |
 
 Work on the next ticket while a stop is open.
 
