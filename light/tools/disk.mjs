@@ -264,12 +264,14 @@ function slotNames(dir, S) {
   const base = process.env.FACTORY_SLOTS ?? S.disk.slots ?? path.join(process.env.LOCALAPPDATA ?? os.tmpdir(), 'software-factory', 'slots');
   const want = fold(dir);
   const hits = [];
+  // What cannot be read may name this folder: it counts as in use. Only what is not there is free.
+  const unread = (what, e) => { if (e.code !== 'ENOENT') hits.push(`${what} cannot be read (${e.code ?? e.message}): counted as in use`); };
   const look = (d) => {
-    let names; try { names = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
+    let names; try { names = fs.readdirSync(d, { withFileTypes: true }); } catch (e) { unread(`the slot folder ${d}`, e); return; }
     for (const e of names) {
       const f = path.join(d, e.name);
       if (e.isDirectory() && /-queue$/.test(e.name)) look(f);
-      else if (e.isFile() && /\.(lock|json)$/.test(e.name) && e.name !== 'log.jsonl') { try { if (fold(fs.readFileSync(f, 'utf8').replace(/\\\\/g, '/')).includes(want)) hits.push(e.name); } catch { /* unreadable: ignored, the process check still stands */ } }
+      else if (e.isFile() && /\.(lock|json)$/.test(e.name) && e.name !== 'log.jsonl') { try { if (fold(fs.readFileSync(f, 'utf8').replace(/\\\\/g, '/')).includes(want)) hits.push(`slot file ${e.name} names it`); } catch (x) { unread(`slot file ${e.name}`, x); } }
     }
   };
   look(base);
@@ -285,13 +287,15 @@ export function listingProbes() {
   };
 }
 
-/** The process that runs a walk in the folder, or null (tmp/ci/walk.lock). */
+/** Why a walk holds the folder (tmp/ci/walk.lock), or null. A lock that cannot be read holds it. */
 function walking(dir) {
-  try {
-    const { pid } = JSON.parse(fs.readFileSync(path.join(dir, 'tmp', 'ci', 'walk.lock'), 'utf8'));
-    process.kill(pid, 0);
-    return pid;
-  } catch (e) { return e.code === 'EPERM' ? 'of another user' : null; }
+  const torn = (why) => `tmp/ci/walk.lock cannot be read (${why}): counted as in use`;
+  let pid;
+  try { ({ pid } = JSON.parse(fs.readFileSync(path.join(dir, 'tmp', 'ci', 'walk.lock'), 'utf8'))); }
+  catch (e) { return e.code === 'ENOENT' || e.code === 'ENOTDIR' ? null : torn(e.code ?? 'not JSON'); }
+  if (!Number.isInteger(pid) || pid <= 0) return torn('it names no process');
+  try { process.kill(pid, 0); return `a walk runs in it (process ${pid})`; }
+  catch (e) { return e.code === 'ESRCH' ? null : `a walk runs in it (process ${pid} of another user)`; }
 }
 
 /** A folder that cannot be renamed and renamed back has an open file or a working directory in it (Windows). */
@@ -312,9 +316,9 @@ function busy(dir, S, probes) {
   const m = probes.mountsIn(dir, { noDocker: S.disk.noDocker === true });
   if (!m.absent && !m.checked) out.push('the container check could not run (docker did not answer; set "noDocker": true where there is none)');
   for (const c of m.found ?? []) out.push(`container ${c} mounts it`);
-  for (const s of slotNames(dir, S)) out.push(`slot file ${s} names it`);
-  const pid = walking(dir);
-  if (pid) out.push(`a walk runs in it (process ${pid})`);
+  out.push(...slotNames(dir, S));
+  const walker = walking(dir);
+  if (walker) out.push(walker);
   return out;
 }
 
@@ -883,10 +887,10 @@ export function main(argv, ctx = {}) {
         const commit = rest[rest.indexOf('--save') + 1];
         // Any work folder of the repository, wherever it is: the daily clean-up asks before it removes one.
         const dir = path.resolve(target);
-        const slot = slotNames(dir, S)[0], pid = walking(dir);
+        const used = slotNames(dir, S)[0] ?? walking(dir);
         const info = walk(dir);
         let why = pathRefusal(S, dir, info) ?? (info.unreadable.length ? 'holds a folder that could not be read' : null) ?? folderContent(S, dir).why
-          ?? ownerRefusal(S, dir) ?? (slot ? `slot file ${slot} names it` : null) ?? (pid ? `a walk runs in it (process ${pid})` : null);
+          ?? ownerRefusal(S, dir) ?? used;
         let saved = null;
         if (!why && has('--save')) { saved = keepResults(S, dir, commit); why = saved.why; }
         say(why ?? (saved?.to ? `${saved.count} result files saved in ${saved.to}` : 'nothing in it is protected'));

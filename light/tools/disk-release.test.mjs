@@ -431,3 +431,20 @@ test('protected: a path with a wildcard is matched, and a pattern that cannot be
   }
 });
 
+test('in use: a slot folder that cannot be read, or a walk.lock that cannot be read, keeps the folder', () => {
+  const env = process.env.FACTORY_SLOTS;
+  delete process.env.FACTORY_SLOTS;
+  try {
+    const w = world();
+    const a = w.folder('slotted');
+    w.set({ slots: put(w.top, 'not-a-folder') });
+    assert.match(String(go(w, a)[0].why), /slot folder .* cannot be read/);
+    w.set();
+    for (const [name, make] of [['torn', (d) => put(d, 'tmp/ci/walk.lock', '{"pi')], ['folder', (d) => fs.mkdirSync(path.join(d, 'tmp', 'ci', 'walk.lock'), { recursive: true })]]) {
+      const dir = w.folder(name);
+      make(dir);
+      assert.match(String(go(w, dir)[0].why), /walk\.lock cannot be read/, name);
+    }
+  } finally { if (env !== undefined) process.env.FACTORY_SLOTS = env; }
+});
+
