@@ -50,6 +50,11 @@ The kit's tools carried names, folders and dates of the project they were built 
 - Some method files still carry trial dates and "the first project".
 - Whole-folder removal has tests and one review; it has not run on a second project's real disk.
 
+**Not generic yet**
+- One worked example of a council is drawn from one kind of product, and some proposals record the first project's study as it was.
+- A few method files, tests and examples still name a folder layout, a phase, a person or a product of the project the kit grew in.
+- The walk lock's path (above) is that project's convention.
+
 ### A disk budget (24 December 2026; not released)
 
 Agents that work side by side each hold a full copy of the repository and each build leaves output behind; nothing measured the disk, so it was noticed when a job failed. Nothing here acts in a project with no `disk` setting in `factory/harness.json`.
