@@ -36,6 +36,8 @@ The scenario skills (`writing-for-agents`, `planning`, `coding`, `testing`, `bui
 | `data-coordinator.md` | the orchestrator, every lane and every builder that needs a schema change: one session owns migrations, seam data classes, doubles and the shared test database; its check (0 go, 1 refuse, 2 hold) gates every candidate. In trial since 7 Dec 2026 |
 | `lane-loop.md` | the orchestrator and a lane driver: the lane runs itself through its states, and its decisions come back as a review queue (drift, too far, council, stall). In trial since 7 Dec 2026 |
 | `thick-cut.md` | the orchestrator and every brief of a cut, when criteria merge and nothing new can be done by a person: interfaces and skeletons once, the interface freeze and the screens once a milestone, then six steps a cut, back end proven before front end. Proposed, not yet run |
+| `one-process.md` | whoever runs the line: one command and one record for each step from idea to removed folder |
+| `module-procedure.md` | the orchestrator and the design lead before a module: seven steps from design to join. In trial since 26 Dec 2026 |
 | `deep-modules.md` | anyone designing or judging an interface |
 | `questionnaire.md` | questions for the owner or a human expert |
 

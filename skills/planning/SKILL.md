@@ -77,6 +77,8 @@ Plans in the first two projects also failed in their pieces: criteria that descr
 
 Cutting a milestone into several tickets on a repository with other branches or lanes: the `factory` skill's `references/slice-tickets.md`, a pre-flight fact sheet first (`factory/methods/slice-tickets.md`, `node factory/tools/preflight.mjs`), then `node factory/tools/tickets.mjs <tickets folder, or each work item folder of the milestone> --covers <the fact sheet>` on the written set: everything the milestone delivers is in one ticket, every blocker is a ticket of the set or carries its own check, nothing is carried whole by two tickets, and no two tickets that can run at once share a path. The `factory` skill's `references/spec.md` turns an approved plan record into a work item; the gate says what is next. The spec's gaps go to the `council` skill as a panel before the build (layered) or before the tests are sealed (tests-first).
 
+One command and one record run from idea to removed folder (`factory/methods/one-process.md`). A module follows seven steps, data and design first (`factory/methods/module-procedure.md`); while one is built, the next is prepared by reading. A version that is closed takes no new page or feature.
+
 ## Data and tests in the plan
 
 **Data:** when the project has a data coordinator (`factory/methods/data-coordinator.md`), it is asked at design and architecture time, not at the gate.
