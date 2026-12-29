@@ -350,12 +350,16 @@ function filesUnder(p, out = []) {
   return out;
 }
 
-/** Why a folder is not the project's to clean: the root names its repository ("repo") and this folder is another's, or none's. */
+/**
+ * Why a folder is not the project's to clean: the root names its repository ("repo", and "clones": the git folders of the
+ * clones that make work folders under it too) and this folder is of none of them.
+ */
 function foreign(S, dir) {
-  const repo = S.disk.roots.find((r) => r.repo && r.class === 'worktree' && fold(real(r.abs)) === fold(path.dirname(real(dir))))?.repo;
-  if (!repo) return null;
+  const root = S.disk.roots.find((r) => r.repo && r.class === 'worktree' && fold(real(r.abs)) === fold(path.dirname(real(dir))));
+  if (!root) return null;
   const common = git(dir, ['rev-parse', '--path-format=absolute', '--git-common-dir']);
-  return common.ok && fold(real(common.out)) === fold(real(repo)) ? null : `is not registered with ${repo}: only listed`;
+  const ours = [root.repo, ...(root.clones ?? [])].some((repo) => common.ok && fold(real(common.out)) === fold(real(repo)));
+  return ours ? null : `is not registered with ${root.repo}: only listed`;
 }
 
 /** The database-like files of a build folder, without the byte-identical copies of .sql files git tracks (migrations, init scripts). */

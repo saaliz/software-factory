@@ -52,7 +52,7 @@ Settings a project adds before it lets whole folders go, all optional:
 
 | Setting | What it does |
 |---|---|
-| `roots[].repo` | the shared repository; a folder of another clone under this root is only listed |
+| `roots[].repo`, `roots[].clones` | the shared repository, and the git folders of the clones that also make work folders under this root; a folder of any other clone is only listed |
 | `results`, `mayGo`, `evidenceDir` | ignored content: `results` is copied to `evidenceDir` and read back before the folder goes, `mayGo` may go, anything else keeps the folder |
 | `ownership` | `{ "ledger": "<file, one JSON row a line: branch, owner, state, at>", "whole": [states], "builds": [states] }`: a folder whose owner is unknown or whose work is not in a finished state stays. The kit does not ship a tool that writes this ledger |
 | `protectedBranches`, `protectedWhileListRuns` | branch name patterns never released, always or while a test list runs |

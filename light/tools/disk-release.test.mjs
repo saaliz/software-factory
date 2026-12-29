@@ -496,3 +496,14 @@ test('secret file names are protected without being listed: .env, key and certif
     assert.equal(fs.existsSync(path.join(dir, file)), true);
   }
 });
+
+test('a folder of a listed clone counts as ours; a folder of any other clone is only listed', () => {
+  const w = world();
+  const other = path.join(w.top, 'other.git');
+  git(w.top, 'clone', '-q', '--bare', w.seed, other);
+  const dir = path.join(w.wt, 'from-clone');
+  git(other, 'worktree', 'add', '-q', '-b', 'item/from-clone', dir, 'main');
+  assert.match(go(w, dir)[0].why, /is not registered with/);
+  w.set({ roots: [{ path: w.wt, class: 'worktree', buildOutput: ['bin'], keepNewest: 2, keepDays: 0, repo: w.bare, clones: [other] }] });
+  assert.doesNotMatch(go(w, dir)[0].why ?? '', /is not registered with/);
+});
