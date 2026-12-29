@@ -6,6 +6,8 @@ Copy to `factory/profile.md` in the project and fill each row. The project-manag
 |---|---|
 | Status script (one snapshot: free writers, readers, slots, lanes; runs; ready work; unowned failures; open asks; main vs remote) | |
 | Test machine, and whether this machine may build or test | |
+| Roles by machine (which builds only, which runs tests; no build beside a running test list on one machine) | |
+| Helpers awake at once (cap) | 4 |
 | Heavy test slots, and the free space or memory needed to start one | |
 | Database lanes, and which may be recopied | |
 | Writers: tool, model, maximum seats, worktree rule | |
@@ -18,3 +20,16 @@ Copy to `factory/profile.md` in the project and fill each row. The project-manag
 | Owner report times and form | |
 | Handover threshold (context size) | |
 | Holds: runs that are never disturbed, and when merges wait | |
+
+## Test order
+
+Read by the `verify` skill, "Testing strategy".
+
+| Fact | This project |
+|---|---|
+| Journeys of the goal in hand, in order | |
+| Module order | |
+| How a test list is made | |
+| Start command | |
+| Measured time per module, and lanes | |
+| Merge rule: which results the main branch is judged on | |

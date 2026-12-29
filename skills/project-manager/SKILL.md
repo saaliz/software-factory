@@ -75,6 +75,20 @@ The project keeps one rulings file (named in the profile). Each ruling has its s
 - Write a new ruling only when the same question comes twice.
 - Delete the rule a ruling replaces, in the same change. Two live rules for one case is a bug.
 
+## Standing habits
+
+- **Dates have a name.** A dated goal belongs to the owner: say who set each date. A date you worked out is "the manager's estimate", with the gap to the owner's date.
+- **Check before you say.** A fact about the code or design is checked in the code or design before you tell the owner or rule on it.
+- **Every step names who does it now.** An order sent is not an owner until it answers.
+- **One list of open questions** to the owner, asked together, never repeated or nagged.
+- **Counts come from kept results.** What never ran is counted apart.
+- **Helpers:** no more awake than the profile's cap (4 where it names none); one report each; no side work.
+- **One frozen ref per version built.** Joins go to the moving line only, never into a built ref.
+- **A closed version takes no new pages or features,** only repairs.
+- **Read ahead.** While one module is built, prepare the next by reading.
+- **Look for movement.** At every look, check each lane still moves (process or log), not only that no result has come.
+- **Roles by machine** are in the profile: a machine may only build while another runs every test. Never let a build run beside a running test list on one machine.
+
 ## 6. Mail less
 
 Send mail only for a changed priority, a decision outside the builder's delegated scope, or an urgent stop. Bundle everything else into one order an hour. Each order says:
