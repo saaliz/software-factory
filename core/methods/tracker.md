@@ -1,6 +1,8 @@
 # The work tracker: one record for each piece of work
 
-State: in pilot (the kit's status page). Review by 2027-03-01. Needs Node 23.4 or newer (`node:sqlite`).
+State: trial on one project since 2026-12-30, review by 2027-03-01
+
+Needs Node 23.4 or newer (`node:sqlite`).
 Tool: `node factory/tools/tracker-cli.mjs <verb>`. The branch commands (`join-and-ship.md`) write to it as they go.
 
 A record moves `picked → sealed → approved → building → ready → joined → shipped`, one step at a time, each with the commit and who

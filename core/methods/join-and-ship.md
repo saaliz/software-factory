@@ -1,6 +1,8 @@
 # Join and ship: from pick to removed folder
 
-State: in pilot (the kit's status page). Review by 2027-03-01. Tool: `factory/tools/branch.mjs` (every verb and flag is in its
+State: trial on one project since 2026-12-30, review by 2027-03-01
+
+Tool: `factory/tools/branch.mjs` (every verb and flag is in its
 header); the work tracker is `tracker.md`; the whole path around it is `one-process.md`.
 
 `B` = `node factory/tools/branch.mjs`. "Writer" builds; "test writer" did not build; "reader" did not write; "owner" here is the merge
