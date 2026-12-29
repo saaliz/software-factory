@@ -7,6 +7,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { run as tracker } from './tracker-cli.mjs';
+import { workFolder } from './branch-folder.mjs';
 
 const BRANCH = fileURLToPath(new URL('./branch.mjs', import.meta.url));
 
@@ -89,6 +90,23 @@ test('nothing half-made: a folder in use, a tracker that cannot record, a full d
 });
 
 // The whole life of a work folder through the command line.
+test('two opens of one folder: the one whose add fails leaves the folder the other has just made', (t) => {
+  const L = lab(t);
+  const folder = `${L.dir}/wt/same`;
+  const asked = [];
+  // The other open finishes between this one's check and its `worktree add`.
+  const git = (...args) => {
+    asked.push(args.slice(0, 2).join(' '));
+    if (args[1] === 'add') { L.write(`${folder}/work.txt`, 'unsaved'); return { ok: false, err: 'already exists' }; }
+    return { ok: true, out: '', err: '' };
+  };
+  const mine = workFolder({ cwd: L.repo, env: L.env, tracker: L.env, git, gitAt: () => git }, 'item/same', { folder, owner: 'b' });
+  assert.throws(() => mine.prepare('HEAD'), /could not be made/);
+  mine.takeBack();
+  assert.equal(fs.readFileSync(`${folder}/work.txt`, 'utf8'), 'unsaved');
+  assert.ok(!asked.includes('worktree remove'), asked.join(', '));
+});
+
 test('open to ship: the folder open made is released at ship, one tracker record from present to removed', (t) => {
   const L = lab(t);
   const tool = fileURLToPath(new URL('./tracker-cli.mjs', import.meta.url));

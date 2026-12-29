@@ -44,9 +44,10 @@ export function workFolder(ctx, name, o) {
     if (!ctx.tracker) refuse('open: there is no tracker store to record the folder in; use --no-folder "<reason>"');
     if (fs.existsSync(folder) && (!fs.statSync(folder).isDirectory() || fs.readdirSync(folder).length)) refuse(`open: the folder ${folder} is already in use`);
     if (diskRefuses(ctx)) refuse('open: the disk gate refused a new work folder (see above); nothing made');
-    made = true;
     const added = ctx.git('worktree', 'add', '--detach', folder, commit);
-    if (!added.ok) { remove(); refuse(`open: the work folder ${folder} could not be made: ${added.err}`); }
+    // A failed add takes nothing back: between the check above and here another open may have made this folder, and it is that one's.
+    if (!added.ok) { ctx.git('worktree', 'prune'); refuse(`open: the work folder ${folder} could not be made: ${added.err}`); }
+    made = true;
   };
   return {
     row: { folder },
