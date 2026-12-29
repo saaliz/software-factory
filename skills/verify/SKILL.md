@@ -31,9 +31,24 @@ Five steps and two stops. The default is go: if in doubt, take the sensible read
 
 Work on the next ticket while a stop is open.
 
-**Not needed for a bug repair:** `approve`, fail-first, a counterfactual, a QA round or a `verdict` receipt. The saved red run and the new green run are the proof. Those gates, in the sections below, are for new features only. After two failed repairs of one cause, someone else looks at it.
+**Not needed for a bug repair:** `approve`, fail-first, a counterfactual, a QA round or a `verdict` receipt. The saved red run and the new green run are the proof. Those gates, in the sections below, are for new features only. After three failed repairs of one cause, an independent audit of the requirement, the test and the code; never a fourth.
 
 **Report four numbers:** bugs open, closed today, hours from repair to main, test hours used.
+
+## Testing strategy: what runs, in which order
+
+The owner's rule: test by journey, then module by module, never piece by piece. The project's journeys, module order, list maker and start command are in the profile (`factory/profile.md`, "Test order").
+
+1. **One version.** Put every known repair, read and scanned, into one version. Compile the program, start it once on an empty database, compile the tests, then make the full build. No list starts on an older version while a newer one is ready to build.
+2. **Journeys first.** Run the journeys of the goal in hand, end to end. A journey that stops is repaired before anything that hangs on it: name the step where it stopped, and look past it by reading, so one repair takes it to its end.
+3. **Then one whole module a list,** in the profile's order, on every free lane. Main path first, rare cases last. A test that can only fail (not built, or its repair waits for the next version) runs last or is left out by name.
+4. **Say the time before you start:** the sum of the measured times divided by the lanes, not a guess. A module that needs more than half a day is cut at a journey step.
+5. **Read while it runs.** Sort each failure by its first error and shared part (one ticket is one cause). Never stop, reorder or patch a running list. A module's repairs go into the next version as one batch.
+6. **Repeat small.** On the next version run the journeys, that module's failed tests and their direct neighbours. A test that passed is not repeated for its own sake.
+7. **Before the main branch moves,** the results it is judged on come from one version, as the profile's merge rule asks. Each excluded test is named.
+8. **Count by module:** passed, product fault, test fault, not built, not run. A requirement counts as proven when every test that names it has a kept result and the newest is a pass.
+
+A new test counts as finished only after it has run once and got past its own set-up.
 
 ## Orchestrators
 
