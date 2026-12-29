@@ -4,6 +4,31 @@ One entry for each release of the kit, newest first. Each says what changed and,
 
 ## Unreleased
 
+### The branch commands, the work tracker, and three days of process (30 December 2026; not released)
+
+**Added**
+- `branch.mjs` (open, adopt, status, ready, join, takeout, ship, close, record, read, the line's signal) and `tracker-cli.mjs` (one record for each piece of work), with their tests. **In pilot**: `core/methods/join-and-ship.md` and `tracker.md`. The tracker needs Node 23.4 or newer.
+- The approval rule **only warns** until `"branches": { "approval": "refuse" }`. **No work folder is removed** until `"branches": { "removeFolders": true }`.
+- `readpacks.mjs`: reading a large joined version in packs (`review` skill). `loosened.mjs`: every assertion that became weaker (`testing` skill). Both take their patterns from `factory/line.json` (`reading`, `loosened`).
+- `verify`: the testing strategy, and a "Test order" table in the profile form. `project-manager`: standing habits, a cap on helpers, roles by machine. `core/methods/one-process.md` and `module-procedure.md`.
+
+**Changed**
+- A repair has three rounds, then an independent audit, never a fourth (`verify`).
+
+**Repaired after an independent audit of the tools this port started from** (a test each, `branch-audit.test.mjs`): a join refuses a test file the approved list never held; with removal off nothing removes a folder; a folder holding a link is kept; an approval stays believed after building on it, a second join, a take-out or a shipped line; tooling work needs an approval once it changes a sealed test; a join and a ship refuse conflict markers; the command line walks folders outside the ledger's lock.
+
+**What a project must do**
+- `node init.mjs <project> --upgrade`. Nothing acts by itself.
+- To use the branch commands: add `"branches"` to `factory/harness.json` (`factory/tools/branch-settings.mjs` lists the keys; `"product"` where product code is not everything outside `factory`, `tooling`, `docs` and dot folders), then `node factory/tools/tracker-cli.mjs init` with `TRACKER_PRINCIPAL=pm`.
+- Name the testing order in the profile's "Test order" table.
+- Keep `approval` at `warn` and `removeFolders` off until a week of real use reads true.
+
+**Not included**
+- `verify.mjs` does not record an approval in the tracker: run `tracker-cli.mjs approve` after it.
+- The `proof` verb, the verdict read from a test run's folders, and the line of proofs: they read one project's runner. A project's runner writes the test receipt `{commit, verdict, ran, newlyFailing, notRun}`.
+- The health page and its marks, the branch sweep, the damage scan, the closing-text writer, the staged lifecycle and the queue of waiting lanes: each reads one project's records.
+- Known: `orphans.mjs --remove`, run by a person by name, is not stopped by `removeFolders` or `applyEnabled`. A list of sealed files is read from `SEAL*.md` rows, not from `seal.mjs`'s `seal.json`. The rest of the disk tool's known points are in the entry below.
+
 ### A second project's first day (27 December 2026; not released)
 
 The kit was installed into made-up projects (light and harness, no git, another skills folder, main branches named `trunk` and `develop`, a Python project) and one work item was taken from its form to done with the installed tools alone. The light profile needed nothing. What a newcomer tripped on is repaired here.

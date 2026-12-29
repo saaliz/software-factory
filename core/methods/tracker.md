@@ -1,0 +1,32 @@
+# The work tracker: one record for each piece of work
+
+State: in pilot (the kit's status page). Review by 2027-03-01. Needs Node 23.4 or newer (`node:sqlite`).
+Tool: `node factory/tools/tracker-cli.mjs <verb>`. The branch commands (`join-and-ship.md`) write to it as they go.
+
+A record moves `picked → sealed → approved → building → ready → joined → shipped`, one step at a time, each with the commit and who
+did it. Kinds: `cut`, `fix`, `test-change` (no build) and `tooling` (no seal or approval unless it changes a sealed file). Events
+are only added, each chained to the one before by hash; `verify` checks the chain and every kept receipt.
+
+| Verb | Use |
+|---|---|
+| `init` | Once: makes the store and the actor list (`"writers"` of the settings, and `pm`) |
+| `list`, `list --json`, `list --settled` | Open work; work the manager settled |
+| `approve --item --commit --approver [--file <path>]` | Seals and approves in one step. The list is the branch's own `SEAL.md` rows; `--file` adds a test that has none |
+| `adopt --item --kind --owner --stage --commit` | Records work already under way, at the stage it has provably reached |
+| `settle` | Ends a record that will not ship: in main, replaced, nothing there, or record only, with its proof |
+| `folder`, `folders` | The work folders, their state on disk, and what differs |
+| `verify`, `backup --to <folder>`, `status`, `measures` | Health and counts |
+
+Who is calling is `TRACKER_PRINCIPAL`, matched against the actor list. It is a claim, not proof. A test run is refused the
+project's store unless it names its own with `TRACKER_DB`, `TRACKER_FLAG` and `TRACKER_ACTORS` together.
+
+## The approval rule
+
+An approval covers the sealed files at one commit. It still holds after building on it when no test file and no `SEAL` file
+changed since. It is void when a listed file changes, and a join refuses a test file the list never held.
+
+**By default a missing or void approval only warns.** To refuse: `"approval": "refuse"` under `"branches"`, or a file
+`TRACKER-ENFORCE` holding `ON` in the tracker's folder. Turn it on after the warnings of a week of real joins read true.
+
+A list of sealed files is read from `SEAL*.md` rows (`` | `path` | sha256 | ``). The kit's `seal.mjs` writes `seal.json`; where a
+project uses that, name each sealed test with `--file`.

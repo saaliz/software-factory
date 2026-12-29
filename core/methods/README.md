@@ -37,6 +37,8 @@ The scenario skills (`writing-for-agents`, `planning`, `coding`, `testing`, `bui
 | `lane-loop.md` | the orchestrator and a lane driver: the lane runs itself through its states, and its decisions come back as a review queue (drift, too far, council, stall). In trial since 7 Dec 2026 |
 | `thick-cut.md` | the orchestrator and every brief of a cut, when criteria merge and nothing new can be done by a person: interfaces and skeletons once, the interface freeze and the screens once a milestone, then six steps a cut, back end proven before front end. Proposed, not yet run |
 | `one-process.md` | whoever runs the line: one command and one record for each step from idea to removed folder |
+| `join-and-ship.md` | The branch commands from open to close: gates, merges by hand, work folders. In pilot |
+| `tracker.md` | The work tracker: stages, verbs and the approval rule, which warns until turned on. In pilot |
 | `module-procedure.md` | the orchestrator and the design lead before a module: seven steps from design to join. In trial since 26 Dec 2026 |
 | `deep-modules.md` | anyone designing or judging an interface |
 | `questionnaire.md` | questions for the owner or a human expert |
