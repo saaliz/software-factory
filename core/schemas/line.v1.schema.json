@@ -38,6 +38,24 @@
       "minimum": 1,
       "description": "Failed build rounds before an item goes to the independent audit; 3 when absent."
     },
+    "reading": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kinds": { "type": "object", "description": "Kind of reading pack to a path pattern (regular expression); the first match takes the file." },
+        "skip": { "type": "string", "format": "regex", "description": "Paths no one reads, e.g. generated files; readpacks names each." }
+      }
+    },
+    "loosened": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "tests": { "type": "string", "format": "regex" },
+        "assertion": { "type": "string", "format": "regex" },
+        "declaration": { "type": "string", "format": "regex" },
+        "skip": { "type": "string", "format": "regex" }
+      }
+    },
     "mainRef": {
       "type": "string",
       "minLength": 1,
