@@ -1,0 +1,8 @@
+{
+  "jobs": [
+    { "name": "sealing tests", "command": "factory/tools/seal\\.mjs(?!.*--check)", "skills": ["testing"] },
+    { "name": "writing tickets", "path": "^<the folder the tickets are written in>/", "skills": ["planning"] },
+    { "name": "building", "path": "^<the folder the code is in>/", "skills": ["builder", "coding"] },
+    { "name": "<a job>", "command": "<a regular expression for the shell command that starts it>", "path": "<or one for the path, from the project's top, of a file the job writes>", "skills": ["<a skill that covers it>"] }
+  ]
+}

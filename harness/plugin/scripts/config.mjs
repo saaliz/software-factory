@@ -3,6 +3,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+/** The top folder of the project this copy of the kit is in (two folders above factory/tools/). */
+export const KIT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 /** The nearest factory/harness.json at or above dir: { root, config }; { root: dir, config: {} } when there is none or it is not JSON. */
 export function loadConfig(dir = process.cwd()) {
@@ -27,4 +31,14 @@ export const slash = (p) => p.split(path.sep).join('/');
 export function fillCommand(command, vars = {}) {
   if (!filled(command)) return null;
   return command.replace(/<(\w+)>/g, (m, k) => (k in vars ? String(vars[k]) : m));
+}
+
+/** A setting a tool cannot work without: refused by its name, never guessed. */
+export const required = (key, dir = KIT_ROOT) => need(loadConfig(dir).config, key);
+
+/** The same, of settings already read. */
+export function need(config, key) {
+  const v = key.split('.').reduce((o, k) => o?.[k], config);
+  if (!filled(v)) throw Error(`factory/harness.json: the setting "${key}" is missing`);
+  return v;
 }

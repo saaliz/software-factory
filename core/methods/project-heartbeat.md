@@ -1,5 +1,9 @@
 # The project orchestration heartbeat
 
+State: trial on one project since 2026-11-30, review by 2027-01-05
+
+Trial review, 24 December 2026: A ten-minute check-in with an hourly heartbeat kept the line watched, but a timer alone left lanes idle until the next check and woke a builder with nothing to do. Events that wake the checker at once, with the timer as a safety net, fixed both. Watch: an urgent message only wakes the builder if its subject carries the agreed word; any other word waits up to a half hour.
+
 ## Start or take over orchestration
 
 In both Factory profiles, the designated project orchestrator sets up its heartbeat on first start and verifies it on takeover. Do this as part of starting supervision, without waiting for the owner to ask. A worker, lane, installer or shared Factory maintenance chat leaves registration to the project's orchestration chat.

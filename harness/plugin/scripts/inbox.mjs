@@ -154,7 +154,7 @@ export function openInbox(root, { now = Date.now } = {}) {
   return { directory, publish, claim, renew, ack, retry, status, close: () => db.close() };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   let inbox;
   try {
     const [command, arg, ...extra] = process.argv.slice(2);

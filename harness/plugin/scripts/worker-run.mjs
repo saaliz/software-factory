@@ -73,7 +73,7 @@ export async function launch(root, run, spec, options = {}) {
   return final.state === 'finished' ? 0 : 1;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     const [run, specFile] = process.argv.slice(2);
     const { root, config } = loadConfig();

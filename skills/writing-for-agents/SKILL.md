@@ -17,15 +17,15 @@ A brief is the only context its reader has. Everything it lacks, it guesses, and
 
 Use names, not bare codes, in everything a person reads. Leave out: praise, "be careful", restated rules from AGENTS.md (name the skill instead), and anything the reader can find by search.
 
-## A task for a builder is a contract
+## Task contracts for builders and test writers
 
-Builders fail sealed tests on the first pass when the brief leaves behaviour to guess: a name, a type, an empty value, a wrong input. So a task file for a builder or a test writer is a contract with six blocks: signatures, a truth table of literal inputs and outputs, a scope fence, the binding decisions inline, criterion ids, and the exact verification command. A self-check footer closes it. The template and its rules are in `references/task-contract-template.md`; fill every block. Never describe behaviour in prose ("handle invalid input gracefully"). Every input gets rows for null or empty, a boundary and a wrong type, with the literal result.
+Give the builder and sealed-test writer the same task contract. Its six blocks specify seam signatures, literal inputs and expected results, writable paths, binding decisions, criterion and journey IDs, and the exact verification command. Fill each block in the [task contract template](references/task-contract-template.md) and use its completion checklist. Use literal rows for edge cases and counterfactuals so both readers verify the same behaviour.
 
 ## By kind of reader
 
 | Writing | Also do | Method |
 |---|---|---|
-| A brief for a builder or test writer | The six-block task contract; name the step skill, the layer and the parallel slot's files | `references/task-contract-template.md`, `factory/brief.md`, `factory/methods/writing-for-agents.md` |
+| A brief for a builder or test writer | Use the task contract and name the step reference, the layer and the parallel slot's files | `factory/brief.md`, `factory/methods/writing-for-agents.md`, `references/task-contract-template.md` |
 | A review request | Fixed scope, the bar for must-fix, no "anything else"; a re-review is delta-only | `review` skill |
 | A handoff or a final note | What is true now, what is not done or not verified, where the evidence is | `factory/methods/handoff.md`, `factory/methods/worker-handoffs.md` |
 | A question for the owner | One decision per question, a recommendation first, what it blocks; record the exact answer | `factory/methods/questionnaire.md` |

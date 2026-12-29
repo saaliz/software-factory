@@ -2,7 +2,7 @@
 
 Tokens spent are **calls multiplied by context**. Every call re-reads everything the session holds, so almost all spend is re-reading, not writing. On the first project this kit ran on (a 20-module system, 17 days, 34,700 calls) 10.8 billion tokens were re-read against 61 million written.
 
-Read your own numbers before changing anything: `node factory/tools/tokens.mjs --by session`. "sent again" is the re-reading; "average context" is what each call carried.
+Read your own numbers before changing anything: `node factory/tools/tokens.mjs --by session`. "sent again" is the re-reading; "average context" is what each call carried. `node factory/tools/tokens.mjs --over <handover threshold> --calls <n> --from <today>` lists each session past the budget (rule 1), exit 1; the threshold is about 150000 tokens of context unless the project profile says otherwise. Hand over to a fresh session when yours is listed.
 
 ## The five rules
 
@@ -10,7 +10,7 @@ Read your own numbers before changing anything: `node factory/tools/tokens.mjs -
 |---|---|
 | One step, one short fresh session | Sessions doing one step carried a median of 146,000 tokens a call; one long coordinating session carried 372,000 and took 29% of a week's spend by itself |
 | A script for every step with no judgement | A gate, a seal or a test run costs nothing; a model asked to "check" re-reads its whole context to do it |
-| No helpers unless the brief allows one | Helper agents were 69% of all tokens; each starts with its own full context and often returns file contents |
+| Helpers only where the brief allows one; then the cheaper model | Helper agents were 69% of all tokens; each starts with its own full context and often returns file contents |
 | Trim what loads before the first word | A fresh session's first call was about 92,000 tokens; an estimated third to a half of it was tool and skill lists |
 | The high model only where it judges | The high model made 97% of calls, most of them building and running, which the middle tier does |
 
@@ -20,7 +20,7 @@ Read your own numbers before changing anything: `node factory/tools/tokens.mjs -
 2. **Skills:** enable only the skills `factory/methods/README.md` names for the steps you run. Every listed skill costs a line on every first call, whether it is used or not.
 3. **Entry file:** keep `AGENTS.md` near 60 lines. Every line is paid for on every call of every session.
 4. **Briefs point, never copy** (`factory/methods/writing-for-agents.md`).
-5. **Model per step:** the table in `AGENTS.md`, section 3. Move up a tier only on a named trigger: rights, safety, money, something sent to a real person, or a second failed attempt.
+5. **Model per step:** the table in `AGENTS.md`, section 3. Move up a tier only on a named trigger: rights, safety, money or something sent to a real person. A failure is never a trigger: a step that fails three times gets its input repaired (an independent audit of its requirement, its test and its code, then a better brief), never a stronger model.
 6. **Measure at every release:** tokens per accepted criterion, new input plus output, with "sent again" beside it. That project went from 1,114,000 to 284,000 between its first two measured items.
 
 ## The fixed cost of a session

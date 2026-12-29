@@ -1,5 +1,7 @@
 # Parts proven, nothing runs: what a real request can reach
 
+State: proven on one project (the second: one kind of request reached real code while 42 items were recorded as built); its five things that help are proposed
+
 One session on the high tier, when many work items are released and no person can yet do what the milestone is for; when reviewed branches pile up beside a main branch that merges are held from; and before a whole test campaign is planned. It measures first and proposes second. It only reads: it changes no rule, no test, no record and nothing on any branch. `throughput.md` asks what sets the ceiling and `nobody-waits.md` who waits on whom; this asks whether what was proven adds up to something that runs.
 
 THE PRINCIPLE. A criterion is proven for a person only when something real can reach its code: a route the host maps, a job something starts, an event a built consumer takes. A part that passes its sealed tests with stand-ins on both sides is proven as a part. Count the two apart, and never report the second as the first.

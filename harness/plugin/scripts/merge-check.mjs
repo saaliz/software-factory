@@ -162,13 +162,14 @@ export function mergeRequest({ branch, tip, main = 'main', mainAncestor, run, se
   ];
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const argv = process.argv.slice(2);
   const unknown = argv.filter((a) => a.startsWith('--') && !['--build-first', '--stop'].includes(a));
   const pkgArg = argv.find((a) => !a.startsWith('--'));
   if (unknown.length) { console.error('usage: merge-check.mjs [work/<lane>/<package>] [--build-first] [--stop]'); process.exit(2); }
   const { root, config: cfg } = loadConfig(process.cwd());
-  const main = cfg.mainBranch ?? 'main';
+  const main = cfg.mainBranch;
+  if (!filled(main)) { console.error('factory/harness.json: the setting "mainBranch" is missing'); process.exit(2); }
   const git = gitIn(root);
   const pkg = pkgArg && fs.existsSync(path.join(root, pkgArg, 'item.md')) ? slash(pkgArg) : null;
   if (pkgArg && !pkg) { console.error(`merge-check: ${pkgArg} holds no item.md`); process.exit(2); }

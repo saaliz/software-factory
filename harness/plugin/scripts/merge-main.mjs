@@ -24,7 +24,8 @@ export function isGenerated(file, cfg, firstLine = () => '') {
 export function mergeMain(repo, { dryRun = false, cfg = loadConfig(repo).config, log = console.log,
   stale = () => staleModules(repo, cfg).stale, regen = (mods) => regenerate(repo, cfg, mods) } = {}) {
   const git = gitIn(repo);
-  const main = cfg.mainBranch ?? 'main';
+  const main = cfg.mainBranch;
+  if (!filled(main)) throw new Error('factory/harness.json: the setting "mainBranch" is missing');
   const merged = git('merge', '--no-ff', '--no-commit', main);
   const conflicted = git('diff', '--name-only', '--diff-filter=U').stdout.split(/\r?\n/).filter(Boolean);
   const nothing = /Already up to date/i.test(merged.stdout);
@@ -70,7 +71,7 @@ export function mergeMain(repo, { dryRun = false, cfg = loadConfig(repo).config,
 
 const readFirst = (repo, f) => { try { return fs.readFileSync(path.join(repo, f), 'utf8').split(/\r?\n/)[0]; } catch { return ''; } };
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const { root } = loadConfig(process.cwd());
   const r = mergeMain(root, { dryRun: process.argv.includes('--dry-run') });
   process.exitCode = r.ok ? 0 : 1;

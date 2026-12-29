@@ -114,7 +114,8 @@ const dateWords = (d) => d.toISOString().slice(0, 10);
 export function merge(repo, { branch, pkg, checkFrom, dryRun = false, cfg = loadConfig(repo).config, now = new Date(), log = console.log,
   stale = () => staleModules(repo, cfg).stale, regen = (mods) => regenerate(repo, cfg, mods) } = {}) {
   const git = gitIn(repo);
-  const main = cfg.mainBranch ?? 'main';
+  const main = cfg.mainBranch;
+  if (!filled(main)) throw new Error('factory/harness.json: the setting "mainBranch" is missing');
   const prefix = cfg.merge?.prefix ?? 'records';
   const trailer = filled(cfg.merge?.trailer) ? ['-m', cfg.merge.trailer] : [];
   const must = (...args) => {
@@ -181,8 +182,25 @@ export function merge(repo, { branch, pkg, checkFrom, dryRun = false, cfg = load
   const nowFile = path.join(repo, records, 'NOW.md');
   const nowText = fs.existsSync(nowFile) ? prependLastMerge(fs.readFileSync(nowFile, 'utf8'), entry(hash)) : null;
   if (nowText) fs.writeFileSync(nowFile, nowText); else notes.push('NOW.md has no Last merge row');
+  const freed = releaseDisk(repo, branch, cfg);
+  if (freed) notes.push(freed);
   const recorded = commitChanges(`${prefix}: ${name} merged as ${short(hash)}, ${pkg ? 'the Merge line and the records' : 'the records'}`, before);
   return say([`merged ${branch} ${short(tip)} as ${short(hash)}; ${pkg ? 'Merge line written' : 'no package'}; regenerated ${setUp ? `${short(setUp)} (${staleMods.join(', ')})` : 'none needed'}; records ${short(recorded) || 'none'}${notes.length ? `; ${notes.join('; ')}` : ''}`], true, hash);
+}
+
+/**
+ * The merged branch's work folder, released through disk.mjs when the project has a "disk" setting; answers one line, or null.
+ * It removes only when the setting says "applyEnabled": true, and it never changes the merge's result. FACTORY_DISK_TOOL names another disk.mjs (tests).
+ */
+export function releaseDisk(repo, branch, cfg, { env = process.env, run = spawnSync } = {}) {
+  if (!cfg.disk || typeof cfg.disk !== 'object') return null;
+  const wt = worktreeOf(repo, branch);
+  if (!wt || path.resolve(wt) === path.resolve(repo)) return null;
+  const tool = env.FACTORY_DISK_TOOL ?? path.join(path.dirname(fileURLToPath(import.meta.url)), 'disk.mjs');
+  if (!fs.existsSync(tool)) return `disk: ${tool} is missing, so ${slash(wt)} was not released`;
+  const r = run(process.execPath, [tool, 'release', wt, ...(cfg.disk.applyEnabled === true ? ['--apply'] : [])], { cwd: repo, encoding: 'utf8' });
+  const last = `${r.stdout ?? ''}${r.stderr ?? ''}`.trim().split('\n').filter(Boolean).at(-1) ?? `exit ${r.status}`;
+  return `disk: ${last}`;
 }
 
 /** Builds the main branch after a merge, in a heavy slot as the super; answers the exit code, 0 when there is no build command. */
@@ -191,7 +209,7 @@ export function buildMain(repo, cfg, { run = (args) => spawnSync(process.execPat
   return run([path.join(path.dirname(fileURLToPath(import.meta.url)), 'slots.mjs'), 'heavy', '--lane', 'super', '--label', 'main-merge-build', '--', cfg.commands.build]);
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const argv = process.argv.slice(2);
   const valued = ['--package', '--check-from'];
   const value = (flag) => { const i = argv.indexOf(flag); return i === -1 ? undefined : argv[i + 1]; };

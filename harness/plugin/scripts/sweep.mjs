@@ -13,7 +13,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { filled, gitIn, loadConfig, slash } from './config.mjs';
+import { filled, gitIn, loadConfig, slash, need } from './config.mjs';
 
 const lf = (s) => s.replace(/\r\n?/g, '\n');
 const re = (s, flags = '') => (filled(s) ? new RegExp(s, flags) : null);
@@ -129,14 +129,14 @@ export function sweep(root, cfg, changed) {
   return { a, b, c, d, skipped };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const pkgArg = process.argv[2];
   try {
     if (!pkgArg) throw new Error('usage: node factory/tools/sweep.mjs work/<lane>/<package>');
     const { root, config } = loadConfig(process.cwd());
-    const diff = gitIn(root)('diff', '--name-only', `${config.mainBranch ?? 'main'}...HEAD`);
+    const diff = gitIn(root)('diff', '--name-only', `${need(config, 'mainBranch')}...HEAD`);
     const changed = diff.stdout.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
     console.log(markdown(slash(path.relative(root, path.resolve(root, pkgArg))), sweep(root, config, changed)));
-  } catch (e) { console.error(`sweep: ${e.message}`); }
+  } catch (e) { console.error(`sweep: ${e.message}`); process.exit(/the setting "/.test(e.message) ? 2 : 0); }
   process.exit(0);
 }

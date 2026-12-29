@@ -33,6 +33,7 @@ export function check(root, paths = ['work', 'factory', 'docs']) {
   for (const page of pages(root, paths)) {
     const rel = path.relative(root, page);
     for (const [, words, cited] of fs.readFileSync(page, 'utf8').matchAll(QUOTE)) {
+      if (/[<>]/.test(cited)) continue; // a form showing how to cite ("<file>.md"), not a citation
       const file = path.join(root, cited);
       if (!fs.existsSync(file)) { problems.push(`${rel}: cites ${cited}, which does not exist`); continue; }
       const said = ownerWords(fs.readFileSync(file, 'utf8'));
@@ -43,7 +44,7 @@ export function check(root, paths = ['work', 'factory', 'docs']) {
   return problems;
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
+if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
   const problems = check(process.cwd(), args.length ? args : undefined);
   console.log(problems.length ? problems.join('\n') : 'quotes hold');

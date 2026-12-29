@@ -1,0 +1,19 @@
+{
+  "pairs": [
+    {
+      "name": "handlers",
+      "declared": "<the project's own command that prints each handler, job or listener written, one name on a line>",
+      "registered": "<the project's own command that prints each one the running program registers, one name on a line>"
+    },
+    {
+      "name": "operations",
+      "declared": "<a command that prints each operation in the contracts, one name on a line>",
+      "registered": "<a command that prints each route the host maps, by the same name, one on a line>"
+    },
+    {
+      "name": "ports",
+      "declared": "<a command that prints each port declared, one name on a line>",
+      "registered": "<a command that prints each port with an implementation outside the test folders, one on a line>"
+    }
+  ]
+}

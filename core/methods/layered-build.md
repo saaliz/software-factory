@@ -1,5 +1,9 @@
 # Layered build
 
+State: trial on one project since 2026-11-23, review by 2027-01-05
+
+Trial review, 24 December 2026: No evidence of use found in this trial of the layered order itself: it was adopted as a hybrid inside each cut, but the project's own build-order file selects tests-first and no later record shows the layers run in order. The switch between the two orders is the kit's own, so this is a candidate for removal only if the owner drops the layered option.
+
 The default implementation order is **seams and contracts, integration wiring, data migrations, business logic**. `factory/build-order` selects `layered` (implementation before independent sealed acceptance) or `tests-first` (sealed acceptance before implementation). These implementation layers apply in either mode. Unit, contract and integration checks run during development; acceptance timing never postpones all verification.
 
 ## The wave is one work item by default
@@ -14,10 +18,10 @@ Build a wave one layer at a time, across all the modules it touches, before the 
 
 | Layer | What it holds | Exit evidence |
 |---|---|---|
-| 1. Seams and contracts | Owned boundaries, inputs, outputs, errors, ports and refusing unfinished implementations (`factory-seams`) | contracts validate; compatibility and compile/type checks pass; operations trace to criteria |
-| 2. Integration wiring | Real entry points, registrations and consumer/provider connections (`factory-integrate`) | the real composition path runs with agreed results or explicit unfinished refusals; temporary doubles are named |
-| 3. Data migrations | Schema/data transitions and usable persistence where needed (`factory-migrations`) | fresh/upgrade rehearsal, data invariants, access checks and recovery/compatibility evidence |
-| 4. Business logic | Rules, state transitions and side effects behind those boundaries (`factory-business-logic`) | criterion checks and integration through the completed real journey; relevant existing checks pass |
+| 1. Seams and contracts | Owned boundaries, inputs, outputs, errors, ports and refusing unfinished implementations (the `factory` skill's `references/seams.md`) | contracts validate; compatibility and compile/type checks pass; operations trace to criteria |
+| 2. Integration wiring | Real entry points, registrations and consumer/provider connections (`references/integrate.md`) | the real composition path runs with agreed results or explicit unfinished refusals; temporary doubles are named |
+| 3. Data migrations | Schema/data transitions and usable persistence where needed (`references/migrations.md`) | fresh/upgrade rehearsal, data invariants, access checks and recovery/compatibility evidence |
+| 4. Business logic | Rules, state transitions and side effects behind those boundaries (`references/business-logic.md`) | criterion checks and integration through the completed real journey; relevant existing checks pass |
 | 5. Tests | acceptance tests for every item, then the release steps | below |
 
 A layer starts when the previous applicable layer's check passes for the wave. Existing components can satisfy a layer after verification; avoid rebuilding them for ceremony. Record a genuinely inapplicable layer with a reason. A missing dependency is blocked, not inapplicable. A gap found later returns to the layer that owns it, and affected downstream checks run again.
@@ -36,7 +40,7 @@ Build, lint, types, static analysis and secret scan pass. Every existing and sea
 
 ## The tests layer
 
-1. A session that built none of the item writes its acceptance tests from the item's criteria (`## Criteria`, the requirement's given / when / then), never from the code. `factory-sealed-tests` is the skill.
+1. A session that built none of the item writes its acceptance tests from the item's criteria (`## Criteria`, the requirement's given / when / then), never from the code. `references/sealed-tests.md` is the reference.
 2. Each test must fail against a deliberately broken copy of the code: remove the behaviour it checks, or apply the item's named counterfactual, run, see it fail after its setup marker, restore the copy. A test that passes against the broken copy is rewritten.
 3. Seal the tests (`node factory/tools/seal.mjs`). Run them against the built code.
 4. A failing test goes to the builder, who fixes the code. A test that looks wrong is a question for the owner, never an edit.

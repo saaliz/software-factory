@@ -38,7 +38,7 @@ export function codexObserver(service, run, evidence) {
   };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     const [run, evidence, code] = process.argv.slice(2);
     const { root, config } = loadConfig();

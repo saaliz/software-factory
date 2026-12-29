@@ -21,8 +21,9 @@ A review is for meaning. Scripts check facts first, and the review reads what sc
 5. **State the bar**: must-fix only if a statement is false, a rule is broken, or it would be built wrong. Wording and improvements can follow.
 6. **No "anything else" question.** Name exactly what to check, where and why: focused, not short. There is no word limit.
 7. **Every later round is delta-only**: review only the diff since the reviewed commit, and say fixed or not fixed for each listed finding.
+8. **A docs or process branch gets one full review and one delta, then the owner.** Run reviews through `run-agent.mjs --review-of <branch>`: `reviewcap.mjs` classifies the branch from `factory/review-cap.json` (docs only when every path is a `.md` or `.txt` file under a docs root, is not executable, and is not a contract, schema, `.yml` or `.yaml` contract, ADR, migration, access path, hook, settings file or `review-cap.json`; the kit's protected list always applies, and the config is read from the base ref, not the branch under review) and refuses a third round on a docs branch with exit 4. Only the owner's recorded words lift it: `--owner-override <record>`. A code branch is never capped here.
 
-The `factory-review` step skill holds the steps for a work item; `factory/methods/review.md` holds the method.
+The `factory` skill's `references/review.md` holds the steps for a work item; `factory/methods/review.md` holds the method.
 
 ## Acting on the verdict
 
@@ -33,3 +34,9 @@ The `factory-review` step skill holds the steps for a work item; `factory/method
 | A finding that needs a decision no source makes | The council skill, then the owner; never let the author guess |
 
 Quote the reviewer's evidence, not your summary, when you report. Every merge request names its review file and verdict, however small the change.
+
+## Data and tests in a review (7 Dec 2026)
+
+- **Data part:** a design or plan whose data part has no data coordinator answer is sent back (`factory/methods/data-coordinator.md`).
+- **Migrations:** a change that edits an applied migration, removes or tightens schema in one step, or adds what another lane already adds is a must-fix.
+- **Test edits:** a change that edits a sealed test without an approval record is a must-fix. So is a builder's change under `Mirror/`.

@@ -1,5 +1,9 @@
 # Pick up a worker return
 
+State: trial on one project since 2026-11-30, review by 2027-01-05
+
+Trial review, 24 December 2026: A late-November change acted on stalled handoffs, and the report form of late December standardised what a worker returns. Returns still sat unopened often enough that the project added a rule for unopened reports, and no record measures whether this method caused any fix. Weak evidence; candidate for folding into the report form. Watch: count returns not picked up within the agreed time.
+
 The caller owns pickup. After a worker returns, check its revision and receipt and run the work item's gate. Start eligible work immediately. When work crosses sessions, persist the successor before acknowledging the return. A completed release or an idle lane closes the handoff.
 
 On first start or takeover the project orchestrator binds the heartbeat to its own chat using `factory/methods/project-heartbeat.md`. Follow that method to verify and report each scheduled pickup in the receiving chat.

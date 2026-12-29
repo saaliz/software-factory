@@ -1,6 +1,6 @@
 # Seats — who sits on this project's council
 
-Use `factory-onboard` to fill this from the project's users, constraints and risks. `factory/council/seats/` holds optional worked examples, never default rosters. Start small, combine overlapping perspectives and add a seat only when its question would otherwise go unasked. Seats are model-simulated unless named humans actually participate.
+Use the `factory` skill's `references/onboard.md` to fill this from the project's users, constraints and risks. `factory/council/seats/` holds optional worked examples, never default rosters. Start small, combine overlapping perspectives and add a seat only when its question would otherwise go unasked. Seats are model-simulated unless named humans actually participate.
 
 A seat is a person, not a job title. Give each one:
 

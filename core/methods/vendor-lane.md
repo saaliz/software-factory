@@ -1,6 +1,10 @@
 # A vendor lane: a second vendor builds a whole module
 
-For the orchestrator and the lane's driver session, when a second vendor's agent builds a whole module in a lane of its own. The builder writes product code. Claude seals the tests, runs them, reads the result and merges. Source: the School ERP trial, 25–26 November 2026. The design was a council's advice and its smoke runs found the Windows faults below; no cut has yet been built and merged this way, so every measure here is still to be taken.
+State: trial on one project since 2026-11-25, review by 2027-01-05
+
+Trial review, 24 December 2026: A second vendor wrote product code, with the first vendor sealing tests, reading protected parts line by line and merging, and this became the working arrangement for the whole line. It failed when the second vendor's usage limit stopped the lane for days and when its sign-in had to be repaired. Watch: a usage budget per week and one stop rule when a vendor is out.
+
+For the orchestrator and the lane's driver session, when a second vendor's agent builds a whole module in a lane of its own. The builder writes product code. Claude seals the tests, runs them, reads the result and merges. Source: the first project's trial, 25–26 November 2026. The design was a council's advice and its smoke runs found the Windows faults below; no cut has yet been built and merged this way, so every measure here is still to be taken.
 
 Nothing here lets the builder judge its own work. Judging stays with the other vendor's sessions and with scripts run from the main branch's tools.
 
@@ -75,7 +79,7 @@ Each reading's must-fix findings go to the builder in one message, in one fresh 
 | Seal | proof table confirmed; seal merged to main before the build, so the builder's first commit carries the sealed tests | the grid, seal and broken-copy checks | prover; orchestrator confirms and merges |
 | Build | the build branch in the clone; build note done or stopped | the run has ended; the tip's hash | builder; driver fetches |
 | Test | judging-file check, then in the judging worktree: seal check, test run, quick check, the cut's walks | exit codes and result files naming the tip | driver |
-| Reading | one reading file a round, each naming the head it read | `review.md`: top tier until clear for rights, safeguarding, money and sends; cheaper tier for deltas | readers |
+| Reading | one reading file a round, each naming the head it read | `review.md`: top tier until clear for rights, safety, money and sends (the profile's protected areas); cheaper tier for deltas | readers |
 | Findings | one fresh builder run per reading | that run's last message; the test step again | driver, then builder |
 | Merge | a ten-line note; the merge script's dry run green | the merge script, with fresh quick and sealed results | orchestrator |
 

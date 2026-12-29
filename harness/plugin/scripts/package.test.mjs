@@ -101,7 +101,7 @@ test('the sweep lists the four kinds over the changed files', () => {
 });
 
 test('run whole: the sweep prints markdown and never fails', () => {
-  const root = repo({ sweep: SWEEP });
+  const root = repo({ sweep: SWEEP, mainBranch: 'main' });
   const r = spawnSync(process.execPath, [path.join(here, 'sweep.mjs'), 'work/a/01-pins'], { cwd: root, encoding: 'utf8' });
   assert.equal(r.status, 0);
   assert.match(r.stdout, /^## Sweep — `work\/a\/01-pins`/);

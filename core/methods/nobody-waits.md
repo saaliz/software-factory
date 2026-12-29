@@ -1,5 +1,7 @@
 # Nobody waits: where one thread waits on another, and what a hand-off should be
 
+State: proven on one project (the first: the day stopped on waiting, not on defects); its six things that help are proposed
+
 One session on the high tier, when every lane is busy and little merges; when a finished package waits hours for its merge; after a rule about what proves a merge has changed; and before adding a lane. It measures first and proposes second. It changes no rule, no sealed test and nothing on the main branch. It follows `throughput.md`, which asks what sets the ceiling; this asks who is waiting for whom under it.
 
 THE PRINCIPLE. A hand-off is a record that is written and left, never a request held open. The one who hands off goes on to its next piece at once; the one who takes it reads the record when it is free. A step whose "done" needs another session's answer, another job's end or one shared slot is a wait, and a wait that can be circled back to itself stops the line while every session looks busy.

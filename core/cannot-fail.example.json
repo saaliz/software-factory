@@ -1,0 +1,46 @@
+{
+  "decisions": [
+    {
+      "id": "cannot-fail-pytest",
+      "title": "A sealed pytest test can fail",
+      "status": "proposed",
+      "file": "factory/decisions/cannot-fail.example.json",
+      "scope": ["tests/sealed/**"],
+      "rule": "Example card: copy it into rules.json, replace the scope with this project's sealed pytest paths, set status to accepted. A sealed test is never skipped, and an expected failure is strict.",
+      "forbid": [
+        { "pattern": "^\\s*@pytest\\.mark\\.(skip|skipif)\\b", "in": ["**/*.py"], "message": "a skipped test cannot fail: run it, or do not seal it" },
+        { "pattern": "^\\s*pytestmark\\s*=\\s*(?:\\[.*)?\\b(?:pytest\\.)?mark\\.skip", "in": ["**/*.py"], "message": "a module that is skipped as a whole cannot fail: run it, or do not seal it" },
+        { "pattern": "^\\s*@mark\\.(skip|skipif)\\b", "in": ["**/*.py"], "message": "a skipped test cannot fail: run it, or do not seal it" },
+        { "pattern": "^[^#]*\\bpytest\\.(skip|importorskip)\\s*\\(", "in": ["**/*.py"], "message": "a test that skips itself cannot fail: run it, or do not seal it" },
+        { "pattern": "^\\s*@pytest\\.mark\\.xfail\\b(?!.*strict\\s*=\\s*True)", "in": ["**/*.py"], "message": "an expected failure that is not strict passes when the test passes and when it fails: put strict=True on the same line" },
+        { "pattern": "^[^#]*\\bpytest\\.xfail\\s*\\(", "in": ["**/*.py"], "message": "pytest.xfail() is never strict: mark the test with xfail(strict=True)" }
+      ]
+    },
+    {
+      "id": "cannot-fail-node-test",
+      "title": "A sealed Node test can fail",
+      "status": "proposed",
+      "file": "factory/decisions/cannot-fail.example.json",
+      "scope": ["tests/sealed/**"],
+      "rule": "Example card: copy it into rules.json, replace the scope with this project's sealed Node test paths, set status to accepted. A sealed test is never skipped, and never marked todo, which reports a failure as a pass.",
+      "forbid": [
+        { "pattern": "^(?!\\s*(//|\\*)).*\\b(test|it|describe|suite|t)\\.skip\\s*\\(", "in": ["**/*.js", "**/*.mjs", "**/*.cjs", "**/*.ts"], "message": "a skipped test cannot fail: run it, or do not seal it" },
+        { "pattern": "^(?!\\s*(//|\\*)).*\\bskip\\s*:\\s*(true|['\"`])", "in": ["**/*.js", "**/*.mjs", "**/*.cjs", "**/*.ts"], "message": "a skipped test cannot fail: run it, or do not seal it" },
+        { "pattern": "^(?!\\s*(//|\\*)).*\\b(test|it|describe|suite|t)\\.todo\\s*\\(", "in": ["**/*.js", "**/*.mjs", "**/*.cjs", "**/*.ts"], "message": "a todo test does not fail the run: write it, or do not seal it" },
+        { "pattern": "^(?!\\s*(//|\\*)).*\\btodo\\s*:\\s*(true|['\"`])", "in": ["**/*.js", "**/*.mjs", "**/*.cjs", "**/*.ts"], "message": "a todo test does not fail the run: write it, or do not seal it" }
+      ]
+    },
+    {
+      "id": "cannot-fail-xunit",
+      "title": "A sealed xUnit test can fail",
+      "status": "proposed",
+      "file": "factory/decisions/cannot-fail.example.json",
+      "scope": ["tests/sealed/**"],
+      "rule": "Example card: copy it into rules.json, replace the scope with this project's sealed xUnit paths, set status to accepted. A sealed test is never skipped, by an attribute or at run time. xUnit has no expected-failure marker to make strict.",
+      "forbid": [
+        { "pattern": "^\\s*\\[(Fact|Theory)\\s*\\(.*\\bSkip\\s*=", "in": ["**/*.cs"], "message": "a skipped test cannot fail: run it, or do not seal it" },
+        { "pattern": "^[^/]*\\b(Skip|Assert)\\.(If|IfNot|Skip)\\s*\\(", "in": ["**/*.cs"], "message": "a test that skips itself at run time cannot fail: run it, or do not seal it" }
+      ]
+    }
+  ]
+}

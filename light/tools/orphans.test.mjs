@@ -5,7 +5,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { findings, removeWorktree, mountsIn } from './orphans.mjs';
+import { findings, removeWorktree, mountsIn, mainBranch } from './orphans.mjs';
+import { fileURLToPath } from 'node:url';
 
 const sh = (cwd, ...args) => {
   const r = spawnSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } });
@@ -15,7 +16,7 @@ const sh = (cwd, ...args) => {
 const commit = (cwd, file) => { fs.writeFileSync(path.join(cwd, file), file); sh(cwd, 'add', '.'); sh(cwd, 'commit', '-q', '-m', file); };
 
 const repo = () => {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'factory-orphans-')));
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'factory-orphans-')));
   sh(root, 'init', '-q', '-b', 'main');
   fs.mkdirSync(path.join(root, 'factory'));
   fs.mkdirSync(path.join(root, 'work', '01-done'), { recursive: true });
@@ -54,7 +55,7 @@ test('a branch with no commit for longer than the idle days is idle', () => {
 
 test('a detached worktree is a review copy left behind; nothing is deleted', () => {
   const root = repo();
-  const copy = path.join(fs.realpathSync(os.tmpdir()), `factory-orphans-copy-${process.pid}-${Date.now()}`);
+  const copy = path.join(fs.realpathSync.native(os.tmpdir()), `factory-orphans-copy-${process.pid}-${Date.now()}`);
   sh(root, 'worktree', 'add', '-q', '--detach', copy, 'main');
   const f = findings(root, { now: Date.now() });
   assert.ok(f.some((x) => x.kind === 'worktree detached' && path.resolve(x.name) === copy));
@@ -69,7 +70,7 @@ test('a detached worktree is a review copy left behind; nothing is deleted', () 
 const quiet = { processesIn: () => ({ checked: true, found: [] }), mountsIn: () => ({ checked: true, absent: false, found: [] }) };
 
 function withWorktree(branch, { merge = false } = {}) {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'factory-wt-')));
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'factory-wt-')));
   sh(root, 'init', '-q', '-b', 'main');
   fs.mkdirSync(path.join(root, 'factory'));
   fs.writeFileSync(path.join(root, '.gitignore'), '.local/\nnode_modules/\n');
@@ -128,6 +129,18 @@ test('dry run changes nothing; the main checkout and unknown paths are refused',
   assert.ok(r.archived.includes('.local/journal.md'));
   assert.match(removeWorktree(root, root, { probes: quiet }).refused[0], /main checkout/);
   assert.match(removeWorktree(root, os.tmpdir(), { probes: quiet }).refused[0], /not a worktree/);
+});
+
+test('a worktree named through a linked folder is the same worktree', () => {
+  const { root, wt } = withWorktree('linked', { merge: true });
+  // The folder above the worktree reached by another name: a link here, a short name (RUNNER~1) on Windows.
+  // The link sits in a folder of its own: beside the temp folder (/tmp on Linux) nothing may be written.
+  const above = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'factory-above-')), 'up');
+  fs.symlinkSync(path.dirname(wt), above, 'junction');
+  const r = removeWorktree(root, path.join(above, path.basename(wt)), { probes: quiet, dryRun: true });
+  fs.rmSync(above, { force: true });
+  assert.deepEqual(r.refused, []);
+  assert.ok(r.archived.includes('.local/journal.md'));
 });
 
 test('docker not installed is a note; docker or lsof failing to answer refuses', () => {
@@ -206,4 +219,57 @@ test('a missing docker command refuses unless the caller says --no-docker', () =
   const real = mountsIn(os.tmpdir(), { noDocker: false });
   if (real.checked) return; // docker is installed here: nothing to show
   assert.equal(real.absent, false);
+});
+
+test('uncommitted changes to tracked files refuse removal', () => {
+  const { root, wt } = withWorktree('dirty', { merge: true });
+  const f = fs.readdirSync(wt).find((n) => !n.startsWith('.') && fs.statSync(path.join(wt, n)).isFile());
+  fs.appendFileSync(path.join(wt, f), 'edit');
+  const r = removeWorktree(root, wt, { probes: quiet });
+  assert.equal(r.removed, false);
+  assert.match(r.refused.join(' '), /uncommitted changes to tracked files/);
+  assert.ok(fs.existsSync(wt));
+});
+
+test('a same-size change during the archive is caught by content, and the trunk checkout is never removed', () => {
+  const { root, wt } = withWorktree('samesize', { merge: true });
+  fs.writeFileSync(path.join(wt, 'notes.txt'), 'aaaa');
+  const probes = { ...quiet, afterCopy: () => fs.writeFileSync(path.join(wt, 'notes.txt'), 'bbbb') };
+  const r = removeWorktree(root, wt, { probes });
+  assert.equal(r.removed, false);
+  assert.match(r.refused.join(' '), /notes\.txt/);
+  const side = path.join(path.dirname(root), `${path.basename(root)}-trunk`);
+  sh(root, 'switch', '-q', '--detach');
+  sh(root, 'worktree', 'add', '-q', side, 'main');
+  assert.match(removeWorktree(wt, side, { probes: quiet }).refused.join(' '), /trunk's checkout|main checkout/);
+});
+
+test('a tracked file edited during the archive copy stops the removal', () => {
+  const { root, wt } = withWorktree('trackedlate', { merge: true });
+  const f = fs.readdirSync(wt).find((n) => !n.startsWith('.') && fs.statSync(path.join(wt, n)).isFile());
+  const r = removeWorktree(root, wt, { probes: { ...quiet, afterCopy: () => fs.appendFileSync(path.join(wt, f), 'late edit') } });
+  assert.equal(r.removed, false);
+  assert.match(r.refused.join(' '), new RegExp(f.replace('.', '\\.')));
+  assert.ok(fs.existsSync(wt));
+});
+
+test('the main branch: --main, else the project\'s "mainBranch" setting, else main or master; none found is a message, not a crash', () => {
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'factory-orphans-trunk-')));
+  sh(root, 'init', '-q', '-b', 'trunk');
+  commit(root, 'a');
+  const tool = path.join(path.dirname(fileURLToPath(import.meta.url)), 'orphans.mjs');
+  const run = (...args) => spawnSync(process.execPath, [tool, ...args], { cwd: root, encoding: 'utf8' });
+  const none = run();
+  assert.equal(none.status, 2, none.stdout + none.stderr);
+  assert.match(none.stderr, /^orphans: no main or master branch: pass --main <branch>, or set "mainBranch" in factory\/harness\.json\n$/);
+  assert.equal(run('--main', 'trunk').status, 0);
+  fs.mkdirSync(path.join(root, 'factory'));
+  fs.writeFileSync(path.join(root, 'factory', 'harness.json'), '{"mainBranch":"trunk"}\n');
+  assert.equal(mainBranch(root), 'trunk');
+  assert.equal(run().status, 0);
+  fs.writeFileSync(path.join(root, 'factory', 'harness.json'), '{"mainBranch":"gone"}\n');
+  assert.throws(() => mainBranch(root), /no branch "gone" \(the "mainBranch" setting in factory\/harness\.json\)/);
+  assert.equal(mainBranch(root, 'trunk'), 'trunk');
+  fs.writeFileSync(path.join(root, 'factory', 'harness.json'), '{"mainBranch":"<your main branch>"}\n');
+  assert.throws(() => mainBranch(root), /no main or master branch/);
 });

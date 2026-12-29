@@ -2,14 +2,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { fileURLToPath } from 'node:url';
-import { loadConfig } from './config.mjs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { loadConfig, required as setting, KIT_ROOT } from './config.mjs';
 
-// A project may install a native source-admission adapter at ../../tooling/ops/factory-source-admission.mjs (relative to this file).
-// When it exists, every publication below runs under its guard and A-D registrations need a committed reservation. There is no
-// option to skip it. Projects without the file (generic installs) keep the original unguarded behaviour.
-const adapterUrl = new URL('../../tooling/ops/factory-source-admission.mjs', import.meta.url);
-const adapter = fs.existsSync(adapterUrl) ? await import(adapterUrl.href) : null;
+// A project names its own source-admission adapter in "sourceAdmission" of factory/harness.json (a path from the project's
+// top folder), or says "none". With one, every publication below runs under its guard and A-D registrations need a committed
+// reservation; there is no option to skip it. A project with harness settings must say which: a guard is never dropped
+// because somebody forgot it. Without factory/harness.json (the light profile, the plugin's own copy) there is none.
+const admission = fs.existsSync(path.join(KIT_ROOT, 'factory', 'harness.json')) ? setting('sourceAdmission') : 'none';
+const adapter = admission === 'none' ? null : await import(pathToFileURL(path.join(KIT_ROOT, admission)).href);
 if (adapter && (typeof adapter.guardFactorySource !== 'function' || typeof adapter.assertFactorySourceReserved !== 'function' || typeof adapter.SOURCE_ADMISSION_PROTOCOL !== 'string' || !adapter.SOURCE_ADMISSION_PROTOCOL)) throw Error('Invalid source admission adapter');
 
 /** True when the native adapter is installed: registration then already publishes the snapshot under the guard. */
@@ -26,7 +27,7 @@ function required(value, label) {
 export function projectPath(root, relative) {
   required(relative, 'project-relative path');
   if (path.isAbsolute(relative) || relative.includes(':') || relative.split(/[\\/]/).includes('..')) throw Error('Expected project-relative path');
-  let current = fs.realpathSync(root);
+  let current = fs.realpathSync.native(root);
   for (const part of relative.split(/[\\/]/).filter(p => p && p !== '.')) {
     current = path.join(current, part);
     if (fs.lstatSync(current, { throwIfNoEntry: false })?.isSymbolicLink()) throw Error('Signal path crosses a link');
@@ -53,7 +54,7 @@ const list = dir => fs.existsSync(dir) ? fs.readdirSync(dir).sort() : [];
 const json = value => JSON.stringify(value, null, 2) + '\n';
 
 export function signals(root, { now = () => Date.now(), staleMinutes = 30 } = {}) {
-  root = fs.realpathSync(root);
+  root = fs.realpathSync.native(root);
   if (!Number.isFinite(staleMinutes) || staleMinutes <= 0) throw Error('Expected positive staleMinutes');
   const at = () => new Date(now()).toISOString();
   const file = suffix => projectPath(root, 'tmp/ci/factory-signals/' + suffix);
@@ -92,7 +93,9 @@ export function signals(root, { now = () => Date.now(), staleMinutes = 30 } = {}
     const expected = projectPath(root, info.checkout);
     reserve(info.lane);
     if (get(run, 'finished') && !get(run, 'started')) throw Error('Launch already ended before verification');
-    if (!path.isAbsolute(observed) || path.relative(expected, path.resolve(observed)) !== '') throw Error('Worker checkout mismatch');
+    // The expected path is real; a worker may report the same folder through a link (macOS /var), so compare real paths.
+    const seen = path.isAbsolute(observed) ? (() => { try { return fs.realpathSync.native(observed); } catch { return path.resolve(observed); } })() : null;
+    if (!seen || path.relative(expected, seen) !== '') throw Error('Worker checkout mismatch');
     put(run, 'started', {});
     touch(run);
   }
@@ -277,7 +280,7 @@ export function signals(root, { now = () => Date.now(), staleMinutes = 30 } = {}
     request, resumed, handoff, trimLogs, touch, finish, proof, reply, acknowledge, supervisor, refresh: guardedRefresh };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     const { root, config } = loadConfig();
     const service = signals(root, { staleMinutes: config.heartbeat?.supervisorStaleMinutes ?? 30 });

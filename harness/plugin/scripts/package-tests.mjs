@@ -60,7 +60,7 @@ export async function execute(root, p) {
   return code;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const pkgArg = process.argv.slice(2).find((a) => !a.startsWith('--'));
   if (!pkgArg) { console.error('usage: node factory/tools/package-tests.mjs work/<lane>/<package>'); process.exit(2); }
   const { root, config } = loadConfig(process.cwd());

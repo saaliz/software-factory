@@ -1,5 +1,7 @@
 # Branch lifecycle: every branch ends
 
+State: proposed, not yet run, review by 2027-01-05
+
 Read by whoever cuts a branch, and by the session that merges. `node factory/tools/orphans.mjs` lists the branches and worktrees that have no owner or no end.
 
 THE PROBLEM IT STOPS. On the kit's second project, one day's count found 160 local branches, 68 of them not on the main branch, and 83 worktrees, 33 of them detached copies made for reviews. Nothing said which branch belonged to which work item or session, or when it should end. A clean-up of worktrees then deleted ignored journals that a running test stack still needed.
@@ -40,6 +42,17 @@ Remove with `node factory/tools/orphans.mjs --remove <worktree>` (add `--dry-run
 3. no container mounts a path inside it (on a machine without docker, pass `--no-docker`: it then says containers were not checked; without the flag a missing docker command refuses);
 
 It never removes the main checkout, a symbolic link, or a worktree whose ledger entry has `"protected": "<why>"` (integration, merge and mirror checkouts). It first copies the ignored and untracked files that are not build output to `.local/archive/worktrees/<date>-<name>/` and reads the copy back, checks for processes and containers once more, then lists and reads again (refusing if anything appeared or changed); then it removes the worktree, keeps the branch, and notes it in the ledger. Removing worktrees after landing is worth it: on the second project each held about 18 GB of build output, and one clean-up freed about 200 GB.
+
+## Shared ledgers and state files
+
+Any shared ledger or state file that more than one writer updates (the branch ledger above, a round count, a signal or state record) is changed only under an exclusive lock:
+
+- the writer creates `<file>.lock` with exclusive create (it fails if the lock exists), reads the file again inside the lock, changes it, and removes the lock;
+- a writer that finds the lock waits and retries up to a timeout, then stops with an error that names the lock; it never writes without it;
+- a lock older than the stale limit belongs to a crashed writer and is taken over, so one crash never blocks the line;
+- the file is written to a temp file beside it and renamed over it, so a crash never leaves half a file. Signal and state files are written this way too.
+
+`factory/tools/lockfile.mjs` is the one implementation (`withLock`, `writeAtomic`); `orphans.mjs` (the ledger) and `verify.mjs` (the round count) use it. A tool that adds another shared file uses it too, never its own copy.
 
 ## What the script flags
 

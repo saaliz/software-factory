@@ -88,7 +88,7 @@ export function measure(root, { since, now = Date.now(), cfg = {}, log = jobLog(
   };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
   const si = args.indexOf('--since');
   const since = si >= 0 ? Date.parse(args[si + 1]) : undefined;

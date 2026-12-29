@@ -15,7 +15,7 @@ Session name `<short-name>`, <model and effort>, <its own worktree, or the main 
 4. <A step.>
    Done when: <...>
 5. **Leave** <one commit | no commit> on <the branch>, the message starting <its first words>.
-   Done when: `git status` is clean and the final note is sent: at most ten lines, <what it must hold>; its last line says what is half-done and why, or "nothing half-done".
+   Done when: `git status` is clean and the report is sent in the form of `factory/report.md`: its six fields, `RESULT:` first, <what else it must hold>; `NOT DONE:` says what is half-done and why, or "nothing".
 
 ## Reference
 
