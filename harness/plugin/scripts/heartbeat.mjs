@@ -52,10 +52,9 @@ const ago = (ms) => (ms >= HOUR ? `${(ms / HOUR).toFixed(1)} hours` : `${Math.ro
 /** { ok, findings, stuck } for a project at cwd. Every input can be given, for tests. */
 export function beat(cwd, { now = Date.now(), dir = slotDir(), locks = list({ dir }), waits = waitingJobs({ dir }), log = jobLog(dir), mergeAt, cfg = config(cwd), words = laneWords(cwd) } = {}) {
   const t = thresholds(cfg);
-  const main = need(cfg, 'mainBranch');
-  const merged = mergeAt === undefined ? lastMerge(cwd, main) : mergeAt;
+  const merged = mergeAt === undefined ? lastMerge(cwd, need(cfg, 'mainBranch')) : mergeAt;
   const findings = [], stuck = [];
-  if (!merged || now - merged > t.noMergeHours * HOUR) findings.push(`no merge on ${main} in ${merged ? ago(now - merged) : 'its history'}: find why`);
+  if (!merged || now - merged > t.noMergeHours * HOUR) findings.push(`no merge on ${cfg.mainBranch ?? 'main'} in ${merged ? ago(now - merged) : 'its history'}: find why`);
   for (const l of locks) {
     if (!l.live) { stuck.push(`stale slot ${l.slot} ${l.label ?? ''}`.trim()); continue; }
     if (l.slot.startsWith('ci-') && l.at && now - Date.parse(l.at) > t.ciHungMinutes * MIN) findings.push(`CI ${l.label ?? l.slot} running ${ago(now - Date.parse(l.at))}: check it, and stop it if it is hung`);

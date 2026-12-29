@@ -14,7 +14,7 @@ One entry for each release of the kit, newest first. Each says what changed and,
 
 **Changed**
 - A repair has three rounds, then an independent audit, never a fourth (`verify`, the plan form).
-- The disk tool counts folders made by a listed clone (`roots[].clones`); `quotes.mjs` checks any `decisions` folder and the council writes under `sources.decisions`; a brief adds no second worktree; the heartbeat names the project's own branch.
+- The disk tool counts folders made by a listed clone (`roots[].clones`); `quotes.mjs` checks any `decisions` folder and the council writes under `sources.decisions`; a brief adds no second worktree.
 - The builder and test-writer task contract (`writing-for-agents`, `planning`).
 
 **Repaired after an independent audit of the tools this port started from** (a test each, `branch-audit.test.mjs`): a join refuses a test file the approved list never held; with removal off nothing removes a folder; a folder holding a link is kept; an approval stays believed after building on it, a second join, a take-out or a shipped line; tooling work needs an approval once it changes a sealed test; a join and a ship refuse conflict markers; the command line walks folders outside the ledger's lock.
