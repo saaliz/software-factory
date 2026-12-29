@@ -13,7 +13,9 @@ One entry for each release of the kit, newest first. Each says what changed and,
 - `verify`: the testing strategy, and a "Test order" table in the profile form. `project-manager`: standing habits, a cap on helpers, roles by machine. `core/methods/one-process.md` and `module-procedure.md`.
 
 **Changed**
-- A repair has three rounds, then an independent audit, never a fourth (`verify`).
+- A repair has three rounds, then an independent audit, never a fourth (`verify`, the plan form).
+- The disk tool counts folders made by a listed clone (`roots[].clones`); `quotes.mjs` checks any `decisions` folder and the council writes under `sources.decisions`; a brief adds no second worktree; the heartbeat names the project's own branch.
+- The builder and test-writer task contract (`writing-for-agents`, `planning`).
 
 **Repaired after an independent audit of the tools this port started from** (a test each, `branch-audit.test.mjs`): a join refuses a test file the approved list never held; with removal off nothing removes a folder; a folder holding a link is kept; an approval stays believed after building on it, a second join, a take-out or a shipped line; tooling work needs an approval once it changes a sealed test; a join and a ship refuse conflict markers; the command line walks folders outside the ledger's lock.
 
@@ -26,6 +28,8 @@ One entry for each release of the kit, newest first. Each says what changed and,
 **Not included**
 - `verify.mjs` does not record an approval in the tracker: run `tracker-cli.mjs approve` after it.
 - The `proof` verb, the verdict read from a test run's folders, and the line of proofs: they read one project's runner. A project's runner writes the test receipt `{commit, verdict, ran, newlyFailing, notRun}`.
+- Requiring `mainBranch`, `migrations.pattern`, `skills.hosts`, `sourceAdmission`, `rounds` and the doc folders where the kit has a default: a new project runs without them.
+- The recorded work-folder loans, the freeze and the branch life cycle of the project this came from, with their tests: each reads that project's own records.
 - The health page and its marks, the branch sweep, the damage scan, the closing-text writer, the staged lifecycle and the queue of waiting lanes: each reads one project's records.
 - Known: `orphans.mjs --remove`, run by a person by name, is not stopped by `removeFolders` or `applyEnabled`. A list of sealed files is read from `SEAL*.md` rows, not from `seal.mjs`'s `seal.json`. The rest of the disk tool's known points are in the entry below.
 
