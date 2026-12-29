@@ -534,11 +534,11 @@ test('sshLedger: reads and appends through the ssh runner; a failed ssh or a bad
   assert.deepEqual(l.read(), []);
   l.append({ verb: 'open', branch: 'b1' });
   assert.deepEqual(l.read(), [{ verb: 'open', branch: 'b1' }]);
-  assert.equal(calls[0][0], 'pc');
+  assert.equal(calls[0][0], 'box');
   assert.match(calls[0][1], /\/srv\/line\/it'\\''s\.jsonl/); // the path is shell-quoted
   assert.match(calls[1][1], /^mkdir -p '\/srv\/line' && cat >> /);
   refused(() => sshLedger('nocolon', run), /<host>:<path>/);
-  refused(() => sshLedger('pc:/x', () => ({ status: 255, stderr: 'no route' })).read(), /ssh failed \(pc\): no route/);
+  refused(() => sshLedger('box:/x', () => ({ status: 255, stderr: 'no route' })).read(), /ssh failed \(box\): no route/);
 });
 
 test('parse: boolean flags are camelCased like value flags (--read-lines, --no-close)', () => {
