@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Take failing tests from a run to closed bugs by cause; Approve (seal) a gated work item's tests, pass or fail its build, read or run its sealed results, and check a build brief against the register, the same way every time, with one driver that reads every project name from factory/line.json. Use when you must decide whether tests may be trusted before a build, decide PASS, FAIL or INFRA-RETRY for a build, or release a brief.
+description: Take failing tests from a run to closed bugs by cause; Approve (seal) a gated work item's tests, pass or fail its build, read or run its sealed results, and check a build brief against the register, the same way every time, with the testing strategy (journeys first, then module by module) and one driver that reads every project name from factory/line.json. Use when you must decide whether tests may be trusted before a build, decide PASS, FAIL or INFRA-RETRY for a build, or release a brief.
 ---
 
 # verify

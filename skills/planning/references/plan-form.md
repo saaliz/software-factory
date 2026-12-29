@@ -36,7 +36,7 @@ Status: <plan | in progress | done>.
 <!-- The fewest possible. A split carries its reason. -->
 - Landing 1 = <scope>; branch <name>; one review at the end, one full run, the owner's merge.
 
-## Steps (fixed; at most one fix round each)
+## Steps (fixed; at most three fix rounds each)
 <!-- An unknown on the path is a time-boxed spike, a step of its own, and the steps that need its answer come after it. -->
 - [ ] 1. <step> - <role, model tier> - <input> -> <output> - done when <a command and what it prints, or a file and what it holds>
 

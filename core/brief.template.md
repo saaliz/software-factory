@@ -2,7 +2,7 @@
 
 Written by `factory/methods/writing-for-agents.md`: steps first, each ending on "Done when", reference after them. Under 40 lines unless the work is a list. Delete this line and every `<...>`.
 
-Session name `<short-name>`, <model and effort>, <its own worktree, or the main checkout>. ONE GOAL: <one sentence that reads done or not done>. TOKEN BUDGET about <number>, an estimate to report against.
+Session name `<short-name>`, <model and effort>, <the folder the pick made for it, or the main checkout; never a new `git worktree add` where the pick already made one>. ONE GOAL: <one sentence that reads done or not done>. TOKEN BUDGET about <number>, an estimate to report against.
 
 ## Steps
 
