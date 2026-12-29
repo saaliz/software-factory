@@ -49,3 +49,14 @@ test('a form that shows how to cite, with a placeholder for the file, is not a c
   fs.writeFileSync(path.join(root, 'factory', 'council', 'decision.md'), 'A page that quotes them writes `"<words>" (factory/decisions/<file>.md)`.\n');
   assert.deepEqual(check(root), []);
 });
+
+test('a quote from a decisions folder outside the kit is checked like one inside it', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'quotes-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const put = (file, text) => { fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true }); fs.writeFileSync(path.join(root, file), text); };
+  for (const folder of ['records/decisions/factory', 'factory/decisions']) put(`${folder}/one.md`, 'Confirmed by: the owner, yes to all of it\n');
+  put('docs/a.md', 'They said "yes to all of it" (records/decisions/factory/one.md) and "yes to all of it" (factory/decisions/one.md).\n');
+  assert.deepEqual(check(root), []);
+  put('docs/a.md', 'They said "ship it today" (records/decisions/factory/one.md).\n');
+  assert.equal(check(root).length, 1);
+});

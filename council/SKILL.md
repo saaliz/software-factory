@@ -30,14 +30,14 @@ A helper per seat buys independence at two to three times the cost: use it only 
 
 Rules of unblocking:
 - **One sitting per work item or per area per scan,** never one per block. A sitting has a time limit; one that does not converge goes to the owner with both positions, not to another sitting.
-- **The block is gone only when the scan says so.** Write the decision file, then the line that names it (`- G1: factory/decisions/<file>` under `## Answers`, or the plan's Answer column). Run the scan again; a block still listed was not unblocked.
+- **The block is gone only when the scan says so.** Write the decision file, then the line that names it (`- G1: <decisions folder>/<file>` under `## Answers`, or the plan's Answer column). Run the scan again; a block still listed was not unblocked.
 - **A council answers what the requirement or the design is. It never waives a check:** a red proof, a broken seal or a failing test is the builder's or the test writer's, and the scan sends it there.
 - **The same gap coming back is a defect in its source** (`factory/methods/factory-line.md`): the answer is written back into the requirement, the contract or the work item it settles.
 
 ## Before sitting
 
 1. **Batch.** One sitting per area per day. Write the questions as a numbered list, each with the working answer in use and the files that bear on it.
-2. **Read** `factory/council/SEATS.md`, the latest file in `factory/decisions/`, and only the files the questions name.
+2. **Read** `factory/council/SEATS.md`, the latest file in the decisions folder (see Write), and only the files the questions name.
 
 ## A panel
 
@@ -70,7 +70,9 @@ Every gap gets a recommendation, its evidence and its effect on work. Mark it **
 
 ## Write
 
-`factory/decisions/<date>-<words>.md` (today's date), in the form of `factory/council/decision.md`; for a change to the process, the contrarian form, `factory/council/process-change.md`. Under "Read" list the files you read. End it `Confirmed by: not yet confirmed`: the chair or the owner writes that line.
+**The decisions folder** is `factory` under the path of `sources.decisions` in `factory/harness.json`; where no such source is set, `factory/decisions/`.
+
+`<decisions folder>/<date>-<words>.md` (today's date), in the form of `factory/council/decision.md`; for a change to the process, the contrarian form, `factory/council/process-change.md`. Under "Read" list the files you read. End it `Confirmed by: not yet confirmed`: the chair or the owner writes that line.
 
 Where the questions came from a work item whose tests are not yet sealed, change its `item.md` in two places and nowhere else:
 - under `## Answers`, one line naming this file;

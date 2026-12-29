@@ -1,13 +1,13 @@
 // Owner quotes: a page may quote the owner only with words the decision file it cites holds.
 //   node factory/tools/quotes.mjs [folder or file ...]   "quotes hold", or one line per problem (exit 1)
 // With no argument it reads every .md file under work/, factory/ and docs/ that exists.
-// A quote is `"<words>" (factory/decisions/<file>.md)`. The owner's words are on that file's "Confirmed by:" lines;
+// A quote is `"<words>" (<a decisions folder>/<file>.md)`, any folder named `decisions` or below one. The owner's words are on that file's "Confirmed by:" lines;
 // the rest of a decision file is the author's. It checks the words, never whether a page claims more than they cover.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const QUOTE = /"([^"\n]{2,200})" \((factory\/decisions\/[^)\s]+\.md)\)/g;
+const QUOTE = /"([^"\n]{2,200})" \(((?:[\w.-]+\/)*decisions\/[^)\s]+\.md)\)/g;
 
 /** Every .md file under the given paths. */
 function pages(root, paths) {

@@ -1,6 +1,6 @@
 # The forms of a decision file
 
-Two forms. A council's sitting uses the first; a change to how the project works uses the second. One file per sitting, `factory/decisions/<date>-<words>.md`. What is not in a decision file was not decided.
+Two forms. A council's sitting uses the first; a change to how the project works uses the second. One file per sitting, `<decisions folder>/<date>-<words>.md` (the folder: the council skill, "Write"). What is not in a decision file was not decided.
 
 ## 1. A panel's or a council's decision
 
@@ -46,4 +46,4 @@ On: <the sitting or the evidence it rests on>
 Confirmed by: <name>, <date>, <their words>
 ```
 
-The owner's words go on that line exactly as written, nothing added. A page that quotes them writes `"<words>" (factory/decisions/<file>.md)`, and `node factory/tools/quotes.mjs` checks the words are on the file's `Confirmed by:` line. Anything the author adds is marked as the author's.
+The owner's words go on that line exactly as written, nothing added. A page that quotes them writes `"<words>" (<decisions folder>/<file>.md)`, and `node factory/tools/quotes.mjs` checks the words are on the file's `Confirmed by:` line. Anything the author adds is marked as the author's.
