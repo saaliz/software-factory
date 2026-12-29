@@ -20,6 +20,12 @@ A test that cannot fail proves nothing, and a reviewer reading test names cannot
 
 - **Assert what reaches the person** (the delivered words, the row they see), never only that a call succeeded or was accepted: a fake that accepts and does nothing must turn the test red.
 
+## Loosened tests
+
+An independent writer changes a sealed test only with a normal edit that keeps or tightens what it asserts. Removing, skipping or loosening an assertion needs the owner's written approval, quoted word for word in the change. Before a version is judged, list every assertion that became weaker since the last commit on the main branch: `node factory/tools/loosened.mjs <base> <head>`. Each listed line is restored or approved by the owner by name. The tool lists; it does not judge, and a changed line it shows may be stronger.
+
+A new test counts as finished only after it has run once and got past its own set-up.
+
 ## Which tests a requirement needs (by risk)
 
 | Risk | What it gets |
