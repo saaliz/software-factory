@@ -4,6 +4,24 @@ One entry for each release of the kit, newest first. Each says what changed and,
 
 ## Unreleased
 
+### The switch is read from one place, and close deletes only on a named remote (30 December 2026; not released)
+
+Two findings from the second project's review of the entry below.
+
+**Changed**
+- The `"branches"` section is read only from `factory/harness.json` at the top of the main checkout. Before, the nearest settings file at or above the call was read, so a copy in a subfolder, in a work folder or in a folder above the repository could switch the commands on, or move the ledger and turn `removeFolders` on, for a ledger and a store that every checkout shares. Outside a git repository, and in a bare one, the nearest file is still read: there is no main checkout. `mainBranch` is read as before.
+- `branch.mjs close --remote <r>` and `ship --remote <r>`: `<r>` must be a remote the repository has by name. A path or a URL is refused before anything is deleted or shipped. Before, `close --remote <path>` deleted the branch of that name in whatever repository the path led to, whenever its tip was in this main: a clone or a fork of the same project lost a branch it still used.
+- A remote that has a name and cannot be read is still recorded in the close row as `failed`, not refused.
+
+**What a project must do**
+- A project whose `factory/` folder is not at the top of its repository, and that uses the branch commands or the tracker: put the `"branches"` section in `<top of the repository>/factory/harness.json`.
+- A script that passes a path or a URL to `close --remote` or `ship --remote`: `git remote add <name> <path>` once, and pass the name.
+
+**Not changed**
+- `ship --push <remote>` and `record --remote <remote>` still take a path or a URL. `--push` moves that repository's `main` and `integration` forward and never forces; `record` only reads.
+
+**Not checked.** Windows and Linux, other than by the kit's CI. On master's last run two `open to ship` tests in `branch-folder.test.mjs` failed on Windows only ("docker did not answer"), after passing on the same content in the pull request's run; this change does not touch them.
+
 ### The branch commands and the tracker stay off until a project switches them on (30 December 2026; not released)
 
 Found when a second project took the kit: with no settings at all, `branch.mjs open` made a branch and wrote `<git dir>/factory/branches.jsonl`, `tracker-cli.mjs init` made a store, and `branch.mjs close` deleted merged branches it had not made (on the remote too with `--remote`). The entry below said "Nothing acts by itself"; a session only had to call them.

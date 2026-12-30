@@ -4,7 +4,7 @@ State: trial on one project since 2026-12-30, review by 2027-03-01
 
 Needs Node 23.4 or newer (`node:sqlite`).
 Tool: `node factory/tools/tracker-cli.mjs <verb>`. The branch commands (`join-and-ship.md`) write to it as they go.
-Off until the project has a `"branches"` section in `factory/harness.json` (an empty one will do): without it `init` and every other verb refuse with exit 2 and no store is made. A store named by the three override paths is a trial's and needs no section.
+Off until the project has a `"branches"` section in `factory/harness.json` at the top of the main checkout (an empty one will do; a copy nearer the call does not count): without it `init` and every other verb refuse with exit 2 and no store is made. A store named by the three override paths is a trial's and needs no section.
 
 A record moves `picked → sealed → approved → building → ready → joined → shipped`, one step at a time, each with the commit and who
 did it. Kinds: `cut`, `fix`, `test-change` (no build) and `tooling` (no seal or approval unless it changes a sealed file). Events

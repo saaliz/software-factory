@@ -12,6 +12,9 @@
 //   "product": ["src/"]                        path prefixes of product code; default: all but factory, tooling, docs and dot folders
 //   "writers": ["pm", "builder"]               the principals `tracker-cli.mjs init` writes into the actor list
 // Relative paths are from the main checkout, so every worktree reads one ledger. "mainBranch" is the harness's own setting.
+// The section is read from one file only: factory/harness.json at the top of the main checkout. A copy nearer the call
+// (in a subfolder, in a worktree, or in a folder above the repository) neither switches the commands on nor sets a key.
+import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { loadConfig, filled } from './settings.mjs';
@@ -22,19 +25,31 @@ export const DEFAULT_MAIN_MAX_AGE_HOURS = 24;
  *  factory/harness.json, which may be empty. Without it the project has no ledger and no store of its own, and a
  *  command that would make or use one refuses, so a kit that was only installed never writes or removes anything. */
 export function switchedOn(cwd = process.cwd()) {
-  const section = loadConfig(cwd).config?.branches;
-  return Boolean(section) && typeof section === 'object' && !Array.isArray(section);
+  return project(cwd).section !== null;
 }
 
-export const NOT_SWITCHED_ON = 'this project has not switched the branch commands and the work tracker on: factory/harness.json has no "branches" section. Add "branches": {} to it (the keys are listed in factory/tools/branch-settings.mjs), then run tracker-cli.mjs init.';
+/** The repository the call is in, and its "branches" section (null when it has none).
+ *  In a git repository the section comes from the top of the main checkout and nowhere else: the ledger and the store are
+ *  the repository's, so a settings file nearer the call must not be able to switch them on. Outside one (or in a bare
+ *  one) there is no main checkout, and the nearest factory/harness.json at or above the call is the project's, as for every tool. */
+function project(cwd) {
+  const git = spawnSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd, encoding: 'utf8' });
+  const common = git.status === 0 ? git.stdout.trim() : null;
+  const near = loadConfig(cwd);
+  const top = common && path.basename(common) === '.git' ? path.dirname(common) : null;
+  const config = top ? read(path.join(top, 'factory', 'harness.json')) : near.config;
+  const b = config?.branches;
+  return { common, near, top: top ?? near.root, section: b && typeof b === 'object' && !Array.isArray(b) ? b : null };
+}
+
+const read = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return {}; } };
+
+export const NOT_SWITCHED_ON = 'this project has not switched the branch commands and the work tracker on: factory/harness.json at the top of the main checkout has no "branches" section. Add "branches": {} to it (the keys are listed in factory/tools/branch-settings.mjs), then run tracker-cli.mjs init.';
 
 export function branchSettings(cwd = process.cwd()) {
-  const git = spawnSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd, encoding: 'utf8' });
-  const { root, config } = loadConfig(cwd);
-  const common = git.status === 0 ? git.stdout.trim() : null;
+  const { common, near: { root, config }, top, section } = project(cwd);
   const home = common ? path.join(common, 'factory') : path.join(root, '.local', 'factory');
-  const top = common && path.basename(common) === '.git' ? path.dirname(common) : root;
-  const b = config.branches ?? {};
+  const b = section ?? {};
   const at = (value, or) => (filled(value) ? path.resolve(top, value) : or);
   return {
     mainBranch: filled(config.mainBranch) ? config.mainBranch : 'main',

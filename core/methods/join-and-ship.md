@@ -29,6 +29,7 @@ owner, one name, who alone joins and ships. While in pilot no hook stops a plain
 - A red line (`B red --cause`, `B clear --fix`) refuses every join. `B takeout <name>` rebuilds the line without one branch.
 - `B status` and the light check-in show RED for uncovered line work, an over-limit batch, or overdue main with work waiting.
 - `join` refuses uncovered merges. Recover them with `B record --line <line> --since <commit> --remote <remote> --as <owner>`.
+- `close --remote <r>` and `ship --remote <r>` also delete the merged branch on `<r>`. `<r>` is a remote the repository has by name; a path or a URL is refused, because it could be any repository.
 - Main's age limit defaults to 24 hours. Set `branches.mainMaxAgeHours` in `factory/harness.json` to change it.
 
 **Merges made by hand** (resolving a conflict, levelling a branch): the exit code is not the whole answer. Check it **and** search
@@ -43,4 +44,4 @@ remove the folder of a branch that is in main, only when it is clean, holds no l
 
 ## Settings
 
-`"branches"` in `factory/harness.json`. The section itself switches the commands on, and an empty one will do: without it every verb refuses with exit 2 and nothing is read or written, so a kit that was only installed makes no ledger and removes no branch. A call that names its own ledger (`--ledger`, `--ledger-ssh`, `FACTORY_BRANCH_LEDGER`) is a trial and needs no section. The keys are all optional; each is described in `factory/tools/branch-settings.mjs`.
+`"branches"` in `factory/harness.json` at the top of the main checkout, and nowhere else: a copy in a subfolder, in a work folder or in a folder above the repository neither switches the commands on nor sets a key, because the ledger is the repository's and every checkout shares it. The section itself switches the commands on, and an empty one will do: without it every verb refuses with exit 2 and nothing is read or written, so a kit that was only installed makes no ledger and removes no branch. A call that names its own ledger (`--ledger`, `--ledger-ssh`, `FACTORY_BRANCH_LEDGER`) is a trial and needs no section. The keys are all optional; each is described in `factory/tools/branch-settings.mjs`.

@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { switchedOn } from './branch-settings.mjs';
+import { branchSettings, switchedOn } from './branch-settings.mjs';
 import { projectLineHealth } from './branch.mjs';
 
 const TOOLS = path.dirname(fileURLToPath(import.meta.url));
@@ -131,4 +131,79 @@ test('the check-in judges no line in a project that has not switched the command
   const on = withLine('{"branches":{}}\n');
   const lines = projectLineHealth(on.dir, { env });
   assert.ok(lines.some((l) => l.name === 'integration' && l.colour === 'RED'), `with the section the same line is judged: ${JSON.stringify(lines)}`);
+});
+
+// The switch is the repository's: only factory/harness.json at the top of the main checkout is read. A settings file
+// nearer the call would otherwise switch the commands on for a ledger and a store that every checkout shares.
+const ON = '{"branches":{}}\n';
+const settingsIn = (dir, text) => { fs.mkdirSync(path.join(dir, 'factory'), { recursive: true }); fs.writeFileSync(path.join(dir, 'factory', 'harness.json'), text); };
+const refusedIn = (dir) => {
+  for (const [tool, args] of [['branch.mjs', ['status']], ['branch.mjs', ['open', 't1', '--reason', 'why', '--owner', 'me', '--tests', 'a.txt', '--base', 'main']], ['tracker-cli.mjs', ['init']]]) {
+    const out = call(dir, tool, args, { TRACKER_PRINCIPAL: 'pm' });
+    assert.equal(out.status, 2, `${tool} ${args[0]} in ${dir}: ${out.stdout}${out.stderr}`);
+    assert.match(out.stderr, /at the top of the main checkout has no "branches" section/);
+  }
+};
+
+test('a settings file in a subfolder of the repository does not switch the commands on', { skip: NO_GIT }, (t) => {
+  const r = repo(t, null);
+  const sub = path.join(r.dir, 'samples', 'one');
+  settingsIn(sub, ON);
+  assert.equal(switchedOn(sub), false);
+  refusedIn(sub);
+  untouched(r);
+});
+
+test('a settings file in a work folder does not switch the commands on, and sets no key', { skip: NO_GIT }, (t) => {
+  const r = repo(t, null);
+  const wt = `${r.dir}-wt`;
+  t.after(() => fs.rmSync(wt, { recursive: true, force: true }));
+  r.git('worktree', 'add', '-q', '-b', 'side', wt);
+  settingsIn(wt, '{"branches":{"ledger":"elsewhere.jsonl","removeFolders":true}}\n');
+  assert.equal(switchedOn(wt), false);
+  refusedIn(wt);
+  assert.ok(!fs.existsSync(path.join(r.dir, '.git', 'factory')), 'nothing was written under .git/factory');
+  assert.ok(!fs.existsSync(path.join(r.dir, 'elsewhere.jsonl')) && !fs.existsSync(path.join(wt, 'elsewhere.jsonl')), 'no ledger where the work folder named one');
+  assert.deepEqual(r.git('branch', '--format=%(refname:short)').stdout.trim().split('\n').sort(), ['main', 'side'], 'no branch was made or removed');
+
+  // The counterfactual: the section in the main checkout, and the same work folder runs, on the main checkout's keys.
+  settingsIn(r.dir, ON);
+  assert.equal(switchedOn(wt), true);
+  const S = branchSettings(wt);
+  assert.equal(S.ledger, path.join(r.dir, '.git', 'factory', 'branches.jsonl'));
+  assert.equal(S.removeFolders, false);
+  const status = call(wt, 'branch.mjs', ['status']);
+  assert.notEqual(status.status, 2, status.stderr);
+});
+
+test('a settings file in a folder above the repository does not switch the commands on', { skip: NO_GIT }, (t) => {
+  const above = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'switched-above-')));
+  t.after(() => fs.rmSync(above, { recursive: true, force: true }));
+  settingsIn(above, ON);
+  const dir = path.join(above, 'project');
+  fs.mkdirSync(dir);
+  const git = (...args) => spawnSync('git', args, { cwd: dir, encoding: 'utf8' });
+  git('init', '-q', '-b', 'main');
+  fs.writeFileSync(path.join(dir, 'a.txt'), 'a\n');
+  git('add', '-A');
+  git('-c', 'user.email=t@example.invalid', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'one');
+  assert.equal(switchedOn(dir), false);
+  refusedIn(dir);
+  untouched({ dir, git });
+});
+
+test('the main checkout switches the commands on for a call from a subfolder and from a work folder without the file', { skip: NO_GIT }, (t) => {
+  const r = repo(t, ON);
+  const sub = path.join(r.dir, 'deep', 'er');
+  fs.mkdirSync(sub, { recursive: true });
+  const wt = `${r.dir}-wt`;
+  t.after(() => fs.rmSync(wt, { recursive: true, force: true }));
+  r.git('worktree', 'add', '-q', '-b', 'side', wt);
+  fs.rmSync(path.join(wt, 'factory'), { recursive: true });
+  for (const dir of [sub, wt]) {
+    assert.equal(switchedOn(dir), true);
+    const status = call(dir, 'branch.mjs', ['status']);
+    assert.notEqual(status.status, 2, status.stderr);
+    assert.match(status.stdout, /\d+ branches, \d+ flagged/);
+  }
 });
