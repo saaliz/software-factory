@@ -20,7 +20,7 @@ Found when a second project took the kit: with no settings at all, `branch.mjs o
 
 **Not checked.** `--ledger-ssh` against a real second machine. Windows and Linux, other than by the kit's CI.
 
-**Known.** Four tests fail on master at `658f085` without this change (three `join:` tests in `branch-record.test.mjs`, one `walk:` test in `branch.test.mjs`); they fail the same way with it.
+**Tests repaired.** Four tests failed on master at `658f085`: that commit made `join` refuse on top of an unrecorded hand merge, and they still expected the join to pass. The three `join:` tests in `branch-record.test.mjs` now record the line's hand merges first, as the rule asks; the `walk:` test in `branch.test.mjs` now expects the hand merge to stop the next join, with the line unmoved. No tool changed for this.
 
 ### The branch commands, the work tracker, and three days of process (30 December 2026; not released)
 

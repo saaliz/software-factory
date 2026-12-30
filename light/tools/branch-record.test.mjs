@@ -180,9 +180,10 @@ const sh = (command) => use('Bash', { command });
 const committed = (message = 'a.cs') => sh(`git commit -qm ${message}`);
 const builderRec = (message) => jsonl(skill('builder'), skill('coding'), use('Edit', { file_path: '/srv/r/a.cs' }), committed(message));
 
-/** A line with one ledger-open branch `b` holding `files`. */
+/** A line with one ledger-open branch `b` holding `files`. The line's hand merges are recorded first: join refuses on top of uncovered ones. */
 function joinable(...files) {
   const w = world();
+  record(w.ctx, w.args);
   git(w.root, 'checkout', '-q', '-b', 'b', 'item/line');
   for (const f of files) commit(w.root, f);
   git(w.root, 'checkout', '-q', 'main');

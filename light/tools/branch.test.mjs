@@ -599,8 +599,8 @@ test('walk: a commit made straight on the line does not stop a join, and ship re
   ship(w.ctx, { ...SHIP, verdict: 'b1: pass\nline-commits: pass', noClose: true });
 });
 
-test('walk: a fast-forward onto the line, a hand merge of an unrecorded branch, and a commit under a later item are all refused', () => {
-  for (const sneak of [['merge', '-q', '--ff-only', 'loose'], ['merge', '-q', '--no-ff', '-m', 'quick', 'loose']]) {
+test('walk: a fast-forward onto the line and a hand merge of an unrecorded branch are refused, the hand merge already at the next join', () => {
+  const sneaked = (...sneak) => {
     const w = world();
     git(w.root, 'checkout', '-q', '-b', 'loose', 'integration');
     commit(w.root, 'loose.md', 'l');
@@ -608,9 +608,17 @@ test('walk: a fast-forward onto the line, a hand merge of an unrecorded branch, 
     git(w.root, ...sneak);
     git(w.root, 'checkout', '-q', 'main');
     work(w, 'b1', 'one.md'); // cut after it, so it holds it too: that excuses nothing
-    join(w.ctx, 'b1', OK);
-    refused(() => ship(w.ctx, { ...SHIP, verdict: 'b1: pass' }), /on no ledger branch.*fast-forwarded onto the line.*branch\.mjs join/s);
-  }
+    return w;
+  };
+  // A fast-forward leaves no merge on the line for join to see; ship's walk finds its commit on no ledger branch.
+  const ff = sneaked('merge', '-q', '--ff-only', 'loose');
+  join(ff.ctx, 'b1', OK);
+  refused(() => ship(ff.ctx, { ...SHIP, verdict: 'b1: pass' }), /on no ledger branch.*fast-forwarded onto the line.*branch\.mjs join/s);
+  // A hand merge is an uncovered entry on the line: the next join stops, moves nothing, and names the way to record it.
+  const hand = sneaked('merge', '-q', '--no-ff', '-m', 'quick', 'loose');
+  const line = git(hand.root, 'rev-parse', 'integration');
+  refused(() => join(hand.ctx, 'b1', OK), /integration holds 1 uncovered line entry: [0-9a-f]+ quick\. Run branch\.mjs record --line integration/);
+  assert.equal(git(hand.root, 'rev-parse', 'integration'), line);
 });
 
 test('walk: a merge of main into the line is accounted for, and accountFor returns the recorded tips', () => {
