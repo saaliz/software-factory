@@ -9,6 +9,14 @@ One entry for each release of the kit, newest first. Each says what changed and,
 **Added**
 - Several standing lines at once: `"lines"` under `"branches"`. A line may follow main (each ship moves both in one push) or have its own batches, cap, red and ship, which never moves main; `forward --line <line>` brings main into it as one item. Work of such a line is refused on main's. The lock guards each. See `factory/methods/join-and-ship.md`. Without the setting nothing changes, except that a first batch left behind by the ship of a second one is moved up to main before the next join, and the batch after `<name>-next` is `<name>` again.
 - What an independent reading found: `close` refuses main and every other line (it deleted main where no folder had it checked out), and keeps a branch that moved while its folder was being removed. `merge-main.mjs` refuses on main and on a line where the branch commands are on. A tracker that is named (`trackerDir`) or has a folder is asked also when its store is missing: it warns, and refuses when the flag says ON. **Disk clean-up: build output goes only when every file in it is on the project's `mayGo` or `results` list;** a project that lists none cleans none. It is looked at once more right before removal.
+- What the second reading of the lines found, each with a test:
+  - `--into` takes only a batch of the line the work belongs to. With no batch open, `join <work of another line> --into integration` took main's batch, and its ship carried the work to main.
+  - A join asks the server what the other lines hold (the remote of `--push`, else `branches.remote`) and fetches a tip it lacks; no branch here is moved. A checkout without a current copy of a line missed that line's commits. A server that cannot be read refuses the join.
+  - A ship moves every branch of this repository in one transaction, all or none, the first batch's branch included; checked-out folders follow. After the push a local fault is recorded as `ship-failed`, and the same ship given again finishes it.
+  - `close` refuses every open batch, whatever its name, and every name of `branches.linePatterns`.
+  - A batch that starts, is cut, rebuilt or joined into in a checked-out folder never writes over a file git does not track, ignored files included.
+  - `--forwarded` is refused on the command line: it let a join pass the tracker's gate.
+- `--dry-run` is refused by every branch command but `record`: `ship --dry-run` took it without a word and shipped.
 - `open --kind tooling` makes a whole work folder also where the main checkout leaves folders out (sparse checkout); tests of tools failed there without saying why.
 - A job in `factory/skill-jobs.json` may say `"needs": "all"`: the reminder then names every listed skill the session has not read. Without it one of them is enough, as before. `verify.mjs brief` refuses a criterion quoted twice or with an empty quote; the first quote used to be overwritten unseen. Three sentences in the testing, design and builder skills.
 - `branch.mjs proof <line>` with one of `--compile <receipt>`, `--started <file>`, `--test-receipt <file>`: records in the tracker that the line's exact commit was built, that its tests started, or how they ended. Every value is read from the file. A receipt for another commit, a pass that ship would not take and a run of zero tests are refused; a FAIL is recorded.
@@ -20,6 +28,8 @@ One entry for each release of the kit, newest first. Each says what changed and,
 - The lane brief, the super's rules, `interfaces.md` and the `verify` skill name `branch.mjs join` and `ship` for such a project.
 
 **What a project must do**
+- A project with standing lines (`"lines"`) that joins without `--push`: its `branches.remote` must be readable at that moment.
+- A script that closes branches named by `branches.linePatterns`: they are lines, and `close` now refuses them, merged or not.
 - A project with a `"branches"` section whose sessions or scripts call `merge.mjs`: use `branch.mjs join` and `ship`.
 - A script that reads all of `tracker-cli.mjs status` rather than its first line: read the first line.
 

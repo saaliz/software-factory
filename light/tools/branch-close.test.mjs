@@ -48,6 +48,35 @@ test('close refuses every line: main, integration, and each standing line with i
   assert.deepEqual(w.rows(), []);
 });
 
+test('close refuses a name of the line patterns and an open batch of any line, also once main holds its tip', (t) => {
+  const w = world(t, { linePatterns: ['candidate/*'], lines: { future: { from: 'main' } } });
+  for (const name of ['future', 'candidate/old', 'repair', 'repair-future', 'done']) w.g('branch', name, 'main');
+  w.run(['owner', 'pm']);
+  const signal = path.join(w.work, '.git', 'factory', 'branches.jsonl.signal.json');
+  const batch = (branch) => ({ branch, items: ['x'], openedAt: new Date().toISOString(), frozen: false });
+  fs.writeFileSync(signal, JSON.stringify({ ...JSON.parse(fs.readFileSync(signal, 'utf8')), batches: [batch('repair')], lines: { future: { batches: [batch('repair-future')], red: null } } }));
+  for (const name of ['candidate/old', 'repair', 'repair-future']) {
+    const r = w.run(['close', name]);
+    assert.equal(r.code, 1, `${name}: ${r.out}`);
+    assert.match(r.out, /is a line|open batch/);
+    assert.notEqual(w.tip(name), '', name);
+  }
+  assert.equal(w.run(['close', 'done']).code, 0);
+});
+
+test('--dry-run is refused by every command that would act all the same; only record has one', (t) => {
+  const w = world(t);
+  w.g('branch', 'item', 'main');
+  const before = w.g('for-each-ref');
+  for (const verb of ['open', 'adopt', 'join', 'forward', 'takeout', 'ship', 'close', 'red', 'clear', 'owner', 'signal']) {
+    const r = w.run([verb, 'item', '--dry-run', '--reason', 'r', '--owner', 'a']);
+    assert.equal(r.code, 2, `${verb}: ${r.out}`);
+    assert.match(r.out, /has no --dry-run/);
+  }
+  assert.equal(w.g('for-each-ref'), before);
+  assert.deepEqual(w.rows(), []);
+});
+
 for (const [what, unmerged] of [['new work', true], ['another commit of main', false]]) {
   test(`close: a branch that moved to ${what} while its folder went is kept, here and on the remote`, (t) => {
     const w = world(t);

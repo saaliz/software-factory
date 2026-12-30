@@ -181,3 +181,96 @@ test('the setting: a line follows main or has its own batches; what cannot be re
   }
   w.config(undefined); assert.deepEqual(branchSettings(w.work).lines, {});
 });
+
+test('--into names a batch of the line the work belongs to, with a batch open or none', (t) => {
+  const w = world(t);
+  w.item('new', 'n.md', FUTURE); w.item('fix', 'f.md');
+  const was = w.g('for-each-ref', '--format=%(refname) %(objectname)');
+  w.no(/integration is no batch of future/, ...w.joinArgs('new', '--into', 'integration'));
+  w.no(/integration-future is no batch of main/, ...w.joinArgs('fix', '--into', 'integration-future'));
+  w.no(/stable is no batch of main/, ...w.joinArgs('fix', '--into', 'stable'));
+  w.no(/main is no batch of main/, ...w.joinArgs('fix', '--into', 'main'));
+  assert.equal(w.g('for-each-ref', '--format=%(refname) %(objectname)'), was);
+  w.ok(...w.joinArgs('new'));
+  w.no(/integration is no batch of future/, 'takeout', 'new', '--reason', 'r', '--as', 'pm', '--into', 'integration');
+  w.no(/integration-future is no batch of main/, ...w.shipArgs(['new'], '--line', 'main', '--into', 'integration-future'));
+  w.g('branch', 'own', 'main'); w.ok(...w.joinArgs('fix', '--into', 'own')); assert.ok(w.holds('own', 'f.md'), 'a batch with a name of its own is still taken');
+  w.no(/own is no batch of future/, ...w.shipArgs(['new'], ...FUTURE, '--into', 'own'));
+});
+
+test('nothing goes back: the server says what the other line holds, however old the refs here are; unread, it is refused', (t) => {
+  const w = world(t);
+  w.item('new', 'n.md', FUTURE); w.ok(...w.joinArgs('new', '--push', 'hub')); w.ok(...w.shipArgs(['new'], ...FUTURE, '--push', 'hub'));
+  w.item('fix', 'f.md'); w.g('switch', '-q', 'fix'); w.g('merge', '-q', '--no-edit', 'future'); w.g('switch', '-q', '--detach');
+  for (const name of ['future', 'integration-future']) w.g('update-ref', '-d', `refs/heads/${name}`);
+  const was = w.tip('integration');
+  w.no(/fix holds work that is only in future/, ...w.joinArgs('fix', '--push', 'hub'));
+  w.g('remote', 'set-url', 'hub', path.join(w.root, 'gone.git'));
+  w.no(/cannot read .*hub/, ...w.joinArgs('fix', '--push', 'hub'));
+  assert.equal(w.tip('integration'), was);
+});
+
+test('a ship of the second batch takes the first batch\'s branch along, here as on the server; an open one is left', (t) => {
+  const w = world(t, { cap: { items: 1, hours: 4 } });
+  const P = ['--push', 'hub'];
+  for (const n of ['a1', 'a2']) { w.item(n, `${n}.md`); w.ok(...w.joinArgs(n, ...P)); }
+  w.ok(...w.shipArgs(['a1'], ...P)); w.ok(...w.shipArgs(['a2'], ...P));
+  assert.equal(w.tip('integration'), w.tip('main')); assert.equal(w.far('integration'), w.tip('main'));
+  w.item('b1', 'b1.md'); w.ok(...w.joinArgs('b1', ...P)); w.item('b2', 'b2.md'); w.ok(...w.joinArgs('b2', ...P));
+  w.ok(...w.shipArgs(['b1'], ...P));
+  w.item('b3', 'b3.md'); w.ok(...w.joinArgs('b3', ...P)); // integration is the second batch now, cut from integration-next
+  assert.ok(w.holds('integration', 'b3.md'));
+  w.ok(...w.shipArgs(['b2'], ...P));
+  assert.ok(w.holds('main', 'b2.md') && !w.holds('main', 'b3.md') && w.holds('integration', 'b3.md'), 'the open batch keeps its work');
+  w.ok(...w.shipArgs(['b3'], ...P)); assert.ok(w.holds('main', 'b3.md'));
+});
+
+test('the lines here move all together or not at all; after the push it is recorded and can be shipped again', (t) => {
+  const w = world(t);
+  const folder = path.join(w.root, 'main-folder'); w.g('worktree', 'add', '-q', folder, 'main');
+  w.item('fix', 'f.md'); w.ok(...w.joinArgs('fix'));
+  const names = ['main', 'integration', 'stable'], tips = () => names.map(w.tip), was = tips();
+  const lock = path.join(w.work, '.git', 'refs', 'heads', 'stable.lock');
+  fs.writeFileSync(lock, '');
+  w.no(/nothing shipped/i, ...w.shipArgs(['fix']));
+  assert.deepEqual(tips(), was);
+  assert.equal(fs.existsSync(path.join(folder, 'f.md')), false); assert.equal(spawnSync('git', ['status', '--porcelain'], { cwd: folder, encoding: 'utf8' }).stdout, '');
+  w.no(/ship-failed/, ...w.shipArgs(['fix'], '--push', 'hub'));
+  assert.deepEqual(tips(), was); assert.equal(w.far('main'), w.tip('integration'));
+  fs.rmSync(lock);
+  w.ok(...w.shipArgs(['fix'], '--push', 'hub'));
+  assert.equal(w.tip('main'), w.tip('stable')); assert.ok(w.holds('main', 'f.md') && fs.existsSync(path.join(folder, 'f.md')));
+});
+
+test('a batch that starts, is cut or is rebuilt in a checked-out folder never writes over a file git does not track', (t) => {
+  const w = world(t, { cap: { items: 1, hours: 4 } });
+  fs.appendFileSync(path.join(w.work, '.gitignore'), '*.keep\n'); w.g('switch', '-q', 'main'); w.g('add', '.gitignore'); w.g('commit', '-qm', 'ignore'); w.g('switch', '-q', '--detach');
+  for (const name of ['integration', 'stable']) w.g('update-ref', `refs/heads/${name}`, 'main');
+  const folder = path.join(w.root, 'batch'), mine = path.join(folder, 'x.keep');
+  const add = (branch, file) => { w.g('switch', '-q', branch); fs.writeFileSync(path.join(w.work, file), 'theirs\n'); w.g('add', '-f', file); w.g('commit', '-qm', file); w.g('switch', '-q', '--detach'); };
+  const kept = (what, name, was) => { assert.equal(fs.readFileSync(mine, 'utf8'), 'mine\n', what); assert.equal(w.tip(name), was, what); };
+  // it starts: main went past the batch and brings the file
+  w.g('worktree', 'add', '-q', folder, 'integration'); fs.writeFileSync(mine, 'mine\n');
+  add('main', 'x.keep'); w.g('update-ref', 'refs/heads/stable', 'main');
+  w.item('fix', 'f.md', ['--base', 'main']);
+  let was = w.tip('integration');
+  w.no(/in the way.*x\.keep/, ...w.joinArgs('fix')); kept('start', 'integration', was);
+  fs.rmSync(mine); w.ok(...w.joinArgs('fix'));
+  // it is cut: the second batch's old branch is checked out
+  w.g('worktree', 'remove', '--force', folder); w.g('branch', 'integration-next', 'integration~2'); w.g('worktree', 'add', '-q', folder, 'integration-next');
+  fs.writeFileSync(mine, 'mine\n'); w.item('two', 't.md', ['--base', 'main']); was = w.tip('integration-next');
+  w.no(/in the way.*x\.keep/, ...w.joinArgs('two')); kept('cut', 'integration-next', was);
+  // and the join itself: the item brings the file
+  fs.rmSync(mine); w.ok(...w.joinArgs('two')); w.ok(...w.shipArgs(['fix'])); w.ok(...w.shipArgs(['two']));
+  w.g('worktree', 'remove', '--force', folder); w.g('worktree', 'add', '-q', folder, 'integration');
+  w.item('three', 'y.md'); w.g('switch', '-q', 'three'); fs.writeFileSync(path.join(w.work, 'z.keep'), 'theirs\n'); w.g('add', '-f', 'z.keep'); w.g('commit', '-qm', 'z'); w.g('switch', '-q', '--detach');
+  fs.writeFileSync(path.join(folder, 'z.keep'), 'mine\n'); was = w.tip('integration');
+  w.no(/in the way.*z\.keep/, ...w.joinArgs('three', '--read-lines', '--skills-checked', 'c'));
+  assert.equal(fs.readFileSync(path.join(folder, 'z.keep'), 'utf8'), 'mine\n'); assert.equal(w.tip('integration'), was);
+});
+
+test('--forwarded is for forward alone: a join that names it is refused', (t) => {
+  const w = world(t);
+  w.item('fix', 'f.md');
+  w.no(/--forwarded/, ...w.joinArgs('fix', '--forwarded', 'main'));
+});
