@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
-import { loadSettings, main as disk, plan, release } from './disk.mjs';
+import { loadSettings, main as disk, ownerRefusal, plan, release } from './disk.mjs';
 import { processesNaming } from './windows-processes.mjs';
 import { saveResults } from './folder-results.mjs';
 const made = [];
@@ -252,6 +252,23 @@ test('tracker: a refusal or a missing tracker keeps the folder and says why', ()
   w.set({ tracker: path.join(w.top, 'not-there.mjs') });
   assert.match(go(w, dir)[0].why, /tracker refused or could not be called/);
   assert.ok(fs.existsSync(dir));
+});
+
+test('tracker: the owner check knows a recorded folder by its other name; a record that is itself a link stands for nothing', (t) => {
+  const w = world();
+  const dir = w.folder('done');
+  const door = path.join(w.top, 'door'), alias = path.join(w.top, 'alias');
+  try { fs.symlinkSync(w.wt, door, 'junction'); fs.symlinkSync(dir, alias, 'junction'); } catch { return t.skip('this machine does not allow links'); }
+  put(w.top, 'ledger.jsonl', `${JSON.stringify({ branch: 'item/done', owner: 'somebody', state: 'open' })}\n`);
+  const recorded = put(w.top, 'recorded.json', '');
+  const tool = put(w.top, 'names.mjs', `import fs from 'node:fs';
+console.log(process.argv[2] === 'list' ? '{"settled":[]}' : JSON.stringify({ folders: [{ path: fs.readFileSync(${JSON.stringify(recorded)}, 'utf8'), state: 'present' }] }));`);
+  w.set({ tracker: tool, ownership: { ledger: path.join(w.top, 'ledger.jsonl'), whole: [], builds: [] } });
+  const why = (name) => { put(w.top, 'recorded.json', name); return ownerRefusal(w.S(), dir, { ended: true }); };
+  assert.equal(why(dir), null);
+  assert.equal(why(path.join(door, 'done')), null);
+  assert.match(why(alias), /no record of this folder/);
+  assert.match(why(path.join(door, 'other')), /no record of this folder/);
 });
 
 test('tracker: "removed" failing is said but the removal stands', () => {

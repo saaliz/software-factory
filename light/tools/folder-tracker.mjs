@@ -21,19 +21,28 @@ function run(S, words, fields) {
 
 const said = (r) => (r.stderr || r.stdout || r.error?.message || '').trim().split(/\r?\n/).find((l) => /\S/.test(l) && !/ExperimentalWarning|--trace-warnings/.test(l)) ?? 'no message';
 
-/** One call: { ok, why }. A locked store is asked again; a folder with no record is added first. */
+const slashed = (p) => { const s = p.split(path.sep).join('/'); return process.platform === 'linux' ? s : s.toLowerCase(); };
+/** One key for a folder however its path is written (a Windows short name, a link above it); one that is gone keeps its written path. */
+export const folderName = (p) => { try { return slashed(fs.realpathSync.native(path.resolve(p))); } catch { return slashed(path.resolve(p)); } };
+/** The records of folders that are there, without those whose path is itself a link: such a one says nothing about what it points to. */
+export const standing = (all) => all.filter((f) => f.state !== 'removed' && !fs.lstatSync(f.path, { throwIfNoEntry: false })?.isSymbolicLink());
+
+/** One call: { ok, why, path }: the path is as the tracker holds it. A locked store is asked again; so is a folder recorded under another name. */
 export function tell(S, verb, fields) {
-  if (!S.disk.tracker) return { ok: true };
+  if (!S.disk.tracker) return { ok: true, path: fields.path };
+  const asked = fields.path;
   let r;
   for (let tries = 0; ; tries++) {
     r = run(S, ['folder', verb], fields);
     if (r.status === 0) break;
     const text = said(r);
     if (/locked|busy/i.test(text) && tries < 3) { pause(500); continue; }
+    const other = fields.path === asked && / has no record/.test(text) && standing(records(S) ?? []).find((f) => f.path !== fields.path && folderName(f.path) === folderName(fields.path));
+    if (other) { fields = { ...fields, path: other.path }; continue; }
     return { ok: false, why: `the tracker refused or could not be called (folder ${verb}, ${r.status === null ? 'no exit' : `exit ${r.status}`}): ${text}` };
   }
-  if (verb === 'removing') forget(S, fields.path, fields.what);
-  return { ok: true };
+  if (verb === 'removing') forget(S, asked, fields.what);
+  return { ok: true, path: fields.path };
 }
 
 const toldFile = (S) => path.join(S.stateDir, 'told-kept.json');
@@ -65,7 +74,8 @@ export function removeTold(S, fields, remove) {
   let why;
   try { why = remove(); } catch (e) { why = `removal failed: ${e.message}`; }
   if (why) { tellKept(S, { path: fields.path, what: fields.what, by: fields.by, reason: why }); return { why }; }
-  const after = tell(S, 'removed', fields);
+  // The folder is gone, so its other name could no longer be found out: said under the name that was announced.
+  const after = tell(S, 'removed', { ...fields, path: before.path });
   return { why: null, note: after.ok ? null : after.why };
 }
 

@@ -240,7 +240,10 @@ function handMerged() {
   commit(w.root, 'same.md', 'theirs\n');
   git(w.root, 'checkout', '-q', 'item/line');
   commit(w.root, 'same.md', 'ours\n');
-  spawnSync('git', ['merge', '--no-ff', 'item/hand'], { cwd: w.root });
+  // With no name git refuses before it merges, and what follows would be an ordinary commit: nothing for `record` to flag.
+  const stopped = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'merge', '--no-ff', 'item/hand'], { cwd: w.root, encoding: 'utf8' });
+  assert.equal(stopped.status, 1, `${stopped.stdout}${stopped.stderr}`);
+  git(w.root, 'rev-parse', '--verify', 'MERGE_HEAD');
   fs.writeFileSync(path.join(w.root, 'same.md'), 'written by the reader\n');
   git(w.root, 'add', 'same.md');
   git(w.root, 'commit', '-qm', 'Join item/hand: read and approved by the PM');

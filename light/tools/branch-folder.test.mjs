@@ -107,15 +107,17 @@ test('two opens of one folder: the one whose add fails leaves the folder the oth
   assert.ok(!asked.includes('worktree remove'), asked.join(', '));
 });
 
-test('open to ship: the folder open made is released at ship, one tracker record from present to removed', (t) => {
+for (const [spelled, through] of [['', ''], [' (its root named through a link above it)', '/door']]) test(`open to ship: the folder open made is released at ship, one tracker record from present to removed${spelled}`, (t) => {
   const L = lab(t);
+  // As /var is /private/var on a Mac: the settings and the record name the folder one way, its real path is another.
+  if (through) try { fs.symlinkSync(L.dir, `${L.dir}/door`, 'junction'); } catch { return t.skip('this machine does not allow links'); }
   const tool = fileURLToPath(new URL('./tracker-cli.mjs', import.meta.url));
   const settings = L.write(`${L.dir}/disk.json`, { disk: { floorGb: 0, applyEnabled: true, noDocker: true, stateDir: `${L.dir}/state`, tracker: tool,
-    roots: [{ path: `${L.dir}/wt`, class: 'worktree', buildOutput: ['bin'], keepNewest: 2, keepDays: 1 }], protected: [] } });
-  const on = { FACTORY_DISK_SETTINGS: settings };
+    roots: [{ path: `${L.dir}${through}/wt`, class: 'worktree', buildOutput: ['bin'], keepNewest: 2, keepDays: 1 }], protected: [] } });
+  const on = { FACTORY_DISK_SETTINGS: settings, FACTORY_WORK_ROOT: `${L.dir}${through}/wt` };
   const ok = (r) => assert.equal(r.status, 0, `${r.stdout}${r.stderr}`);
   const name = 'item/open-to-ship';
-  const folder = `${L.dir}/wt/item-open-to-ship`;
+  const folder = `${L.dir}${through}/wt/item-open-to-ship`;
   const mine = () => L.folders().filter((f) => f.path.toLowerCase() === folder.toLowerCase()).map((f) => [f.state, f.what, f.branch]);
   L.write(`${L.repo}/factory/harness.json`, { branches: { removeFolders: true } });
   for (const args of [['add', '-A'], ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'settings']]) spawnSync('git', args, { cwd: L.repo });

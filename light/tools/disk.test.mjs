@@ -173,6 +173,57 @@ test('a link is refused and never followed: the build folder, a link inside it, 
   assert.ok(fs.existsSync(path.join(f.wt, 'b', 'bin', 'out.dll')));
 });
 
+test('apply: a root written another way is the same root; outside it, or through a link below it, everything stays', (t) => {
+  const f = fixture([{ name: 'a' }, { name: 'b' }]);
+  const S = f.S();
+  const real = S.disk.roots[0].abs;
+  const [item] = plan(S, { probes: quiet }).items;
+  const door = path.join(f.base, 'door');
+  const outside = path.join(f.base, 'outside', 'bin');
+  fs.mkdirSync(outside, { recursive: true });
+  fs.writeFileSync(path.join(outside, 'precious.txt'), 'keep');
+  try {
+    fs.symlinkSync(f.base, door, 'junction'); // above the root, as /var is on a Mac
+    fs.symlinkSync(path.dirname(outside), path.join(f.wt, 'out'), 'junction');
+    fs.symlinkSync(path.join(f.wt, 'b'), path.join(f.wt, 'in'), 'junction');
+    fs.symlinkSync(f.wt, path.join(f.wt, 'self'), 'junction');
+  } catch { return t.skip('this machine does not allow links'); }
+  const other = path.join(door, 'work folders');
+  const apply = (abs, p) => { S.disk.roots[0].abs = abs; return applyItems(S, [{ ...item, path: p }], { probes: quiet, free: () => GB })[0]; };
+  const b = path.join('b', 'bin');
+  for (const [what, p] of [
+    ['a folder outside the root', outside],
+    ['the root itself', f.wt],
+    ['a sibling whose name starts as the root does', path.join(`${f.wt} 2`, 'bin')],
+    ['a link that leads out of the root', path.join(f.wt, 'out', 'bin')],
+    ['a link to another folder in the root', path.join(f.wt, 'in', 'bin')],
+    ['a link back to the root', path.join(f.wt, 'self', b)],
+  ]) {
+    fs.mkdirSync(p, { recursive: true });
+    for (const abs of [real, other]) {
+      const r = apply(abs, p);
+      assert.deepEqual([r.removed, r.why], [false, 'is not inside its named root'], `${what}, root ${abs}`);
+      assert.equal(fs.existsSync(p), true, what);
+    }
+  }
+  assert.ok(fs.existsSync(path.join(outside, 'precious.txt')));
+  // the root through the door, the folder by its real path; then the other way round
+  assert.deepEqual([apply(other, item.path).why, fs.existsSync(item.path)], [null, false]);
+  Object.assign(item, { folder: path.join(other, 'b'), commit: sh(path.join(f.wt, 'b'), 'rev-parse', 'HEAD') });
+  assert.deepEqual([apply(real, path.join(other, b)).why, fs.existsSync(path.join(f.wt, b))], [null, false]);
+});
+
+test('apply: a root written with a Windows short name is the same root', { skip: process.platform !== 'win32' && 'Windows only' }, (t) => {
+  const f = fixture([{ name: 'a' }]);
+  const S = f.S();
+  const [item] = plan(S, { probes: quiet }).items;
+  const said = spawnSync('cmd.exe', ['/d', '/s', '/c', `"for %I in ("${f.wt}") do @echo %~sI"`], { encoding: 'utf8', windowsVerbatimArguments: true }).stdout.trim();
+  if (!said.includes('~')) return t.skip('this disk makes no short names');
+  S.disk.roots[0].abs = said;
+  const [r] = applyItems(S, [item], { probes: quiet, free: () => GB });
+  assert.deepEqual([r.why, fs.existsSync(item.path)], [null, false]);
+});
+
 test('apply re-checks each item: a link put in after the list was made is not followed', () => {
   const f = fixture([{ name: 'a' }]);
   const S = f.S();

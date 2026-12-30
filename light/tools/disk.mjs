@@ -36,7 +36,7 @@ import { fileURLToPath } from 'node:url';
 import { Worker, MessageChannel, receiveMessageOnPort, isMainThread, workerData } from 'node:worker_threads';
 import { processesIn, mountsIn, containers, removeWorktree, mainBranch } from './orphans.mjs';
 import { windowsProcesses, processesNaming } from './windows-processes.mjs';
-import { tell, tellKept, removeTold, reconcileLine, records, settledItems } from './folder-tracker.mjs';
+import { folderName, standing, tell, tellKept, removeTold, reconcileLine, records, settledItems } from './folder-tracker.mjs';
 import { sorter, saveResults } from './folder-results.mjs';
 
 const GB = 1024 ** 3;
@@ -51,6 +51,20 @@ const SECRET_NAMES = ['.env*', '*.pem', '*.key', '*.pfx'];
 const fmt = (b) => `${(b / GB).toFixed(2)} GB`;
 const fold = (p) => { const s = p.split(path.sep).join('/'); return process.platform === 'linux' ? s : s.toLowerCase(); };
 const real = (p) => { try { return fs.realpathSync.native(path.resolve(p)); } catch { return path.resolve(p); } };
+/**
+ * Is `p` below the root `dir`, however either is written (a Windows short name, /var for /private/var)? Walks up from `p` to the
+ * folder that really is `dir`. A link on the way answers no, wherever it leads; a link above the root does not matter.
+ */
+function below(dir, p) {
+  const top = fold(real(dir));
+  if (fold(real(p)) === top || !inside(real(dir), real(p))) return false;
+  for (let at = path.resolve(p), up; ; at = up) {
+    if (fs.lstatSync(at, { throwIfNoEntry: false })?.isSymbolicLink() !== false) return false;
+    if (fold(real(at)) === top) return true;
+    up = path.dirname(at);
+    if (up === at) return false;
+  }
+}
 const inside = (dir, p) => { const r = path.relative(dir, p); return r === '' || (r !== '..' && !r.startsWith(`..${path.sep}`) && !path.isAbsolute(r)); };
 const git = (cwd, args) => { const r = spawnSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 1 << 28 }); return { ok: r.status === 0, out: (r.stdout ?? '').trim() }; };
 
@@ -475,10 +489,10 @@ export function ownerRefusal(S, dir, { whole = true, ended = false } = {}) {
   let known = seen.get(S);
   if (!known) {
     const folders = S.disk.tracker ? records(S) : null;
-    seen.set(S, known = { rows: ledgerRows(S, rule), settled: S.disk.tracker ? settledItems(S) : [], folders: folders && new Set(folders.filter((f) => f.state !== 'removed').map((f) => fold(path.resolve(f.path)))) });
+    seen.set(S, known = { rows: ledgerRows(S, rule), settled: S.disk.tracker ? settledItems(S) : [], folders: folders && new Set(standing(folders).map((f) => folderName(f.path))) });
   }
   if (S.disk.tracker && !known.folders) return 'the tracker\'s folder records cannot be read';
-  if (known.folders && !known.folders.has(fold(path.resolve(dir)))) return 'was not expected: the tracker has no record of this folder';
+  if (known.folders && !known.folders.has(folderName(dir))) return 'was not expected: the tracker has no record of this folder';
   if (!known.rows) return 'the branch ledger cannot be read: who owns it is unknown';
   const head = git(dir, ['symbolic-ref', '-q', '--short', 'HEAD']);
   if (!head.ok) return 'its owner is unknown: it is on no branch, so the ledger cannot say who made it';
@@ -733,12 +747,12 @@ export function applyItems(S, items, { probes = DEFAULT_PROBES, free = freeBytes
   for (const item of items) {
     const done = (removed, why) => out.push({ item, removed, why });
     if (item.listOnly) { done(false, 'listed only: the kit never removes a cache'); continue; }
-    const named = S.disk.roots.find((r) => inside(r.abs, item.path) && fold(r.abs) !== fold(item.path));
+    const named = S.disk.roots.find((r) => below(r.abs, item.path));
     const st = fs.lstatSync(item.path, { throwIfNoEntry: false });
     if (!st) { done(false, 'is already gone'); continue; }
     if (st.isSymbolicLink()) { done(false, 'is a link: never followed'); continue; }
-    // Every step between the named root and the item must be a real folder: the real path is the root's real path plus the rest.
-    if (!named || fold(real(item.path)) !== fold(path.join(real(named.abs), path.relative(named.abs, item.path)))) { done(false, 'is not inside its named root'); continue; }
+    // Every step between the named root and the item must be a real folder.
+    if (!named) { done(false, 'is not inside its named root'); continue; }
     const root = named.abs;
     const before = free(root);
     let why = null, note = null, saved = null;

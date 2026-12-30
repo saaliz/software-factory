@@ -19,6 +19,8 @@ One entry for each release of the kit, newest first. Each says what changed and,
 
 **Repaired after an independent audit of the tools this port started from** (a test each, `branch-audit.test.mjs`): a join refuses a test file the approved list never held; with removal off nothing removes a folder; a folder holding a link is kept; an approval stays believed after building on it, a second join, a take-out or a shipped line; tooling work needs an approval once it changes a sealed test; a join and a ship refuse conflict markers; the command line walks folders outside the ledger's lock.
 
+- A work folder whose root is written another way than its real path (a Windows short name, `/var` on a Mac) is known as the same folder by the disk tool and in the tracker's record; it was kept for ever before. A folder outside the root, or reached through a link below it, still stays.
+
 **What a project must do**
 - `node init.mjs <project> --upgrade`. Nothing acts by itself.
 - To use the branch commands: add `"branches"` to `factory/harness.json` (`factory/tools/branch-settings.mjs` lists the keys; `"product"` where product code is not everything outside `factory`, `tooling`, `docs` and dot folders), then `node factory/tools/tracker-cli.mjs init` with `TRACKER_PRINCIPAL=pm`.
