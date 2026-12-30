@@ -33,7 +33,7 @@ import { changedFiles, conflictMarkers, debtKeys, debts, handEdited, isMigration
 import { checkCompile, checkTests, readReceipt } from './branch-proof.mjs';
 import { Refusal, refuse } from './branch-refusal.mjs';
 import { workFolder } from './branch-folder.mjs';
-import { branchSettings } from './branch-settings.mjs';
+import { branchSettings, DEFAULT_MAIN_MAX_AGE_HOURS } from './branch-settings.mjs';
 import { trackerGate, trackerHook } from './tracker-hook.mjs';
 import { toArchive } from './orphans.mjs';
 import { folderRelease } from './folder-release.mjs';
@@ -70,8 +70,9 @@ function picked(ctx, name, o, tip) {
 }
 
 export const gitIn = (cwd) => (...args) => {
-  const r = spawnSync('git', args, { cwd, encoding: 'utf8' });
-  return { ok: r.status === 0, out: (r.stdout ?? '').trim(), err: (r.stderr ?? '').trim() };
+  const options = typeof args.at(-1) === 'object' ? args.pop() : undefined;
+  const r = spawnSync('git', args, { cwd, encoding: 'utf8', ...options });
+  return { ok: r.status === 0, out: (r.stdout ?? '').trim(), err: (r.stderr ?? '').trim() || r.error?.message || '' };
 };
 
 /** The same ledger on another machine, read and appended over ssh. `run(args, input)` is spawnSync-like and replaceable in tests. */
@@ -264,15 +265,18 @@ function remoteSha(ctx, remote, name) {
 }
 
 /** One entry per branch with its state and flags; flags are the ones the ten-minute check alarms on. */
-export function status(ctx, { remote } = {}) {
-  const d = derive(ctx.ledger.read());
+function statusReport(ctx, { remote } = {}) {
+  const rows = ctx.ledger.read();
+  const d = derive(rows);
   const local = new Set(heads(ctx));
+  const { lines, uncheckedBranches } = lineHealthReport(ctx, local, rows);
+  const health = new Map(lines.map((entry) => [entry.name, entry]));
   const far = new Set(remote ? remoteHeads(ctx, remote) : []);
   const out = [];
-  for (const name of new Set([...local, ...far, ...d.keys()])) {
+  for (const name of new Set([...local, ...far, ...d.keys(), ...health.keys()])) {
     const b = d.get(name);
     const present = local.has(name) || far.has(name);
-    if (!present && (!b || b.last.state === 'closed')) continue;
+    if (!present && !health.has(name) && (!b || b.last.state === 'closed')) continue;
     const e = { name, reason: b?.last.reason ?? b?.first.reason ?? null, owner: b?.last.owner ?? null, ageHours: null, ahead: null, state: b?.last.state ?? null, run: b?.run ?? null, migrations: b?.last.state === 'joined' ? b.last.migrations ?? [] : [], flags: [] };
     if (local.has(name)) {
       e.ahead = Number(ctx.git('rev-list', '--count', `${ctx.main}..refs/heads/${name}`).out);
@@ -283,18 +287,23 @@ export function status(ctx, { remote } = {}) {
       if (b) e.ageHours = Math.floor((ctx.now() - Date.parse(b.first.at)) / 3_600_000);
       if (e.state === 'open' && ctx.now() - Math.max(lastCommit, Date.parse(b.last.at)) > DAY) e.flags.push('stale');
     }
-    if (!b && !EXEMPT.has(name)) e.flags.push('orphan');
+    if (health.has(name)) {
+      e.line = health.get(name);
+      e.flags.push(...e.line.flags);
+    } else if (!b && !EXEMPT.has(name)) e.flags.push('orphan');
     if (e.state === 'merged') e.flags.push('merged-not-closed');
     if (b?.last.state === 'closed' && present && !b.last.kept) e.flags.push('closed-but-present');
-    if (b || e.flags.length) out.push(e);
+    if (b || e.line || e.flags.length) out.push(e);
   }
-  return out;
+  return { branches: out, uncheckedBranches };
 }
+
+export const status = (ctx, options) => statusReport(ctx, options).branches;
 
 export const migrationHint = (files) => `needs lane prepare and a new pin: ${files.join(', ')}`;
 
 export const statusLines = (list) => list.map((e) => [
-  e.name, e.reason ?? '-', e.owner ?? '-', e.ageHours == null ? '-' : `${e.ageHours}h`, `+${e.ahead ?? '?'}`, e.state ?? 'no row',
+  e.name, ...(e.line ? [e.line.colour] : []), e.reason ?? '-', e.owner ?? '-', e.ageHours == null ? '-' : `${e.ageHours}h`, `+${e.ahead ?? '?'}`, e.state ?? 'no row',
   e.run ? `${e.run.result}@${e.run.at}` : 'no run', ...(e.migrations?.length ? [migrationHint(e.migrations)] : []), ...e.flags.map((f) => `[${f}]`),
 ].join(' | '));
 
@@ -376,12 +385,8 @@ export function reviewScope(ctx, into, name) {
   return { sensitive: toRead(ctx, range), migrations: changedFiles(ctx, range, '--diff-filter=A').filter(isMigration) };
 }
 
-/** The one account of a line: every entry of main..`into` along its own first parents is a merge of a tip recorded on this line (or of
- *  work already in main), made as git makes it, or a commit of a recorded direct row. A take-out ends both records. Refuses with
- *  whatever is left over, and returns the tips recorded per branch. `leaving` is being taken out, so its merges may be hand-made. */
-export function accountFor(ctx, verb, into, leaving) {
-  const line = lineNames(ctx); // the second batch is cut from the first, so what the first recorded counts on it too
-  const rows = ctx.ledger.read();
+/** A take-out ends the join and direct records for that branch. The second batch inherits the first's records. */
+function lineHistory(ctx, verb, into, line, rows, allowMainParents = false) {
   const tips = new Map();
   const direct = new Map();
   for (const r of rows) {
@@ -393,15 +398,27 @@ export function accountFor(ctx, verb, into, leaving) {
   }
   const joined = new Set([...tips.values()].flat());
   const commits = new Set([...direct.values()].flat());
-  const log = ctx.git('log', '--first-parent', '--format=%H%x09%P%x09%h %s', `refs/heads/${ctx.main}..refs/heads/${into}`);
+  const log = ctx.git('log', '--first-parent', '--format=%H%x09%P%x09%ct%x09%h %s', `refs/heads/${ctx.main}..refs/heads/${into}`);
   if (!log.ok) refuse(`${verb}: cannot read ${ctx.main}..${into}: ${log.err.split('\n')[0]}`);
-  const off = [];
+  const entries = log.out.split(/\r?\n/).filter(Boolean).map((line) => {
+    const [commit, parents, timestamp, ...words] = line.split('\t');
+    const merged = parents.split(' ').slice(1);
+    const covered = merged.length
+      ? merged.every((tip) => joined.has(tip) || (allowMainParents && ctx.git('merge-base', '--is-ancestor', tip, ctx.main).ok))
+      : commits.has(commit);
+    return { commit, merged, at: Number(timestamp) * 1000, words: words.join('\t'), covered };
+  });
+  return { entries, tips };
+}
+
+/** Shipping and rebuilding also check covered merges for changes made by hand. */
+export function accountFor(ctx, verb, into, leaving) {
+  const rows = ctx.ledger.read();
+  const { entries, tips } = lineHistory(ctx, verb, into, lineNames(ctx), rows, true);
+  const off = entries.filter((entry) => !entry.covered).map((entry) => entry.words);
   const byHand = [];
-  for (const [commit, parents, words] of log.out.split(/\r?\n/).filter(Boolean).map((l) => l.split('\t'))) {
-    const second = parents.split(' ')[1];
-    if (!second) { if (!commits.has(commit)) off.push(words); continue; }
-    if (!joined.has(second) && !ctx.git('merge-base', '--is-ancestor', second, ctx.main).ok) { off.push(words); continue; }
-    if (tips.get(leaving)?.includes(second)) continue;
+  for (const { commit, merged, covered } of entries) {
+    if (!covered || !merged.length || tips.get(leaving)?.includes(merged[0])) continue;
     const files = handEdited(ctx, commit);
     if (files.length && !rows.some((r) => r.handReadBy && r.handMerges?.includes(commit))) byHand.push(`merge ${short(commit)} was changed by hand (${files.join(', ')})`);
   }
@@ -418,9 +435,107 @@ const freshSignal = () => ({ colour: 'green', cap: { ...DEFAULT_CAP }, batches: 
 export const loadSignal = (ctx) => ({ ...freshSignal(), ...(ctx.ledger.readState?.() ?? {}) });
 export const colourOf = (sig) => (sig.red ? 'red' : sig.batches.some((b) => b.frozen) ? 'amber' : 'green');
 const saveSignal = (ctx, sig) => { sig.colour = colourOf(sig); ctx.ledger.writeState(sig); };
-const lineNames = (ctx) => new Set([...LINE, ...(ctx.ledger.readState?.()?.batches ?? []).map((b) => b.branch)]);
+const lineNames = (ctx, sig = loadSignal(ctx)) => new Set([...LINE, ...sig.batches.map((b) => b.branch)]);
 const isoNow = (ctx) => new Date(ctx.now()).toISOString();
 const short = (sha) => String(sha).slice(0, 9);
+
+function uncoveredLine(entries) {
+  const uncovered = entries.filter((entry) => !entry.covered);
+  return uncovered.length ? `${uncovered.length} uncovered line ${uncovered.length === 1 ? 'entry' : 'entries'}: ${uncovered.slice(0, 3).map((entry) => entry.words).join(', ')}` : null;
+}
+
+function mainMovedAt(ctx) {
+  const ref = `refs/heads/${ctx.main}`;
+  // A fast-forward can land an old commit today. The local ref log records the move.
+  const reflog = ctx.git('reflog', 'show', '-1', '--date=unix', '--format=%gD', ref);
+  const moved = reflog.ok && /@\{(\d+)\}$/.exec(reflog.out);
+  if (moved) return Number(moved[1]) * 1000;
+  const tip = ctx.git('log', '-1', '--format=%ct', ref);
+  return tip.ok && tip.out ? Number(tip.out) * 1000 : null;
+}
+
+const UNREGISTERED_SCAN_LIMIT = 60;
+
+function scanUnregisteredLines(ctx, excluded, mainAge, limit) {
+  const main = `refs/heads/${ctx.main}`;
+  const local = 'refs/heads/';
+  const remote = ctx.sharedRemote ? `refs/remotes/${ctx.sharedRemote}/` : null;
+  const refs = ctx.git('for-each-ref', `--no-merged=${main}`, '--sort=refname', '--sort=-committerdate',
+    '--format=%(refname)%09%(objectname)%09%(symref)', local, ...(remote ? [remote] : []));
+  if (!refs.ok) refuse(`status: cannot list branches ahead of ${ctx.main}: ${refs.err}`);
+
+  const candidates = new Map();
+  for (const row of refs.out.split(/\r?\n/).filter(Boolean)) {
+    const [ref, tip, symref] = row.split('\t');
+    const prefix = ref.startsWith(local) ? local : remote && ref.startsWith(remote) ? remote : null;
+    if (!prefix || symref) continue;
+    const name = ref.slice(prefix.length);
+    if (!excluded.has(name) && !candidates.has(tip)) candidates.set(tip, name);
+  }
+
+  for (const [tip, name] of [...candidates].slice(0, UNREGISTERED_SCAN_LIMIT)) {
+    const range = `${main}..${tip}`;
+    const walk = ctx.git('log', '--first-parent', '--merges', `--max-count=${Math.max(3, limit + 1)}`, '--format=%h %s', range);
+    if (!walk.ok) refuse(`status: cannot read ${ctx.main}..${name}: ${walk.err}`);
+    const merges = walk.out ? walk.out.split(/\r?\n/) : [];
+    if (merges.length <= limit) continue;
+
+    const count = ctx.git('rev-list', '--first-parent', '--count', '--merges', range);
+    if (!count.ok) refuse(`status: cannot count merges in ${ctx.main}..${name}: ${count.err}`);
+    const age = mainAge === null ? 'unavailable' : `${mainAge.toFixed(1)}h`;
+    const flags = [
+      `unregistered line has ${count.out} merges, limit ${limit}: ${merges.slice(0, 3).join(', ')}`,
+      `${ctx.main} age: ${age}`,
+      'later branches cut from it are not listed',
+    ];
+    return { finding: { name, colour: 'RED', flags } };
+  }
+  return { uncheckedBranches: Math.max(0, candidates.size - UNREGISTERED_SCAN_LIMIT) };
+}
+
+export function lineHealthReport(ctx, local = new Set(heads(ctx)), rows = ctx.ledger.read()) {
+  if (!local.has(ctx.main)) return { lines: [] };
+  const sig = loadSignal(ctx);
+  const names = lineNames(ctx, sig);
+  const closedNames = new Set([...derive(rows)].filter(([, branch]) => branch.last.state === 'closed').map(([name]) => name));
+  const histories = new Map([...names].filter((name) => local.has(name) && name !== ctx.main && !closedNames.has(name)).map((name) =>
+    [name, lineHistory(ctx, 'status', name, names, rows).entries]));
+  const now = ctx.now();
+  const mainAt = mainMovedAt(ctx);
+  const mainAge = mainAt === null ? null : (now - mainAt) / HOUR;
+  const mainLimit = ctx.mainMaxAgeHours ?? DEFAULT_MAIN_MAX_AGE_HOURS;
+  const second = sig.batches[1]?.branch;
+  // A valid second batch starts at the first batch's tip and has its own cap.
+  const first = new Set(second ? (histories.get(sig.batches[0].branch) ?? []).map((entry) => entry.commit) : []);
+  const known = [...histories].map(([name, entries]) => {
+    const flags = [];
+    const uncovered = uncoveredLine(entries);
+    if (uncovered) flags.push(uncovered);
+    const batch = name === second ? entries.filter((entry) => !first.has(entry.commit)) : entries;
+    if (batch.length > sig.cap.items) flags.push(`batch has ${batch.length} items, limit ${sig.cap.items}`);
+    const oldest = batch.at(-1);
+    if (oldest && now - oldest.at > sig.cap.hours * HOUR) flags.push(`batch has waited ${((now - oldest.at) / HOUR).toFixed(1)}h, limit ${sig.cap.hours}h`);
+    if (entries.length && mainAge !== null && mainAge > mainLimit) {
+      flags.push(`${ctx.main} has not moved for ${mainAge.toFixed(1)}h with line work waiting, limit ${mainLimit}h`);
+    }
+    return { name, colour: flags.length ? 'RED' : 'GREEN', flags };
+  });
+  const excluded = new Set([ctx.main, ...names, ...closedNames]);
+  const { finding, uncheckedBranches } = scanUnregisteredLines(ctx, excluded, mainAge, sig.cap.items);
+  if (finding) known.push(finding);
+  return { lines: known, uncheckedBranches };
+}
+
+export const lineHealth = (...args) => lineHealthReport(...args).lines;
+
+export function projectLineHealth(cwd, { env = process.env, now = Date.now, report = false } = {}) {
+  const settings = branchSettings(cwd);
+  const health = lineHealthReport({
+    git: gitIn(cwd), now, main: settings.mainBranch, mainMaxAgeHours: settings.mainMaxAgeHours, sharedRemote: settings.sharedRemote,
+    ledger: fileLedger(env.FACTORY_BRANCH_LEDGER ?? settings.ledger),
+  });
+  return report ? health : health.lines;
+}
 
 /** Freezes every open batch that has reached the cap (items or hours). Changes sig only; the caller saves it. */
 function freezeDue(ctx, sig) {
@@ -537,8 +652,18 @@ export function join(ctx, name, o) {
   if (name === ctx.main || name === o.into || lineNames(ctx).has(name)) refuse(`join: ${name} cannot be joined into the line`);
   refuseRed(sig, 'join');
   requireOwner(sig, o.as, 'join');
-  if (!heads(ctx).includes(name)) refuse(`join: no branch ${name}`);
-  const b = derive(ctx.ledger.read()).get(name);
+  const local = new Set(heads(ctx));
+  if (!local.has(name)) refuse(`join: no branch ${name}`);
+  const rows = ctx.ledger.read();
+  const lines = lineNames(ctx, sig);
+  if (o.into) lines.add(o.into);
+  for (const line of lines) {
+    if (!local.has(line) || line === ctx.main) continue;
+    const { entries } = lineHistory(ctx, 'join', line, lines, rows);
+    const uncovered = uncoveredLine(entries.filter((entry) => entry.merged.length));
+    if (uncovered) refuse(`join: ${line} holds ${uncovered}. Run branch.mjs record --line ${line} --since ${ctx.main} --remote <remote> --as <owner>`);
+  }
+  const b = derive(rows).get(name);
   if (!b || !['open', 'joined'].includes(b.last.state)) refuse(`join: ${name} is not open in the ledger${b ? ` (state ${b.last.state})` : ''}`);
   const tip = tipOf(ctx, name);
   const mark = sig.ready[name];
@@ -893,7 +1018,8 @@ export function main(argv, { cwd = process.cwd(), env = process.env, now = Date.
   const { verb, name, o } = parse(argv);
   const git = gitIn(cwd);
   const S = branchSettings(cwd);
-  const ctx = { git, gitAt: gitIn, ledger: null, now, cwd, main: o.main ?? S.mainBranch, bundleDir: S.bundleDir };
+  const ctx = { git, gitAt: gitIn, ledger: null, now, cwd, main: o.main ?? S.mainBranch, mainMaxAgeHours: S.mainMaxAgeHours,
+    sharedRemote: S.sharedRemote, bundleDir: S.bundleDir };
   try {
     const file = o.ledgerSsh ? null : o.ledger ?? env.FACTORY_BRANCH_LEDGER ?? S.ledger;
     ctx.ledger = file ? fileLedger(file) : sshLedger(o.ledgerSsh);
@@ -938,10 +1064,14 @@ export function main(argv, { cwd = process.cwd(), env = process.env, now = Date.
     else if (verb === 'adopt') adopt(ctx, name, o);
     else if (verb === 'close') close(ctx, name, o);
     else if (verb === 'status') {
-      const list = status(ctx, o);
+      const { branches: list, uncheckedBranches } = statusReport(ctx, o);
       if (o.json) console.log(JSON.stringify(list, null, 2)); else for (const l of statusLines(list)) console.log(l);
       const flagged = list.filter((e) => e.flags.length);
       if (!o.json) console.log(`${list.length} branches, ${flagged.length} flagged`);
+      if (uncheckedBranches !== undefined) {
+        const message = `Unregistered line scan: ${uncheckedBranches} eligible branch tips were not looked at`;
+        if (o.json) console.error(message); else console.log(message);
+      }
       return flagged.length ? 1 : 0;
     } else { console.error('usage: branch.mjs open|adopt|ready|join|record|read|takeout|ship|status|close|signal|owner|red|clear ...'); return 2; }
     console.log(`${verb} ${name}: done`);

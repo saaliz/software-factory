@@ -526,11 +526,17 @@ test('FINDING round 3 D: a cherry-picked commit on the line is not excused by a 
     w.onLine(() => git(w.root, 'cherry-pick', 'loose'));
   });
 });
-test('FINDING round 3 D: a branch merged into the line by hand is not excused by a later item', () => {
-  nobodys((w) => {
-    git(w.root, 'checkout', '-q', '-b', 'loose', 'main'); commit(w.root, 'src/hand.cs'); git(w.root, 'checkout', '-q', 'main');
-    w.onLine(() => git(w.root, 'merge', '-q', '--no-ff', '-m', 'quick fix', 'loose'));
-  });
+test('FINDING round 3 D: a branch merged into the line by hand stops the next join', () => {
+  const w = lineWorld();
+  git(w.root, 'checkout', '-q', '-b', 'loose', 'main'); commit(w.root, 'src/hand.cs'); git(w.root, 'checkout', '-q', 'main');
+  w.onLine(() => git(w.root, 'merge', '-q', '--no-ff', '-m', 'quick fix', 'loose'));
+  w.plain('item/later', 'src/later.cs', 'words');
+  const main = w.tip('main'); const line = w.tip('item/line');
+  assert.throws(() => {
+    adopt(w.ctx, 'item/later', { reason: 'r', owner: 'w', base: 'item/line' });
+    w.joinIt('item/later', { into: 'item/line' });
+  }, /holds .*uncovered.*quick fix/s);
+  assert.deepEqual([w.tip('main'), w.tip('item/line')], [main, line]);
 });
 test('FINDING round 3 D: a plain join never recorded, then joined again with the tool after one more commit, ships only what was read', () => {
   const w = lineWorld();

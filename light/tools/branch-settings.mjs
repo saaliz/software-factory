@@ -2,6 +2,8 @@
 //   "ledger": the branch ledger file           default <git dir>/factory/branches.jsonl
 //   "trackerDir": the work tracker's folder    default <git dir>/factory/tracker
 //   "bundleDir": where unmerged work is kept   default <git dir>/factory/bundles
+//   "mainMaxAgeHours": hours main may stand still with work waiting; default 24
+//   "remote": shared remote whose local tracking branches are checked for line health
 //   "approval": "warn" (default) or "refuse"   whether a missing or void approval stops a join and a ship
 //   "removeFolders": true                      close and ship may remove the work folder of a branch that is in main; default false
 //   "workRoot": where `open` makes a work folder; with none, `open` makes a folder only when asked with --folder
@@ -13,6 +15,8 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { loadConfig, filled } from './settings.mjs';
 
+export const DEFAULT_MAIN_MAX_AGE_HOURS = 24;
+
 export function branchSettings(cwd = process.cwd()) {
   const git = spawnSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd, encoding: 'utf8' });
   const { root, config } = loadConfig(cwd);
@@ -23,6 +27,8 @@ export function branchSettings(cwd = process.cwd()) {
   const at = (value, or) => (filled(value) ? path.resolve(top, value) : or);
   return {
     mainBranch: filled(config.mainBranch) ? config.mainBranch : 'main',
+    mainMaxAgeHours: Number.isFinite(b.mainMaxAgeHours) && b.mainMaxAgeHours > 0 ? b.mainMaxAgeHours : DEFAULT_MAIN_MAX_AGE_HOURS,
+    sharedRemote: typeof b.remote === 'string' && filled(b.remote) ? b.remote.trim() : null,
     ledger: at(b.ledger, path.join(home, 'branches.jsonl')),
     trackerDir: at(b.trackerDir, path.join(home, 'tracker')),
     bundleDir: at(b.bundleDir, path.join(home, 'bundles')),

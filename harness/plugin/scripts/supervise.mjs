@@ -1,7 +1,7 @@
 // Provider-independent supervision. No model, credentials, desktop hook, or Git mutation is used.
 import fs from 'node:fs';
 import path from 'node:path';
-import {fileURLToPath} from 'node:url';
+import {fileURLToPath, pathToFileURL} from 'node:url';
 import {loadConfig} from './config.mjs';
 import {signals} from './signals.mjs';
 import {handoffChecks, readMergeQueue} from './handoffs.mjs';
@@ -84,6 +84,26 @@ export function nextActions(snapshot, {limit=3, ...options}={}) {
   return {...result, actions:result.actions.slice(0,limit), holds:result.holds.slice(0,limit)};
 }
 
+async function branchHealth(root) {
+  const tool = path.join(root, 'factory', 'tools', 'branch.mjs');
+  if (!fs.existsSync(tool)) return {lines:[]};
+  const {projectLineHealth} = await import(pathToFileURL(tool).href);
+  const health = projectLineHealth?.(root, {report:true}) ?? [];
+  return Array.isArray(health) ? {lines:health} : health;
+}
+
+async function check(root, service) {
+  const queue = readMergeQueue(root);
+  const {lines, uncheckedBranches} = await branchHealth(root);
+  const actions = lines.filter(line => line.colour === 'RED').map(line =>
+    ({action:'inspect_line', branch:line.name, colour:line.colour, reason:line.flags.join(' | ')}));
+  if (queue.problem || queue.items.some(item => item.state !== 'merged' && (item.handoff || item.state === 'ready')) ||
+      fs.existsSync(path.join(root, 'tmp/ci/factory-signals'))) {
+    actions.push(...supervision(service.refresh(), {queue}).actions);
+  }
+  return {total:actions.length, actions, ...(uncheckedBranches === undefined ? {} : {uncheckedBranches})};
+}
+
 if(process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)){
   try{
     const [op='next',a,b]=process.argv.slice(2);
@@ -92,15 +112,8 @@ if(process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.
     let output;
     switch(op){
       case 'check': {
-        const queue = readMergeQueue(root);
-        if (!queue.problem && !queue.items.some(item => item.state !== 'merged' && (item.handoff || item.state === 'ready')) &&
-            !fs.existsSync(path.join(root, 'tmp/ci/factory-signals'))) {
-          output = {total:0, actions:[]};
-          break;
-        }
-        const {total, actions} = supervision(service.refresh(), {queue});
-        output = {total, actions};
-        if (total) process.exitCode = 1;
+        output = await check(root, service);
+        if (output.total) process.exitCode = 1;
         break;
       }
       case 'next': output=nextActions(service.refresh(),{queue:readMergeQueue(root),limit:a===undefined?3:Number(a),lane:b}); break;

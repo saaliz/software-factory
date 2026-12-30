@@ -27,6 +27,9 @@ owner, one name, who alone joins and ships. While in pilot no hook stops a plain
   does not hold. That rule only warns until `"approval": "refuse"`.
 - `ship`: a red line, a joined branch with no verdict of its own, or a receipt for another commit.
 - A red line (`B red --cause`, `B clear --fix`) refuses every join. `B takeout <name>` rebuilds the line without one branch.
+- `B status` and the light check-in show RED for uncovered line work, an over-limit batch, or overdue main with work waiting.
+- `join` refuses uncovered merges. Recover them with `B record --line <line> --since <commit> --remote <remote> --as <owner>`.
+- Main's age limit defaults to 24 hours. Set `branches.mainMaxAgeHours` in `factory/harness.json` to change it.
 
 **Merges made by hand** (resolving a conflict, levelling a branch): the exit code is not the whole answer. Check it **and** search
 for markers (`git grep -nE "^(<{7}|>{7}|[|]{7})( |$)"`) before any push.

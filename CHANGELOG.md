@@ -13,6 +13,7 @@ One entry for each release of the kit, newest first. Each says what changed and,
 - `verify`: the testing strategy, and a "Test order" table in the profile form. `project-manager`: standing habits, a cap on helpers, roles by machine. `core/methods/one-process.md` and `module-procedure.md`.
 
 **Changed**
+- Branch status and the light check-in show RED for uncovered line work, an over-limit batch, or overdue main with work waiting. Join requires uncovered merges to be recorded first. Set `branches.mainMaxAgeHours` to change the 24-hour default.
 - A repair has three rounds, then an independent audit, never a fourth (`verify`, the plan form).
 - The disk tool counts folders made by a listed clone (`roots[].clones`); `quotes.mjs` checks any `decisions` folder and the council writes under `sources.decisions`; a brief adds no second worktree.
 - The builder and test-writer task contract (`writing-for-agents`, `planning`).
