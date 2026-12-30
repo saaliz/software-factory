@@ -2,7 +2,7 @@
 //   node factory/tools/branch.mjs open <name> --reason "<text>" --owner <id> --tests <file,file> [--base integration] [--folder <path> | --no-folder "<reason>"]
 //   node factory/tools/branch.mjs adopt <name> --reason "<text>" --owner <id>
 //   node factory/tools/branch.mjs status [--json] [--remote <r>]                      exit 1 when any flag is set
-//   node factory/tools/branch.mjs close <name> [--remote <r>] [--bundle-dir <folder>]
+//   node factory/tools/branch.mjs close <name> [--remote <r>] [--bundle-dir <folder>]   <r> is a remote of this repository by name, never a path or a URL
 //   node factory/tools/branch.mjs join <name> --read-by <who> (--record <transcript.jsonl> [--record ...] | --no-record "<reason>") [--skills-checked "<how>"] [--read-lines] [--into integration]
 //        merge an open branch into the line (no fast-forward); for code the writer's record must plainly show builder+coding (product code) or testing (tests) loaded first, else --skills-checked "<how it was checked>"; --read-lines for every file that must be read
 //   node factory/tools/branch.mjs takeout <name> --reason "<text>" [--into integration]   rebuild the line without this branch
@@ -328,9 +328,17 @@ export function dropFolder(ctx, name) {
   if (why) refuse(`close: worktree not removed: ${why}`);
 }
 
+/** --remote must be a remote this repository has by name. A path or a URL can be any repository, and close deletes a
+ *  branch there when its tip is in this main: a clone or a fork of the same project would lose a branch it still uses. */
+function ownRemote(ctx, remote, verb) {
+  const names = ctx.git('remote').out.split(/\r?\n/).filter(Boolean);
+  if (!names.includes(remote)) refuse(`${verb}: --remote ${remote} is not a remote of this repository (${names.length ? `it has ${names.join(', ')}` : 'it has none'}). A path or a URL is not taken: add it with git remote add first. Nothing was deleted`);
+}
+
 export function close(ctx, name, o) {
   if (!name) refuse('close: a branch name is required');
   if (!heads(ctx).includes(name)) refuse(`close: no local branch ${name}`);
+  if (o.remote) ownRemote(ctx, o.remote, 'close');
   const wt = worktrees(ctx.cwd).find((w) => w.branch === name);
   if (wt && ctx.gitAt(wt.path)('status', '--porcelain').out) refuse(`close: worktree ${wt.path} is dirty`);
   const merged = ctx.git('merge-base', '--is-ancestor', `refs/heads/${name}`, ctx.main).ok;
@@ -797,6 +805,7 @@ function blocked(ctx, root, was, file) {
 
 export function ship(ctx, o) {
   if (!o.verdict) refuse('ship: --verdict is required (a file, or text)');
+  if (o.remote) ownRemote(ctx, o.remote, 'ship'); // before anything moves: ship closes what it shipped, there too
   const sig = loadSignal(ctx);
   refuseRed(sig, 'ship');
   requireOwner(sig, o.as, 'ship');

@@ -226,9 +226,30 @@ test('close: --remote with no remote copy still closes and writes the row; a fai
   assert.deepEqual([r1.state, r1.remote], ['closed', 'absent']);
   assert.equal(gitIn(root)('rev-parse', '--verify', '--quiet', 'refs/heads/b1').ok, false);
   open(ctx, 'b2', good);
-  const r2 = close(ctx, 'b2', { bundleDir: tmp(), remote: 'nowhere' }); // a remote that is not configured
+  git(root, 'remote', 'add', 'gone', path.join(tmp(), 'no-repository-here')); // a remote of this repository that cannot be read
+  const r2 = close(ctx, 'b2', { bundleDir: tmp(), remote: 'gone' });
   assert.match(r2.remote, /^failed: /);
   assert.deepEqual(ctx.ledger.read().filter((x) => x.verb === 'close').map((x) => x.branch), ['b1', 'b2']);
+});
+
+test('close and ship: --remote is a remote of this repository by name; a path or a URL deletes nothing here or there', () => {
+  const { ctx, root } = world();
+  const other = tmp(); // another repository that holds a branch of the same name, whose tip is in this main
+  git(other, 'init', '-q', '--bare');
+  open(ctx, 'b1', good);
+  git(root, 'push', '-q', other, 'b1:b1', 'main:main');
+  const there = () => gitIn(other)('rev-parse', '--verify', '--quiet', 'refs/heads/b1').ok;
+  const here = () => gitIn(root)('rev-parse', '--verify', '--quiet', 'refs/heads/b1').ok;
+  for (const remote of [other, `file://${other}`, 'nowhere']) {
+    refused(() => close(ctx, 'b1', { bundleDir: tmp(), remote }), /close: --remote .* is not a remote of this repository \(it has none\)\. A path or a URL is not taken.*Nothing was deleted/);
+    refused(() => ship(ctx, { ...SHIP, verdict: 'b1: pass', remote }), /ship: --remote .* is not a remote of this repository/);
+  }
+  assert.deepEqual([here(), there()], [true, true]);
+  assert.deepEqual(ctx.ledger.read().filter((x) => x.verb === 'close'), []);
+  // the counterfactual: the same repository under a name this repository gave it, and the same call deletes in both
+  git(root, 'remote', 'add', 'r', other);
+  const row = close(ctx, 'b1', { bundleDir: tmp(), remote: 'r' });
+  assert.deepEqual([row.state, row.remote, here(), there()], ['closed', 'deleted', false, false]);
 });
 
 test('close: refuses an unknown branch; the closed row carries the bundle path', () => {
