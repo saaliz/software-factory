@@ -5,7 +5,7 @@
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
-import { branchSettings } from './branch-settings.mjs';
+import { branchSettings, switchedOn, NOT_SWITCHED_ON } from './branch-settings.mjs';
 import { randomUUID } from 'node:crypto';
 import { hostname } from 'node:os';
 import { dirname, resolve, posix } from 'node:path';
@@ -42,6 +42,9 @@ export function paths(env) {
     // node --test marks every process under it: a test never reaches a project's store by forgetting an override.
     needs(!env.NODE_TEST_CONTEXT || inside(S.trackerDir, realpathSync(tmpdir())) || inside(S.trackerDir, tmpdir()),
       'Refused: a test run may not use the project\'s store; set the override paths');
+    // The project's own store exists only where the project switched the tracker on; a store named by the three
+    // override paths is a trial's and needs no setting.
+    if (!switchedOn(repo)) throw new Usage(`tracker: ${NOT_SWITCHED_ON} Nothing was read or written.`);
     return { db: liveDb(S), flag: path.join(S.trackerDir, 'TRACKER-ENFORCE'), actors: path.join(S.trackerDir, 'tracker-actors.json'),
       ledger: env.FACTORY_BRANCH_LEDGER ?? S.ledger, repo, server: env.FACTORY_SERVER, refuse: S.refuse, writers: S.writers };
   }

@@ -33,7 +33,7 @@ import { changedFiles, conflictMarkers, debtKeys, debts, handEdited, isMigration
 import { checkCompile, checkTests, readReceipt } from './branch-proof.mjs';
 import { Refusal, refuse } from './branch-refusal.mjs';
 import { workFolder } from './branch-folder.mjs';
-import { branchSettings, DEFAULT_MAIN_MAX_AGE_HOURS } from './branch-settings.mjs';
+import { branchSettings, switchedOn, NOT_SWITCHED_ON, DEFAULT_MAIN_MAX_AGE_HOURS } from './branch-settings.mjs';
 import { trackerGate, trackerHook } from './tracker-hook.mjs';
 import { toArchive } from './orphans.mjs';
 import { folderRelease } from './folder-release.mjs';
@@ -529,6 +529,8 @@ export function lineHealthReport(ctx, local = new Set(heads(ctx)), rows = ctx.le
 export const lineHealth = (...args) => lineHealthReport(...args).lines;
 
 export function projectLineHealth(cwd, { env = process.env, now = Date.now, report = false } = {}) {
+  // A project that has not switched the commands on has no line to judge: its branches did not go round a tool it does not use.
+  if (!env.FACTORY_BRANCH_LEDGER && !switchedOn(cwd)) return report ? { lines: [] } : [];
   const settings = branchSettings(cwd);
   const health = lineHealthReport({
     git: gitIn(cwd), now, main: settings.mainBranch, mainMaxAgeHours: settings.mainMaxAgeHours, sharedRemote: settings.sharedRemote,
@@ -1016,6 +1018,12 @@ export function parse(argv) {
 
 export function main(argv, { cwd = process.cwd(), env = process.env, now = Date.now, release } = {}) {
   const { verb, name, o } = parse(argv);
+  // The project's own ledger exists only where the project switched the commands on. A call that names its ledger
+  // (--ledger, --ledger-ssh, FACTORY_BRANCH_LEDGER) is a trial or another machine's, and runs on what it names.
+  if (!o.ledger && !o.ledgerSsh && !env.FACTORY_BRANCH_LEDGER && !switchedOn(cwd)) {
+    console.error(`branch.mjs: ${NOT_SWITCHED_ON} Nothing was read or written.`);
+    return 2;
+  }
   const git = gitIn(cwd);
   const S = branchSettings(cwd);
   const ctx = { git, gitAt: gitIn, ledger: null, now, cwd, main: o.main ?? S.mainBranch, mainMaxAgeHours: S.mainMaxAgeHours,

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { realpathSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { realpathSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -234,6 +234,9 @@ export function projectStore(t) {
   const repo = realpathSync.native(mkdtempSync(join(tmpdir(), 'project-')));
   t.after(() => rmSync(repo, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
   spawnSync('git', ['init', '-q', '-b', 'main', repo]);
+  // A project has a store of its own only once it has switched the tracker on.
+  mkdirSync(join(repo, 'factory'));
+  writeFileSync(join(repo, 'factory', 'harness.json'), '{"branches":{}}\n');
   const db = join(repo, '.git', 'factory', 'tracker', 'tracker.db');
   return { repo, db, env: { FACTORY_REPO: repo } };
 }

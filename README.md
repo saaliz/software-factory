@@ -61,7 +61,7 @@ Both share one entry file, a project profile, briefs, the council, the token cou
 
 **Focused review rounds (new, 24 November 2026).** One set of work items on the second project took thirteen review rounds, most of them because each brief sent the reviewer into ground no earlier round had read. Now scripts run first, the one full review comes at the end with its scope fixed in the brief, every later round reads only the delta and answers fixed or not fixed per finding, and every brief states what counts as must-fix (`core/methods/review.md`, Rounds). A page that quotes the owner cites the decision file, and `quotes.mjs` holds the words to it.
 
-**In pilot (30 December 2026).** Branch commands and a work tracker take each piece of work from pick to removed folder (`core/methods/join-and-ship.md`, `tracker.md`). The approval rule only warns, and no folder is removed, until the project turns each on.
+**In pilot (30 December 2026).** Branch commands and a work tracker take each piece of work from pick to removed folder (`core/methods/join-and-ship.md`, `tracker.md`). Neither does anything until the project adds a `"branches"` section to `factory/harness.json`; after that the approval rule only warns, and no folder is removed, until the project turns each on.
 
 ## Adopt it in a new project
 

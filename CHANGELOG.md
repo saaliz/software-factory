@@ -4,6 +4,24 @@ One entry for each release of the kit, newest first. Each says what changed and,
 
 ## Unreleased
 
+### The branch commands and the tracker stay off until a project switches them on (30 December 2026; not released)
+
+Found when a second project took the kit: with no settings at all, `branch.mjs open` made a branch and wrote `<git dir>/factory/branches.jsonl`, `tracker-cli.mjs init` made a store, and `branch.mjs close` deleted merged branches it had not made (on the remote too with `--remote`). The entry below said "Nothing acts by itself"; a session only had to call them.
+
+**Changed**
+- `branch.mjs`: every verb refuses with exit 2, before the ledger or git is read, while `factory/harness.json` has no `"branches"` section. An empty section switches the commands on. A call that names its own ledger (`--ledger`, `--ledger-ssh`, `FACTORY_BRANCH_LEDGER`) is a trial and runs as before.
+- `tracker-cli.mjs`: the project's own store is refused the same way, for `init` and every verb that needs it, and for the hook and the gate, which then find no store. A store named by the three override paths runs as before.
+- The check-in's branch health (`projectLineHealth`, read by `supervise.mjs check`) judges no line in a project that has not switched the commands on. Before, a harness project that did not use them could be shown red for work "going round" a tool it had never taken up.
+- `switched-on.test.mjs`: each refusal in a throwaway repository, with the counterfactual (the section present) and the trial with a named ledger.
+
+**What a project must do**
+- A project that already uses the branch commands or the tracker on the built-in defaults: add `"branches": {}` to `factory/harness.json`. Its ledger and store are where they were.
+- A project with a `"branches"` section, and one that names its ledger and store itself: nothing.
+
+**Not checked.** `--ledger-ssh` against a real second machine. Windows and Linux, other than by the kit's CI.
+
+**Known.** Four tests fail on master at `658f085` without this change (three `join:` tests in `branch-record.test.mjs`, one `walk:` test in `branch.test.mjs`); they fail the same way with it.
+
 ### The branch commands, the work tracker, and three days of process (30 December 2026; not released)
 
 **Added**
