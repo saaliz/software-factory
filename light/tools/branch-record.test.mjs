@@ -43,6 +43,7 @@ function world() {
   };
   plain('item/early', 'early.md', 'read and approved by the PM');
   git(root, 'push', '-q', 'pc', 'item/line:main', 'item/line:integration');
+  git(root, 'branch', 'integration', 'item/line'); // a ship moves it here as on the server, and refuses where it is missing
   plain('item/later', 'later.md', 'read and approved by the PM');
   plain('item/rights', 'src/identity/rights.cs', 'read and approved by the PM');
   git(root, 'checkout', '-q', 'main');

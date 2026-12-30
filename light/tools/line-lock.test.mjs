@@ -722,3 +722,21 @@ test('a line pattern added after the installation is shown until the lock is ins
   objects(f, f.base);
   rejected(inside(f, 'update-ref', 'refs/heads/release/one', f.base), locked);
 });
+
+test('an open lock window still deletes no permanent branch and no open batch, by push or inside the server', (t) => {
+  const f = fixture(t, { install: false });
+  fs.writeFileSync(f.config, JSON.stringify({ branches: { lines: { future: { from: 'main' } } } }));
+  const openedAt = new Date().toISOString();
+  fileLedger(f.ledger).writeState({ owner: 'owner', batches: [{ branch: 'repair', items: ['x'], frozen: false, openedAt }], lines: { future: { batches: [{ branch: 'repair-future', items: ['y'], frozen: false, openedAt }] } } });
+  const kept = ['integration', 'integration-next', 'integration-next-2', 'future', 'integration-future', 'integration-future-next', 'repair', 'repair-future'];
+  for (const name of [...kept, 'old-line']) f.seed(f.base, name);
+  f.append({ verb: 'join', branch: 'item', into: 'old-line' });
+  ok(f.lock('install'));
+  ok(f.branch('lock', 'open', '--minutes', '5', '--reason', 'emergency', '--as', 'owner'));
+  for (const name of kept) {
+    rejected(f.push('', name), /never deleted|forward-only/);
+    assert.equal(f.remoteTip(name), f.base, name);
+  }
+  ok(f.push('', 'old-line'));
+  assert.equal(f.remoteTip('old-line'), null);
+});

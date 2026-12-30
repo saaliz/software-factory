@@ -20,6 +20,13 @@ One entry for each release of the kit, newest first. Each says what changed and,
 - `tracker-cli.mjs approve` asks git a fixed number of questions. It asked commit by commit, and a branch that had taken in an older one took minutes.
 - A ledger lock whose process on this machine is gone is taken over at once, by one waiter at a time; it stood for ten minutes. A lock now names its machine.
 - The `factory` skill says how a branch is opened.
+- What the third and last round of the lines repaired, each with a test:
+  - `--into` refuses a name whose next batch would be a protected branch (`main-next`), one that reads as another line's batch, and a line's name in other letters.
+  - The search for another line's work includes that line's batches with a name of their own, runs in `record` and on the exact tip in `ship`, and refuses when the server lacks the line.
+  - A ship moves main, the first batch's branch and the lines that follow main, or refuses. The batch after `integration-next` is now `integration-next-2`, no longer `integration`.
+  - A ship is written down before its push; the same ship given again finishes what a stop left, without a second row.
+  - A join reads from the merge itself which files it would write, so a file git ignores is safe also in a folder the other side moved. No `reset --hard` is left in the moves of checked-out folders.
+  - `--main` is refused on the project's own ledger. A refused `forward` goes on with its own item. An open lock window deletes no permanent branch and no open batch, and the lock knows the open batches of every line.
 - `--dry-run` is refused by every branch command but `record`: `ship --dry-run` took it without a word and shipped.
 - `open --kind tooling` makes a whole work folder also where the main checkout leaves folders out (sparse checkout); tests of tools failed there without saying why.
 - A job in `factory/skill-jobs.json` may say `"needs": "all"`: the reminder then names every listed skill the session has not read. Without it one of them is enough, as before. `verify.mjs brief` refuses a criterion quoted twice or with an empty quote; the first quote used to be overwritten unseen. Three sentences in the testing, design and builder skills.

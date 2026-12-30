@@ -79,16 +79,18 @@ function standing(lines, main) {
   const no = (what) => { throw new Error(`factory/harness.json: "branches.lines" ${what}`); };
   if (!lines || typeof lines !== 'object' || Array.isArray(lines)) no('must name each line with its setting');
   return Object.fromEntries(Object.entries(lines).map(([name, set]) => {
-    if (!/^[\w][\w./-]*$/.test(name) || [main, 'main', 'integration', 'integration-next'].includes(name)) no(`cannot take "${name}" as a line`);
+    if (!/^[\w][\w./-]*$/.test(name) || [main, 'main', ...batchNames('integration')].includes(name)) no(`cannot take "${name}" as a line`);
     const { follows, from, ...other } = set && typeof set === 'object' && !Array.isArray(set) ? set : { other: set };
     if (Object.keys(other).length || (follows !== undefined && (follows !== true || from !== undefined)) || (from !== undefined && !filled(from)))
       no(`takes {"follows": true} or {"from": "<branch>"} for a line; "${name}" has ${JSON.stringify(set)}`);
     return [name, follows ? { follows } : { from: from ?? main, batch: `integration-${name}` }];
   }));
 }
-/** Every name that stands for good: main, its two batches, each standing line and its batches. No command ends one. */
-export const standingNames = ({ mainBranch, lines = {} }) => ['main', mainBranch, 'integration', 'integration-next', ...Object.entries(lines).flatMap(([name, line]) => [name, ...batchesOf(line)])];
-const batchesOf = (line) => (line.batch ? [line.batch, `${line.batch}-next`] : []);
+/** The names a line's batches take in turn. Two are open at most; the first goes along with every ship, so an open second one never has its name. */
+export const batchNames = (first) => [first, `${first}-next`, `${first}-next-2`];
+/** Every name that stands for good: main, its batches, each standing line and its batches. No command ends one. */
+export const standingNames = ({ mainBranch, lines = {} }) => ['main', mainBranch, ...batchNames('integration'), ...Object.entries(lines).flatMap(([name, line]) => [name, ...batchesOf(line)])];
+const batchesOf = (line) => (line.batch ? batchNames(line.batch) : []);
 /** The standing line a branch name belongs to: the line itself or one of its batches. */
 export const standingLineOf = (name, lines = {}) => Object.keys(lines).find((line) => line === name || batchesOf(lines[line]).includes(name)) ?? null;
 

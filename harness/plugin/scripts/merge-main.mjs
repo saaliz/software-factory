@@ -29,7 +29,7 @@ export function isGenerated(file, cfg, firstLine = () => '') {
 function isLine(repo, on, main) {
   const branches = branchSection(repo);
   if (!branches) return false;
-  const names = ['main', main, 'integration', 'integration-next', ...Object.keys(branches.lines ?? {}).flatMap((line) => [line, `integration-${line}`, `integration-${line}-next`]), ...(branches.linePatterns ?? [])];
+  const names = ['main', main, 'integration', 'integration-next', 'integration-next-2', ...Object.keys(branches.lines ?? {}).flatMap((line) => [line, `integration-${line}`, `integration-${line}-next`, `integration-${line}-next-2`]), ...(branches.linePatterns ?? [])];
   return names.some((name) => new RegExp(`^${name.split('*').map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`).test(on));
 }
 

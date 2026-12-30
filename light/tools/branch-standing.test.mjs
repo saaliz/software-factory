@@ -210,7 +210,7 @@ test('nothing goes back: the server says what the other line holds, however old 
   assert.equal(w.tip('integration'), was);
 });
 
-test('a ship of the second batch takes the first batch\'s branch along, here as on the server; an open one is left', (t) => {
+test('a ship of the second batch takes the first batch\'s branch along, here as on the server, and an open one has a name of its own', (t) => {
   const w = world(t, { cap: { items: 1, hours: 4 } });
   const P = ['--push', 'hub'];
   for (const n of ['a1', 'a2']) { w.item(n, `${n}.md`); w.ok(...w.joinArgs(n, ...P)); }
@@ -218,11 +218,13 @@ test('a ship of the second batch takes the first batch\'s branch along, here as 
   assert.equal(w.tip('integration'), w.tip('main')); assert.equal(w.far('integration'), w.tip('main'));
   w.item('b1', 'b1.md'); w.ok(...w.joinArgs('b1', ...P)); w.item('b2', 'b2.md'); w.ok(...w.joinArgs('b2', ...P));
   w.ok(...w.shipArgs(['b1'], ...P));
-  w.item('b3', 'b3.md'); w.ok(...w.joinArgs('b3', ...P)); // integration is the second batch now, cut from integration-next
-  assert.ok(w.holds('integration', 'b3.md'));
+  w.item('b3', 'b3.md'); w.ok(...w.joinArgs('b3', ...P)); // an open batch never takes the first batch's branch: that one goes with main
+  assert.ok(w.holds('integration-next-2', 'b3.md') && !w.holds('integration', 'b3.md'));
   w.ok(...w.shipArgs(['b2'], ...P));
-  assert.ok(w.holds('main', 'b2.md') && !w.holds('main', 'b3.md') && w.holds('integration', 'b3.md'), 'the open batch keeps its work');
-  w.ok(...w.shipArgs(['b3'], ...P)); assert.ok(w.holds('main', 'b3.md'));
+  assert.ok(w.holds('main', 'b2.md') && !w.holds('main', 'b3.md'), 'the open batch keeps its work');
+  for (const name of ['integration', 'stable']) { assert.equal(w.tip(name), w.tip('main'), name); assert.equal(w.far(name), w.tip('main'), name); }
+  w.item('b4', 'b4.md'); w.ok(...w.joinArgs('b4', ...P)); assert.ok(w.holds('integration-next', 'b4.md'), 'and the names go round');
+  w.ok(...w.shipArgs(['b3'], ...P)); w.ok(...w.shipArgs(['b4'], ...P)); assert.ok(w.holds('main', 'b4.md')); assert.equal(w.far('integration'), w.tip('main'));
 });
 
 test('the lines here move all together or not at all; after the push it is recorded and can be shipped again', (t) => {
@@ -289,4 +291,87 @@ test('open takes a base this checkout has no branch of from the server, a line a
   w.g('remote', 'set-url', 'hub', path.join(w.root, 'gone.git'));
   w.no(/cannot read future on hub/, 'open', 'x', '--reason', 'r', '--owner', 'x', '--tests', 'a.md', '--base', 'future');
   assert.equal(w.g('for-each-ref', '--format=%(refname:short)', 'refs/heads'), 'fix\nmain\nnew');
+});
+
+test('--into a name whose next batch would be a protected branch, or that reads as another line\'s batch, is refused before anything is cut', (t) => {
+  const w = world(t, { cap: { items: 1, hours: 4 } });
+  for (const name of ['main-next', 'stable-next', 'future-next', 'integration-future-next']) w.g('branch', name, 'main');
+  w.item('fix', 'f.md');
+  const was = w.g('for-each-ref', '--format=%(refname) %(objectname)');
+  for (const name of ['main-next', 'Main-next', 'stable-next', 'future-next', 'integration-future-next', 'INTEGRATION-FUTURE']) w.no(new RegExp(`${name} is no batch of main`), ...w.joinArgs('fix', '--into', name));
+  assert.equal(w.g('for-each-ref', '--format=%(refname) %(objectname)'), was);
+});
+
+test('the other line\'s work is seen in a batch with a name of its own, and a server that has no such line refuses', (t) => {
+  const w = world(t);
+  w.g('branch', 'own', 'future'); w.g('push', '-q', 'hub', 'own');
+  w.item('new', 'n.md', FUTURE); w.ok(...w.joinArgs('new', '--into', 'own', '--push', 'hub'));
+  w.item('fix', 'f.md'); w.g('switch', '-q', 'fix'); w.g('merge', '-q', '--no-edit', 'own'); w.g('switch', '-q', '--detach');
+  w.no(/fix holds work that is only in future/, ...w.joinArgs('fix', '--push', 'hub'));
+  w.item('clean', 'c.md'); w.farGit('update-ref', '-d', 'refs/heads/future');
+  w.no(/hub has no future/, ...w.joinArgs('clean', '--push', 'hub'));
+});
+
+test('record and ship ask the same question of the exact tip: work of the other line comes to main by no road', (t) => {
+  const w = world(t);
+  w.item('new', 'n.md', FUTURE); w.ok(...w.joinArgs('new', '--push', 'hub')); w.ok(...w.shipArgs(['new'], ...FUTURE, '--push', 'hub'));
+  const start = w.tip('main');
+  w.g('branch', 'x/back', 'future');
+  w.g('switch', '-q', 'integration'); w.g('merge', '-q', '--no-ff', '-m', 'Join x/back', 'x/back'); w.g('switch', '-q', '--detach');
+  w.no(/x\/back holds work that is only in future/, 'record', '--line', 'integration', '--since', start, '--remote', 'hub', '--as', 'pm');
+  // a row that got there all the same: ship looks at the tip, not at the rows
+  const merge = w.tip('integration');
+  fs.appendFileSync(path.join(w.work, '.git/factory/branches.jsonl'), `${JSON.stringify({ at: new Date().toISOString(), verb: 'join', branch: 'x/back', owner: 'x', state: 'joined', into: 'integration', tip: w.g('rev-parse', 'x/back'), mergeCommit: merge, readBy: 'r', readLines: true })}\n`);
+  w.no(/integration holds work that is only in future/, ...w.shipArgs(['x/back'], '--push', 'hub'));
+  assert.equal(w.tip('main'), start);
+});
+
+test('a ship moves main, the first batch\'s branch and the lines that follow, or nothing: one that is missing or has gone its own way refuses', (t) => {
+  const w = world(t);
+  w.g('branch', 'own', 'main'); w.item('fix', 'f.md'); w.ok(...w.joinArgs('fix', '--into', 'own'));
+  const start = w.tip('main');
+  w.g('branch', '-m', 'integration', 'aside');
+  w.no(/no branch integration here/, ...w.shipArgs(['fix'], '--push', 'hub'));
+  w.g('branch', '-m', 'aside', 'integration'); w.write('integration', 'stray.md');
+  w.no(/integration holds work that is not in/, ...w.shipArgs(['fix'], '--push', 'hub'));
+  assert.equal(w.tip('main'), start); assert.equal(w.far('main'), start);
+  w.g('update-ref', 'refs/heads/integration', start);
+  w.ok(...w.shipArgs(['fix'], '--push', 'hub'));
+  for (const name of ['main', 'integration', 'stable']) { assert.equal(w.tip(name), w.tip('own'), name); assert.equal(w.far(name), w.tip('own'), name); }
+});
+
+test('a file git does not track is safe also where the merge itself puts a file somewhere else than the branch did', (t) => {
+  const w = world(t);
+  fs.appendFileSync(path.join(w.work, '.gitignore'), 'new/keep.md\n'); fs.mkdirSync(path.join(w.work, 'old'));
+  w.g('switch', '-q', 'main'); w.g('add', '.gitignore');
+  for (const n of [1, 2, 3]) { fs.writeFileSync(path.join(w.work, 'old', `${n}.md`), `a long line of text ${n}\n`); w.g('add', `old/${n}.md`); }
+  w.g('commit', '-qm', 'old'); w.g('switch', '-q', '--detach'); for (const n of ['integration', 'stable']) w.g('update-ref', `refs/heads/${n}`, 'main');
+  w.item('adds', 'z.md'); w.g('switch', '-q', 'adds'); fs.writeFileSync(path.join(w.work, 'old', 'keep.md'), 'theirs\n'); w.g('add', 'old/keep.md'); w.g('commit', '-qm', 'k'); w.g('switch', '-q', '--detach');
+  w.item('moves', 'y.md'); w.g('switch', '-q', 'moves'); w.g('mv', 'old', 'new'); w.g('commit', '-qm', 'mv'); w.g('switch', '-q', '--detach');
+  w.ok(...w.joinArgs('moves'));
+  const folder = path.join(w.root, 'batch'); w.g('worktree', 'add', '-q', folder, 'integration'); fs.writeFileSync(path.join(folder, 'new', 'keep.md'), 'mine\n');
+  const was = w.tip('integration');
+  w.no(/in the way.*new\/keep\.md/, ...w.joinArgs('adds'));
+  assert.equal(fs.readFileSync(path.join(folder, 'new', 'keep.md'), 'utf8'), 'mine\n'); assert.equal(w.tip('integration'), was);
+});
+
+test('--main cannot name another branch on the project\'s own ledger', (t) => {
+  const w = world(t);
+  w.item('fix', 'f.md'); w.ok(...w.joinArgs('fix', '--main', 'main'));
+  const was = w.g('for-each-ref', '--format=%(refname) %(objectname)');
+  w.no(/--main stable/, ...w.shipArgs(['fix'], '--main', 'stable', '--push', 'hub'));
+  assert.equal(w.g('for-each-ref', '--format=%(refname) %(objectname)'), was); assert.equal(w.far('stable'), w.tip('main'));
+});
+
+test('a forward that was refused half way goes on with its own item at the same tip, and with no other', (t) => {
+  const w = world(t);
+  w.item('fix', 'f.md'); w.ok(...w.joinArgs('fix')); w.ok(...w.shipArgs(['fix']));
+  const name = `forward/main-${w.tip('main').slice(0, 9)}`;
+  w.ok('forward', ...FUTURE, '--as', 'pm'); w.ok('takeout', name, '--reason', 'r', '--as', 'pm'); // open again, as after a refused join
+  w.ok('forward', ...FUTURE, '--as', 'pm');
+  assert.ok(w.holds('integration-future', 'f.md'));
+  const rows = fs.readFileSync(path.join(w.work, '.git/factory/branches.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((r) => r.branch === name);
+  assert.deepEqual(rows.map((r) => r.verb), ['open', 'join', 'takeout', 'join'], 'one open row');
+  w.ok('takeout', name, '--reason', 'r', '--as', 'pm'); w.write(name, 'extra.md');
+  w.no(/already exists/, 'forward', ...FUTURE, '--as', 'pm');
 });

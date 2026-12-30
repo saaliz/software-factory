@@ -510,6 +510,10 @@ test('ship: refuses when main has moved on since integration was cut, and when m
   git(w.root, 'checkout', '-q', 'int2'); // main is now not checked out anywhere
   join(w.ctx, 'c1', { ...OK, into: 'int2' });
   git(w.root, 'checkout', '-q', 'c1');
+  // integration goes along with main, so what it holds alone is taken out first
+  refused(() => ship(w.ctx, { ...SHIP, into: 'int2', verdict: 'c1: pass' }), /integration holds work that is not in main/);
+  assert.equal(git(w.root, 'rev-parse', 'main'), main1);
+  git(w.root, 'branch', '-f', 'integration', 'main');
   const r = ship(w.ctx, { ...SHIP, into: 'int2', verdict: 'c1: pass' });
   assert.equal(git(w.root, 'rev-parse', 'main'), git(w.root, 'rev-parse', 'int2'));
   assert.deepEqual(r.closed, []); // c1 is checked out here, so its close was refused; the ship stands and says so
@@ -916,6 +920,39 @@ test('ship: the frozen batch ships first and integration-next becomes the open b
   const second = ship(w.ctx, { ...SHIP, verdict: 'b2: pass\nb3: pass' });
   assert.equal(tipOfB(w, 'main'), second.tip);
   assert.deepEqual([second.colour, batchNames(w)], ['green', []]);
+});
+
+/** The ledger with one write that fails: the first for which `when` says so. */
+const breaking = (w, verb, when) => { let done = false; return { ...w.ctx, ledger: { ...w.ledger, [verb]: (x) => { if (!done && when(x)) { done = true; throw new Error('the disk is full'); } w.ledger[verb](x); } } }; };
+const withHub = (w) => { const hub = tmp(); git(hub, 'init', '-q', '--bare', '-b', 'main'); git(w.root, 'remote', 'add', 'hub', hub); git(w.root, 'push', '-q', 'hub', 'main', 'integration'); return (name) => git(hub, 'rev-parse', name); };
+for (const [what, verb, when] of [
+  ['before the first row', 'append', (r) => r.verb === 'ship'],
+  ['between two rows', 'append', (r) => r.verb === 'ship' && r.branch === 'b2'],
+  ['after the rows, saving the signal', 'writeState', (s) => s.batches.length === 0 && !s.shipping],
+]) test(`ship: stopped ${what}, the same ship given again finishes branches, rows and signal, with one row for each`, () => {
+  const w = world(), far = withHub(w);
+  for (const n of ['b1', 'b2', 'b3']) work(w, n, `${n}.md`);
+  joinReady(w, 'b1'); joinReady(w, 'b2');
+  const was = tipOfB(w, 'main'), tip = tipOfB(w, 'integration'), give = { ...SHIP, push: 'hub', verdict: 'b1: pass\nb2: pass' };
+  assert.throws(() => ship(breaking(w, verb, when), give), /the disk is full/);
+  assert.equal(far('main'), tip);
+  refused(() => joinReady(w, 'b3'), /not finished/); // nothing goes into a batch that is half shipped
+  const r = ship(w.ctx, give);
+  assert.equal(r.tip, tip); assert.deepEqual([tipOfB(w, 'main'), far('main')], [tip, tip]);
+  assert.deepEqual(w.ledger.read().filter((x) => x.verb === 'ship').map((x) => x.branch), ['b1', 'b2']);
+  assert.deepEqual(batchNames(w), []); assert.equal(loadSignal(w.ctx).shipping, undefined);
+  assert.equal(gitIn(w.root)('rev-parse', '-q', '--verify', 'refs/heads/b1').ok, false, 'and they are closed');
+  assert.equal(joinReady(w, 'b3').into, 'integration'); assert.notEqual(was, tip);
+});
+
+test('ship: a push the server refuses leaves no half ship behind; the batch takes work again', () => {
+  const w = world(); withHub(w);
+  for (const n of ['b1', 'b2']) work(w, n, `${n}.md`);
+  joinReady(w, 'b1');
+  const other = tmp(); git(other, 'clone', '-q', git(w.root, 'remote', 'get-url', 'hub'), '.'); commit(other, 'z.md', 'z'); git(other, 'push', '-q', 'origin', 'main');
+  refused(() => ship(w.ctx, { ...SHIP, push: 'hub', verdict: 'b1: pass' }), /has moved since/);
+  assert.equal(loadSignal(w.ctx).shipping, undefined);
+  assert.equal(joinReady(w, 'b2').into, 'integration');
 });
 
 test('ship: after the first batch ships, a still-open integration-next is green and takes the next join; shipping with a full second batch stays amber', () => {

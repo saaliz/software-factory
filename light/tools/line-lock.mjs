@@ -4,11 +4,11 @@ import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { fileLedger, withFileLock, SIGNAL_SUFFIX, batchAgainst, capOfBatch } from './branch-store.mjs';
-import { isLine, lineRules, standingLineOf } from './branch-settings.mjs';
+import { isLine, lineRules, standingLineOf, batchNames, standingNames } from './branch-settings.mjs';
 import { Refusal, refuse } from './branch-refusal.mjs';
 
 const tool = fileURLToPath(import.meta.url);
-const builtInLines = ['integration', 'integration-next'];
+const builtInLines = batchNames('integration');
 const hour = 3_600_000;
 const intentLife = 120_000;
 const zero = (id) => /^0+$/.test(id);
@@ -26,11 +26,12 @@ const openWindow = (rows, now) => {
     && Date.parse(row.until) - Date.parse(row.at) <= hour ? row : null;
 };
 const namedLines = (rows, signal) => [...new Set([
-  ...rows.flatMap((r) => [r.into, r.line]), ...((signal?.batches ?? []).map((b) => b.branch)),
+  ...rows.flatMap((r) => [r.into, r.line]), ...[signal, ...Object.values(signal?.lines ?? {})].flatMap((line) => (line?.batches ?? []).map((b) => b.branch)),
 ].filter((line) => typeof line === 'string' && line))];
 
 // A small index makes ordinary pushes independent of the ledger's size and availability.
-export const nextBatchName = (first) => first.endsWith('-next') ? first.slice(0, -'-next'.length) : first + '-next';
+/** The name of the batch cut from this one: X, X-next, X-next-2, X-next, ... Never back to X. */
+export const nextBatchName = (from) => (from.endsWith('-next-2') ? from.slice(0, -'-2'.length) : from.endsWith('-next') ? from + '-2' : from + '-next');
 
 export function indexLines(store, ...names) {
   if (!names.some(Boolean) || !store.readState()) return;
@@ -432,6 +433,11 @@ function receive(config, input, transaction = false) {
       refuse('line lock: ' + ref + ' is forward-only; run node factory/tools/branch.mjs ship --push <remote> with the current main as an ancestor');
   }
   const isOpen = openWindow(rows, now);
+  // The window is for putting a line right, not for ending one.
+  const lasting = new Set([...standingNames({ mainBranch: config.main, lines: settings.lines }),
+    ...[signal, ...Object.values(signal?.lines ?? {})].flatMap((line) => (line?.batches ?? []).map((b) => b.branch))]);
+  for (const { ref, newId } of isOpen ? protectedUpdates : [])
+    if (zero(newId) && lasting.has(ref.slice('refs/heads/'.length))) refuse('line lock: ' + ref + ' stands for good or is an open batch; it is never deleted, also not in an open lock window');
   const store = fileLedger(config.ledger + '.intents');
   const covered = coverage(rows);
   const mainId = tipIn(config.repo, 'refs/heads/' + config.main);
