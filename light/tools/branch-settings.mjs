@@ -1,4 +1,5 @@
-// What a project says about its branch commands and work tracker: "branches" in factory/harness.json, all optional.
+// What a project says about its branch commands and work tracker: "branches" in factory/harness.json. The section itself
+// switches them on (an empty one will do): without it the commands refuse and nothing is read or written. Its keys are all optional.
 //   "ledger": the branch ledger file           default <git dir>/factory/branches.jsonl
 //   "trackerDir": the work tracker's folder    default <git dir>/factory/tracker
 //   "bundleDir": where unmerged work is kept   default <git dir>/factory/bundles
@@ -16,6 +17,16 @@ import { spawnSync } from 'node:child_process';
 import { loadConfig, filled } from './settings.mjs';
 
 export const DEFAULT_MAIN_MAX_AGE_HOURS = 24;
+
+/** Whether the project has switched the branch commands and the work tracker on: a "branches" section in
+ *  factory/harness.json, which may be empty. Without it the project has no ledger and no store of its own, and a
+ *  command that would make or use one refuses, so a kit that was only installed never writes or removes anything. */
+export function switchedOn(cwd = process.cwd()) {
+  const section = loadConfig(cwd).config?.branches;
+  return Boolean(section) && typeof section === 'object' && !Array.isArray(section);
+}
+
+export const NOT_SWITCHED_ON = 'this project has not switched the branch commands and the work tracker on: factory/harness.json has no "branches" section. Add "branches": {} to it (the keys are listed in factory/tools/branch-settings.mjs), then run tracker-cli.mjs init.';
 
 export function branchSettings(cwd = process.cwd()) {
   const git = spawnSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd, encoding: 'utf8' });

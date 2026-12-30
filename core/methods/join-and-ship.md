@@ -43,4 +43,4 @@ remove the folder of a branch that is in main, only when it is clean, holds no l
 
 ## Settings
 
-`"branches"` in `factory/harness.json`, all optional; each is described in `factory/tools/branch-settings.mjs`.
+`"branches"` in `factory/harness.json`. The section itself switches the commands on, and an empty one will do: without it every verb refuses with exit 2 and nothing is read or written, so a kit that was only installed makes no ledger and removes no branch. A call that names its own ledger (`--ledger`, `--ledger-ssh`, `FACTORY_BRANCH_LEDGER`) is a trial and needs no section. The keys are all optional; each is described in `factory/tools/branch-settings.mjs`.
