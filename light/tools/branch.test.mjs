@@ -1068,6 +1068,25 @@ test('lock: a stale lock (older than 10 minutes, holder gone) is taken over and 
   assert.throws(() => withFileLock(lock, () => 'no', { timeoutMs: 250, retryMs: 20 }), /could not get the ledger lock/);
 });
 
+test('lock: a lock whose process on this machine is gone is taken over at once, by one waiter at a time', async () => {
+  const lock = path.join(tmp(), 'branches.jsonl.lock');
+  const count = path.join(path.dirname(lock), 'count');
+  const gone = Number(spawnSync(process.execPath, ['-e', 'process.stdout.write(String(process.pid))'], { encoding: 'utf8' }).stdout);
+  const dead = (host) => fs.writeFileSync(lock, `${JSON.stringify({ pid: gone, host, at: new Date().toISOString() })}\n`);
+  dead(os.hostname());
+  const log = [], t0 = Date.now();
+  assert.equal(withFileLock(lock, () => 'ran', { log: (m) => log.push(m) }), 'ran');
+  assert.ok(Date.now() - t0 < 5000); assert.equal(log.length, 1);
+  dead('another-machine'); // its number says nothing here
+  assert.throws(() => withFileLock(lock, () => 'no', { timeoutMs: 250, retryMs: 20 }), /could not get the ledger lock/);
+  dead(os.hostname()); fs.writeFileSync(count, '0');
+  const store = new URL('./branch-store.mjs', import.meta.url).href;
+  const one = `import fs from 'node:fs'; import { withFileLock } from ${JSON.stringify(store)}; for (let i = 0; i < 20; i++) withFileLock(${JSON.stringify(lock)}, () => fs.writeFileSync(${JSON.stringify(count)}, String(Number(fs.readFileSync(${JSON.stringify(count)}, 'utf8')) + 1)), { retryMs: 5 });`;
+  const all = await Promise.all(Array.from({ length: 8 }, () => runChild(['--input-type=module', '-e', one])));
+  assert.deepEqual(all.map((r) => r.code), Array(8).fill(0));
+  assert.equal(fs.readFileSync(count, 'utf8'), '160', 'no two held it together');
+});
+
 test('lock: waiting past the timeout fails loudly, naming the lock file and its holder; the lock is not stolen', () => {
   const lock = path.join(tmp(), 'branches.jsonl.lock');
   const held = JSON.stringify({ pid: process.pid, at: '2026-12-20T10:00:00.000Z', cmd: 'branch.mjs join' });

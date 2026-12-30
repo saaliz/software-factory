@@ -108,10 +108,48 @@ export function kindOf(repo, item, line) {
   return kindOfFiles(files, item.kind, branchSettings(repo).product);
 }
 
+const lfHash = (latin1) => createHash('sha256').update(latin1.replace(/\r\n/g, '\n'), 'latin1').digest('hex');
 // The SHA-256 SEAL.md writes: of the file's LF text at a commit; null when the commit holds no such file.
 export function sealedHash(repo, commit, file) {
   const run = spawnSync('git', ['cat-file', 'blob', `${commit}:${file}`], { cwd: repo, encoding: 'latin1', maxBuffer: 1 << 26 });
-  return run.status === 0 ? createHash('sha256').update(run.stdout.replace(/\r\n/g, '\n'), 'latin1').digest('hex') : null;
+  return run.status === 0 ? lfHash(run.stdout) : null;
+}
+
+// Files at commits, asked of git together: `load` takes [commit, file] pairs and costs two calls however many there are.
+function blobs(repo) {
+  const ids = new Map(); // "commit:file" to blob id, null when the commit holds no such file
+  const texts = new Map(); // blob id to its bytes as latin1
+  const batch = (how, names) => {
+    const run = spawnSync('git', ['cat-file', how], { cwd: repo, input: names.map((name) => `${name}\n`).join(''), maxBuffer: 1 << 30 });
+    if (run.status !== 0) throw new Error(`the files of ${names.length} commits cannot be read: ${run.stderr ?? run.error?.message}`);
+    return run.stdout;
+  };
+  const load = (pairs) => {
+    const asked = [...new Set(pairs.map(([commit, file]) => `${commit}:${file}`))].filter((name) => !ids.has(name) && !name.includes('\n'));
+    if (!asked.length) return;
+    batch('--batch-check=%(objectname) %(objecttype)', asked).toString('utf8').split('\n').slice(0, asked.length)
+      .forEach((line, at) => ids.set(asked[at], /^([0-9a-f]{40,64}) blob$/.exec(line)?.[1] ?? null));
+    const wanted = [...new Set(asked.map((name) => ids.get(name)))].filter((id) => id && !texts.has(id));
+    if (!wanted.length) return;
+    const out = batch('--batch', wanted);
+    for (let at = 0; at < out.length;) {
+      const end = out.indexOf(10, at);
+      const [id, , size] = out.toString('latin1', at, end).split(' ');
+      texts.set(id, out.toString('latin1', end + 1, end + 1 + Number(size)));
+      at = end + 2 + Number(size);
+    }
+  };
+  const text = (commit, file) => { load([[commit, file]]); return texts.get(ids.get(`${commit}:${file}`)) ?? null; };
+  const hashes = new Map();
+  return { load, text, hash(commit, file) {
+    const name = `${commit}:${file}`;
+    if (name.includes('\n')) return sealedHash(repo, commit, file); // git's list is one name a line
+    load([[commit, file]]);
+    const id = ids.get(name);
+    if (!id) return null;
+    if (!hashes.has(id)) hashes.set(id, lfHash(texts.get(id)));
+    return hashes.get(id);
+  } };
 }
 
 // Whether `commit` is another's work this branch only took in: held by the line and not on the branch's own chain.
@@ -139,6 +177,12 @@ function sealLines(repo, commit, only) {
     return { seal: name.slice(commit.length + 1), text: text.trimEnd() };
   });
 }
+// The same lines of some SEAL files, from texts already read.
+const linesOf = (read, commit, files) => files.flatMap((seal) => {
+  const text = read.text(commit, seal);
+  if (text === null || text.slice(0, 8000).includes('\0')) return []; // binary, as git grep -I
+  return Buffer.from(text, 'latin1').toString('utf8').split('\n').filter((line) => line.startsWith('|')).map((line) => ({ seal, text: line.trimEnd() }));
+});
 const rowKey = ({ seal, text }) => {
   const row = SEAL_ROW.exec(text);
   return row && `${seal}\0${row[1]}\0${row[2].toLowerCase()}`;
@@ -186,48 +230,94 @@ export function uncovered(repo, { line, from, tip, approvedAt, files, taken }) {
   if (!brought) return ['(what the join would bring cannot be read)'];
   const named = sealedNames(repo, tip, end(repo, line));
   const { joins } = takenByJoin(repo, from ?? end(repo, line), tip, taken);
-  const theirs = (file) => joins.some((join) => join.files.has(file) && sealedHash(repo, join.commit, file) === sealedHash(repo, tip, file));
+  const read = blobs(repo);
+  read.load(brought.flatMap((file) => joins.filter((join) => join.files.has(file)).flatMap((join) => [[join.commit, file], [tip, file]])));
+  const theirs = (file) => joins.some((join) => join.files.has(file) && read.hash(join.commit, file) === read.hash(tip, file));
   return brought.filter((file) => !theirs(file) && (isSealFile(file)
     ? Boolean(approvedAt) && sealedHash(repo, tip, file) !== sealedHash(repo, approvedAt, file)
     : (TEST.test(file) || named.has(file)) && !Object.hasOwn(files, file)));
 }
 
 // Why the join a row tells of is not believed, or null. `rows` after it may take it out again.
-function doubt(repo, row, later, { approvedTips }, merge) {
+function doubt(repo, row, later, { approvedTips }, merge, { parentsOf, onLine }) {
   if (row.verb !== 'join') return 'it is a "record" row written after the fact, not a join';
   if (later.some((next) => next.verb === 'takeout' && next.branch && nameKey(next.branch) === nameKey(row.branch))) return 'it was taken out again';
-  const [, ...parents] = git(repo, 'rev-list', '--parents', '-n', '1', merge).stdout.trim().split(' ');
+  const parents = parentsOf.get(merge);
   if (parents.length !== 2) return 'its commit is not a merge of two';
   // The line it was joined into, or main once that has shipped and the line's branch is gone.
-  const held = [row.into, branchSettings(repo).mainBranch].filter(Boolean).some((name) => {
-    const chain = git(repo, 'rev-list', '--first-parent', end(repo, name), '--');
-    return chain.status === 0 && chain.stdout.split('\n').includes(merge);
-  });
-  if (!held) return `its commit is not on the first-parent line of ${row.into}`;
+  if (![row.into, null].some((name) => onLine(name, merge))) return `its commit is not on the first-parent line of ${row.into}`;
   if (parents[1] !== row.tip) return 'the branch it merged is not at the tip the row names';
-  if (!approvedTips?.(row.branch).some((at) => carries(repo, at, parents[1]))) return `${row.branch} has no approval of its own for that tip`;
+  const approved = approvedTips?.(row.branch) ?? [];
+  if (!approved.includes(parents[1]) && !approved.some((at) => carries(repo, at, parents[1]))) return `${row.branch} has no approval of its own for that tip`;
   return null;
 }
 
-const rebuiltMerge = (repo, from, commit, tip) => git(repo, 'rev-list', '--merges', '--parents', `${from}..${commit}`).stdout
-  .split('\n').map((line) => line.split(' ')).find((parts) => parts.length === 3 && parts[2] === tip)?.[0] ?? null;
+// The commits `commit` holds and `from` does not, each with its parents: one question to git, whatever the ledger's length.
+function rangeOf(repo, from, commit) {
+  const run = git(repo, 'rev-list', '--parents', end(repo, commit), `^${end(repo, from)}`, '--');
+  const parentsOf = new Map(run.status === 0 ? run.stdout.split('\n').filter(Boolean).map((line) => line.split(' ')).map(([id, ...parents]) => [id, parents]) : []);
+  const known = new Map();
+  // Whether `older` is `newer` or one of its ancestors, both in the range.
+  const holds = (newer, older) => {
+    if (!known.has(newer)) {
+      const seen = new Set([newer]);
+      for (const id of seen) for (const parent of parentsOf.get(id) ?? []) if (parentsOf.has(parent)) seen.add(parent);
+      known.set(newer, seen);
+    }
+    return known.get(newer).has(older);
+  };
+  return { parentsOf, holds };
+}
+
+// Every path each merge changed against its first parent, asked together.
+function changedByMerges(repo, merges, parentsOf) {
+  const changed = new Map(merges.map((id) => [id, new Set()]));
+  if (!changed.size) return changed;
+  const run = spawnSync('git', ['diff-tree', '--stdin', '-r', '--name-only', '-z', '--no-renames'],
+    { cwd: repo, encoding: 'utf8', input: [...changed.keys()].map((id) => `${id} ${parentsOf.get(id)[0] ?? ''}\n`).join(''), maxBuffer: 1 << 30 });
+  if (run.status !== 0) throw new Error(`the changes of ${changed.size} joins cannot be read: ${run.stderr ?? run.error?.message}`);
+  let files;
+  for (const part of run.stdout.split('\0').filter(Boolean)) {
+    if (changed.has(part)) files = changed.get(part);
+    else files.add(part);
+  }
+  return changed;
+}
 
 // What the commit took in by another branch's join: per join, its line commit and the files it changed. Only a join whose
 // every fact reads true counts; the rest come back with why, and their changes are this branch's.
 export function takenByJoin(repo, from, commit, { rows = [], ...facts } = {}) {
-  const joins = [];
-  const doubted = [];
+  const { parentsOf, holds } = rangeOf(repo, from, commit);
+  const main = branchSettings(repo).mainBranch;
+  const chains = new Map();
+  const onLine = (name, merge) => { // null: main's
+    const line = name ?? main;
+    if (!line) return false;
+    if (!chains.has(line)) {
+      const chain = git(repo, 'rev-list', '--first-parent', end(repo, line), '--');
+      chains.set(line, new Set(chain.status === 0 ? chain.stdout.split('\n') : []));
+    }
+    return chains.get(line).has(merge);
+  };
+  const mergeOf = new Map([...parentsOf].filter(([, parents]) => parents.length === 2).reverse().map(([id, parents]) => [parents[1], id]));
+  const found = [];
   rows.forEach((row, at) => {
     if (!row.branch || !['join', 'record'].includes(row.verb) || nameKey(row.branch) === nameKey(facts.branch ?? '')) return;
     for (const recorded of row.commits?.length ? row.commits : row.mergeCommit ? [row.mergeCommit] : []) {
-      // A take-out rebuilds the line with new merges of the same tips and no join row of their own.
-      const c = within(repo, recorded, commit) || row.commits?.length ? recorded : rebuiltMerge(repo, from, commit, row.tip);
-      if (!c || !within(repo, c, commit) || within(repo, c, from)) continue;
-      const why = doubt(repo, row, rows.slice(at + 1), facts, c);
-      (why ? doubted : joins).push({ commit: c, name: row.branch, why, files: new Set(changedIn(repo, `${c}^1`, c)) });
+      let c = recorded;
+      if (!parentsOf.has(c) && !/^[0-9a-f]{40}([0-9a-f]{24})?$/.test(c)) c = c && ([...parentsOf.keys()].find((id) => id.startsWith(c)) ?? c); // a short name
+      if (!parentsOf.has(c)) {
+        // A take-out rebuilds the line with new merges of the same tips and no join row of their own.
+        const rebuilt = row.commits?.length ? null : mergeOf.get(row.tip);
+        if (!rebuilt || within(repo, recorded, commit)) continue;
+        c = rebuilt;
+      }
+      found.push({ commit: c, name: row.branch, why: doubt(repo, row, rows.slice(at + 1), facts, c, { parentsOf, onLine }) });
     }
   });
-  return { joins, doubted };
+  const changed = changedByMerges(repo, found.map((join) => join.commit), parentsOf);
+  for (const join of found) join.files = changed.get(join.commit);
+  return { joins: found.filter((join) => !join.why), doubted: found.filter((join) => join.why), holds };
 }
 
 // The list an approval carries, path to hash, decided by content and not by how a commit arrived. A test file under
@@ -236,23 +326,25 @@ export function takenByJoin(repo, from, commit, { rows = [], ...facts } = {}) {
 // against those, or a --file; one that is gone is listed with null. A test file that a join not believed changed is
 // always on it, and a row that join brought does not serve for it. The files of other new rows, and those named by hand, are listed too.
 export function sealedList(repo, from, commit, given = [], taken = {}) {
-  const { joins, doubted } = takenByJoin(repo, from, commit, taken);
-  const base = (file) => {
+  const { joins, doubted, holds } = takenByJoin(repo, from, commit, taken);
+  const read = blobs(repo);
+  const baseAt = (file) => {
     const by = joins.filter((join) => join.files.has(file));
-    const newest = by.filter((join) => !by.some((other) => other !== join && within(repo, join.commit, other.commit)));
-    return (newest.length ? newest.map((join) => join.commit) : [from]).map((at) => sealedHash(repo, at, file));
+    const newest = by.filter((join) => !by.some((other) => other !== join && holds(other.commit, join.commit)));
+    return newest.length ? newest.map((join) => join.commit) : [from];
   };
 
   // The SEAL.md lines a join itself brought.
+  const sealsOf = (join) => [...join.files].filter(isSealFile);
+  read.load([...joins, ...doubted].flatMap((join) => sealsOf(join).flatMap((file) => [[`${join.commit}^1`, file], [join.commit, file]])));
   const brought = (join) => {
-    const seals = [...join.files].filter((file) => /(^|\/)SEAL[^/]*\.md$/.test(file));
-    const before = new Set(sealLines(repo, `${join.commit}^1`, seals).map((line) => line.seal + '\0' + line.text));
-    return sealLines(repo, join.commit, seals).filter((line) => !before.has(line.seal + '\0' + line.text));
+    const before = new Set(linesOf(read, `${join.commit}^1`, sealsOf(join)).map((line) => line.seal + '\0' + line.text));
+    return linesOf(read, join.commit, sealsOf(join)).filter((line) => !before.has(line.seal + '\0' + line.text));
   };
   const known = [...sealLines(repo, from), ...joins.flatMap(brought)];
   // Files a join not believed changed, unless a believed join changed them since; and the rows it brought.
   const forced = new Set(doubted.flatMap((not) => [...not.files].filter((file) =>
-    !joins.some((join) => join.files.has(file) && within(repo, not.commit, join.commit)))));
+    !joins.some((join) => join.files.has(file) && holds(join.commit, not.commit)))));
   const tainted = new Set(doubted.flatMap(brought).map(rowKey));
   const knownRows = new Set(known.map(rowKey));
   const knownBad = new Set(known.filter(unreadable).map((line) => line.text));
@@ -262,29 +354,33 @@ export function sealedList(repo, from, commit, given = [], taken = {}) {
 
   const rows = new Map();
   const stale = new Set();
+  read.load(held.map(rowKey).filter((key) => key && !knownRows.has(key)).map((key) => [commit, key.split('\0')[1]]));
   for (const line of held) {
     const key = rowKey(line);
     if (!key || knownRows.has(key)) continue;
     const [, file, hash] = key.split('\0');
     if (forced.has(file) && tainted.has(key)) continue;
-    if (sealedHash(repo, commit, file) === hash) rows.set(file, hash);
+    if (read.hash(commit, file) === hash) rows.set(file, hash);
     else stale.add(file);
   }
   const wrong = [...stale].find((file) => !rows.has(file));
   if (wrong) throw new Error(`the SEAL.md row of ${wrong} does not match the file`);
   for (const file of given) {
-    const hash = sealedHash(repo, commit, file);
+    const hash = read.hash(commit, file);
     if (!hash) throw new Error(`${file} does not exist at the approved commit`);
     rows.set(file, hash);
   }
 
   const sealed = new Set([...sealLines(repo, from), ...held].map((line) => SEAL_ROW.exec(line.text)?.[1]));
+  const { product } = branchSettings(repo);
   const tests = new Set([...changedIn(repo, from, commit), ...joins.flatMap((join) => [...join.files]), ...forced]
-    .filter((file) => TEST.test(file) && (isProduct(file, branchSettings(repo).product) || sealed.has(file))));
+    .filter((file) => TEST.test(file) && (isProduct(file, product) || sealed.has(file))));
   const bare = [];
+  const bases = new Map([...tests].filter((file) => !forced.has(file)).map((file) => [file, baseAt(file)]));
+  read.load([...tests].flatMap((file) => [commit, ...(bases.get(file) ?? [])].map((at) => [at, file])));
   for (const file of tests) {
-    const now = sealedHash(repo, commit, file);
-    if (!forced.has(file) && base(file).includes(now)) continue;
+    const now = read.hash(commit, file);
+    if (bases.get(file)?.some((at) => read.hash(at, file) === now)) continue;
     if (now === null) rows.set(file, null);
     else if (!rows.has(file)) bare.push(file);
   }

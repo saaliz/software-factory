@@ -30,6 +30,7 @@ Read the project's AGENTS.md. If its profile is unfilled, read `references/onboa
 | Implement domain rules | `references/business-logic.md` | Invariants and observable behavior |
 | Backend depth across those layers | `references/backend.md` | Risk-specific checks and evidence |
 | Prove, review or ship | `references/sealed-tests.md`, `references/review.md`, `references/release.md` | Independent proof, verdict and release record |
+| Open a branch for a piece of work, in a project whose `factory/harness.json` has a `"branches"` section | `factory/methods/join-and-ship.md` | `node factory/tools/branch.mjs open <name> --reason <why> --owner <you> --tests <file> --base <line>`; never `git branch` by hand |
 
 The steps and the layers are reference files of this skill, under `references/` (installed at `factory/skills/factory/references/<name>.md`). `council`, `design`, `data-coordinator` and the scenario skills are skills of their own. Load only the reference the current step or layer needs, not the folder; `references/backend.md` points to its own depth under `references/backend/`.
 

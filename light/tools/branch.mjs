@@ -212,11 +212,24 @@ function lineFor(ctx, verb, name, o) {
   if (verb === 'join' && !own && o.line && o.line !== ctx.main) refuse(`join: ${name} was opened for ${ctx.main}, not ${o.line}`);
   return own ?? o.line ?? (['takeout', 'ship'].includes(verb) && o.into ? standingLineOf(o.into, ctx.lines) : null);
 }
-const baseFor = (ctx, o) => o.base ?? (ctx.line && !heads(ctx).includes(ctx.home) ? ctx.line : homeOf(ctx));
+/** Where a new branch starts: { base, at }, the name and the commit. A base this checkout has no branch of is taken from the
+ *  server ("branches.remote"); asked once, so that the folder made before the lock and the branch are at one commit. */
+function baseFor(ctx, o) {
+  if (ctx.startsAt) return ctx.startsAt;
+  const local = heads(ctx);
+  const names = o.base ? [o.base] : [homeOf(ctx), ...(ctx.line ? [ctx.line] : [])];
+  const here = names.find((name) => local.includes(name));
+  if (here) return { base: here, at: tipOf(ctx, here) };
+  if (!ctx.sharedRemote) refuse(`open: base ${names[0]} does not exist`);
+  const far = serverTips(ctx, 'open', ctx.sharedRemote, names);
+  const base = names.find((name) => far.has(name));
+  if (!base) refuse(`open: base ${names[0]} does not exist, here or on ${ctx.sharedRemote}`);
+  return (ctx.startsAt = { base, at: far.get(base) });
+}
 
 /** The commits a server's branches are at now, each made present here; no branch or tracking ref is moved. Unread is refused. */
-function serverTips(ctx, remote, names) {
-  const no = (why) => refuse(`join: cannot read the lines on ${remote}, so nobody can say whether this branch holds another line's work: ${why.split(/\r?\n/)[0]}. Nothing moved`);
+function serverTips(ctx, verb, remote, names) {
+  const no = (why) => refuse(`${verb}: cannot read ${names.join(', ')} on ${remote}: ${why.split(/\r?\n/)[0]}. Nothing moved`);
   const r = ctx.git('ls-remote', '--refs', remote, ...names.map((name) => `refs/heads/${name}`));
   if (!r.ok) no(r.err);
   const tips = new Map(r.out.split(/\r?\n/).filter(Boolean).map((l) => l.split('\t')).map(([sha, ref]) => [ref.replace(/^refs\/heads\//, ''), sha]));
@@ -235,7 +248,7 @@ function fromElsewhere(ctx, name, into, remote) {
   const namesOf = (line) => [line, ctx.lines[line].batch, nextBatchName(ctx.lines[line].batch)];
   const here = [into, ctx.main, ...followers(ctx)];
   const local = heads(ctx);
-  const far = remote ? serverTips(ctx, remote, [...new Set([...here, ...others.flatMap(namesOf)])]) : new Map();
+  const far = remote ? serverTips(ctx, 'join', remote, [...new Set([...here, ...others.flatMap(namesOf)])]) : new Map();
   const tips = (names) => names.flatMap((n) => [local.includes(n) ? tipOf(ctx, n) : null, far.get(n)]).filter(Boolean);
   const held = tips(here);
   const holds = (commit) => held.some((tip) => ctx.git('merge-base', '--is-ancestor', commit, tip).ok);
@@ -311,19 +324,18 @@ export function open(ctx, name, o) {
   if (!o.owner) refuse('open: --owner is required');
   const tests = (o.tests ?? '').split(',').map((t) => t.trim()).filter(Boolean);
   if (!tests.length) refuse('open: --tests is required (a file, or a comma list)');
-  const base = baseFor(ctx, o);
+  const { base, at } = baseFor(ctx, o);
   const d = derive(ctx.ledger.read());
   const kept = heads(ctx).includes(name) && d.get(name)?.last.state === 'closed' && d.get(name).last.kept; // closed unmerged: its work stays on it
   if (heads(ctx).includes(name) && !kept) refuse(`open: branch ${name} already exists`);
   if (d.has(name) && d.get(name).last.state !== 'closed') refuse(`open: ${name} already has a ledger row`);
   const held = [...d.values()].find((b) => b.last.owner === o.owner && ['open', 'joined'].includes(b.last.state));
   if (held) refuse(`open: owner ${o.owner} already has an open branch (${held.branch})`);
-  if (!ctx.git('rev-parse', '--verify', '--quiet', `refs/heads/${base}`).ok) refuse(`open: base ${base} does not exist`);
-  const missing = tests.filter((t) => !testExists(ctx, base, t));
+  const missing = tests.filter((t) => !testExists(ctx, at, t));
   if (missing.length) refuse(`open: not in ${base}: ${missing.join(', ')}`);
   gate(ctx, 'open', { name, owner: o.owner });
   const folder = ctx.folder ?? workFolder(ctx, name, o);
-  const made = kept ? { ok: true } : ctx.git('branch', name, base);
+  const made = kept ? { ok: true } : ctx.git('branch', '--no-track', name, at);
   if (!made.ok) refuse(`open: git branch failed: ${made.err}`);
   try {
     folder.make(tipOf(ctx, name));
@@ -1229,9 +1241,9 @@ export function main(argv, { cwd = process.cwd(), env = process.env, now = Date.
     ctx.release = release ?? (settings ? folderRelease(settings, { by: `branch.mjs ${verb}${o.as || o.by ? ` (${o.as ?? o.by})` : ''}` }) : null);
     if (verb !== 'lock') ctx = onLine(ctx, lineFor(ctx, verb, name, o));
     const guard = (fn) => (MUTATING.has(verb) && ctx.ledger.locked ? ctx.ledger.locked(fn) : fn()); // decide and write inside one lock, from state read inside it
-    if (verb === 'open' && o.reason && o.owner && o.tests && ctx.git('rev-parse', '--verify', '--quiet', `${baseFor(ctx, o)}^{commit}`).ok) {
+    if (verb === 'open' && o.reason && o.owner && o.tests) {
       ctx.folder = workFolder(ctx, name, o);
-      ctx.folder.prepare(baseFor(ctx, o)); // before the lock: a checkout takes longer than others wait
+      ctx.folder.prepare(baseFor(ctx, o).at); // before the lock: a checkout takes longer than others wait
     }
     ctx.removeFolders = S.removeFolders;
     ctx.later = [];

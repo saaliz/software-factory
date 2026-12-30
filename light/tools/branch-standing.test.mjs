@@ -274,3 +274,19 @@ test('--forwarded is for forward alone: a join that names it is refused', (t) =>
   w.item('fix', 'f.md');
   w.no(/--forwarded/, ...w.joinArgs('fix', '--forwarded', 'main'));
 });
+
+test('open takes a base this checkout has no branch of from the server, a line and the default batch alike', (t) => {
+  const w = world(t);
+  fs.writeFileSync(path.join(w.work, 'factory', 'harness.json'), JSON.stringify({ branches: { lines: LINES, remote: 'hub' } }));
+  w.write('future', 'n.md'); w.write('integration', 'i.md'); w.g('push', '-q', 'hub', 'future', 'integration');
+  const [future, batch] = [w.tip('future'), w.tip('integration')];
+  for (const name of ['future', 'integration', 'stable']) w.g('update-ref', '-d', `refs/heads/${name}`);
+  w.item('new', 'x.md', ['--base', 'future']);
+  assert.equal(w.g('rev-parse', 'new~1'), future);
+  assert.match(fs.readFileSync(path.join(w.work, '.git/factory/branches.jsonl'), 'utf8').trim().split('\n').at(-1), /"branch":"new".*"base":"future".*|"line":"future"/);
+  w.ok('open', 'fix', '--reason', 'r', '--owner', 'f', '--tests', 'i.md'); assert.equal(w.tip('fix'), batch);
+  w.no(/base nowhere does not exist, here or on hub/, 'open', 'x', '--reason', 'r', '--owner', 'x', '--tests', 'a.md', '--base', 'nowhere');
+  w.g('remote', 'set-url', 'hub', path.join(w.root, 'gone.git'));
+  w.no(/cannot read future on hub/, 'open', 'x', '--reason', 'r', '--owner', 'x', '--tests', 'a.md', '--base', 'future');
+  assert.equal(w.g('for-each-ref', '--format=%(refname:short)', 'refs/heads'), 'fix\nmain\nnew');
+});

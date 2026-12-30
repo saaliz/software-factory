@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { Refusal } from './branch-refusal.mjs';
 
@@ -30,13 +31,29 @@ export const ageOf = (raw, now) => { try { const min = Math.floor((now - Date.pa
 const readHolder = (lock) => { try { return fs.readFileSync(lock, 'utf8'); } catch { return null; } };
 export const holderText = (raw) => { try { const h = JSON.parse(raw); return `pid ${h.pid} since ${h.at}${h.cmd ? ` (${h.cmd})` : ''}`; } catch { return raw ? `unreadable holder "${raw.trim().slice(0, 80)}"` : 'holder unknown'; } };
 
+/** Deletes the lock of a process that is gone, if it is still that one. One at a time: between reading it and deleting it
+ *  another waiter may have done so and made its own, and that one must not be deleted. */
+function removeDead(lock, raw) {
+  const turn = `${lock}.takeover`;
+  try { fs.closeSync(fs.openSync(turn, 'wx')); } catch {
+    try { if (Date.now() - fs.statSync(turn).mtimeMs > 10_000) fs.unlinkSync(turn); } catch { /* it is gone */ } // left by a run killed in here
+    return false;
+  }
+  try {
+    if (readHolder(lock) !== raw) return false;
+    fs.unlinkSync(lock);
+    return true;
+  } catch { return false; } finally { try { fs.unlinkSync(turn); } catch { /* already gone */ } }
+}
+
 /** Runs fn while holding the exclusive lock file `lock`: created with 'wx', holder pid and time inside, removed in a finally.
- *  Retries every retryMs for timeoutMs, then fails loudly naming the lock and its holder. A lock older than staleMs whose pid no longer runs is taken over, and says so. */
+ *  Retries every retryMs for timeoutMs, then fails loudly naming the lock and its holder. A lock whose process no longer runs is taken
+ *  over at once and says so; one that does not name this machine only after staleMs, since its pid says nothing here. */
 export function withFileLock(lock, fn, opts = {}) {
   const o = { ...LOCK_DEFAULTS, now: Date.now, pidAlive: pidRuns, log: (m) => console.error(m), ...opts };
   fs.mkdirSync(path.dirname(lock), { recursive: true });
   const started = o.now();
-  const mine = `${JSON.stringify({ pid: process.pid, at: new Date(o.now()).toISOString(), cmd: process.argv.slice(1, 4).map((x) => path.basename(x)).join(' ') })}\n`;
+  const mine = `${JSON.stringify({ pid: process.pid, host: os.hostname(), at: new Date(o.now()).toISOString(), cmd: process.argv.slice(1, 4).map((x) => path.basename(x)).join(' ') })}\n`;
   for (;;) {
     try {
       const fd = fs.openSync(lock, 'wx');
@@ -49,8 +66,8 @@ export function withFileLock(lock, fn, opts = {}) {
     if (raw !== null) {
       let h = null;
       try { h = JSON.parse(raw); } catch { /* half-written: treated as held, below */ }
-      if (h && o.now() - Date.parse(h.at) > o.staleMs && !o.pidAlive(h.pid) && readHolder(lock) === raw) {
-        try { fs.unlinkSync(lock); o.log(`branch lock: took over stale lock ${lock} (held by ${holderText(raw)}; that process is gone)`); } catch { /* someone else took it over first */ }
+      if (h && (h.host === os.hostname() || o.now() - Date.parse(h.at) > o.staleMs) && !o.pidAlive(h.pid) && removeDead(lock, raw)) {
+        o.log(`branch lock: took over stale lock ${lock} (held by ${holderText(raw)}; that process is gone)`);
         continue;
       }
     }
