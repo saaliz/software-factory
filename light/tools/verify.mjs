@@ -478,7 +478,13 @@ function briefCmd() {
   const reg = section('REGISTER');
   const quotes = new Map();
   const idSrc = L.criterion.id;
-  for (const l of (reg ?? '').split('\n')) { const m = new RegExp(`^>\\s*(${idSrc}):\\s*(.+)$`).exec(l.trim()); if (m) quotes.set(m[1], m[2].trim()); }
+  for (const l of (reg ?? '').split('\n')) {
+    const m = new RegExp(`^>\\s*(${idSrc}):\\s*(.*)$`).exec(l.trim());
+    if (!m) continue;
+    if (quotes.has(m[1])) reasons.push(`${m[1]}: quoted more than once`);
+    else if (!m[2]) reasons.push(`${m[1]}: the quote is empty`);
+    else quotes.set(m[1], m[2]);
+  }
   const named = [...new Set(text.match(new RegExp(idSrc, 'g')) ?? [])];
   if (reg == null) reasons.push('no REGISTER block: quote each criterion word for word, "> <id>: <text>"');
   const unquoted = named.filter((c) => !quotes.has(c));

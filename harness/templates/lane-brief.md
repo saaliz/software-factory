@@ -19,7 +19,7 @@ MODEL the high tier. You hold no product context beyond your lane: read only wha
       Done when: the seal holds and the acceptance proof passes on the delivery revision.
    3. Fresh review: `factory/harness/briefs/review.md`, readings until "clear"; must-fixes go back to the builder. Repair feedback is affected regressions plus direct contracts (`factory/methods/affected-testing.md`), with compile/static/seal/source/boundary checks; return compile feedback before handoff. Fresh workers get their brief and source pointers, not the whole lane history. Keep independent QA and both semantic review axes.
       Done when: the review's verdict reads "clear".
-   4. Candidate: `candidate/<lane>-<package>` = the reviewed branch with the main branch merged in once, by `node factory/tools/merge-main.mjs`; rerun the scaffold for every module with a skeleton.
+   4. Candidate: `candidate/<lane>-<package>` = the reviewed branch with the main branch merged in once, by `node factory/tools/merge-main.mjs`; rerun the scaffold for every module with a skeleton. Where the project switched the branch commands on (`"branches"` in `factory/harness.json`) there is no candidate of your own: level your work branch with that command, and the super joins it into the line.
       Done when: the merge is committed and every module's scaffold check reports nothing to change.
    5. The merge check on the candidate, through the slot: `node factory/tools/slots.mjs ci --label <module>-<package>-check -- node factory/tools/merge-check.mjs work/<lane>/<package>`. Under BUILD FIRST it is `merge-check.mjs ... --build-first` through a heavy slot. At the candidate checkpoint the full CI still runs where the super's rules ask for it; targeted green cannot request a merge alone.
       Done when: the merge check is green on every step.
@@ -38,7 +38,7 @@ COMMANDS. The scripts hold the rules that used to be prose, so follow the comman
 - Heavy work: `node <main checkout>/factory/tools/slots.mjs heavy --label <module>-<package>-<step> -- <command>`. Tickets go first come, first served; no lane holds more than `slots.laneHeavy` heavy slots; the label's first word names the lane (`lanes` in `factory/harness.json`), or `--lane` does.
 - A package's sealed tests: `node factory/tools/package-tests.mjs work/<lane>/<package>`. It takes its own heavy slot and never runs the whole suite.
 - Before review reading 1: `node factory/tools/sweep.mjs work/<lane>/<package>`, pasted into `3-build.md`.
-- The main branch into a candidate: `node factory/tools/merge-main.mjs`. Generated-file conflicts take the main branch's side and the scaffold reruns; only hand-written conflicts are left to you.
+- The main branch into your work branch (or your candidate, where the branch commands are off), before it is joined: `node factory/tools/merge-main.mjs`. It refuses on main and on a line. Generated-file conflicts take the main branch's side and the scaffold reruns; only hand-written conflicts are left to you.
 - The merge check: `node factory/tools/merge-check.mjs work/<lane>/<package>`, through a slot. It runs every step to the end and writes the five-line request.
 - The super joins with `node factory/tools/branch.mjs join <branch>` where the project switched the branch commands on (`"branches"` in `factory/harness.json`), else merges with `node factory/tools/merge.mjs <branch> --package work/<lane>/<package>`.
 

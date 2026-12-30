@@ -18,7 +18,7 @@ A builder can only follow what is written. A task without its tables, permission
 Each criterion of the requirement appears in every part that applies, or the part says "none" with the reason.
 
 1. **Tables.** Table, columns, keys, constraints, stored values, who owns the table, and how existing rows get the new shape. A rule that must hold under two requests at once is a database constraint, not a check in code. This part goes to the data coordinator before the design is done (`data-coordinator` skill).
-2. **Permissions.** Each action and each read: who may do it, on which records, and what is refused. Where the project decides by permission keys, name the key, never a role. Say what is logged.
+2. **Permissions.** Each action and each read: who may do it, on which records, and what is refused. Where the project decides by permission keys, name the key, never a role. Say what is logged. A key that is listed is not yet a key that is checked: name where it is declared, where it is mapped to the action and where the program checks it.
 3. **Connections.** Each call, event and job: who sends, who receives, the contract (`factory/skills/coding/references/contracts.md`), what happens on refusal, on repeat and when the other side is down. An entry point for every one, so that nothing is built and never reached.
 4. **Screens.** For each user and surface: what they see and do, and the empty, loading, refused and failed states.
 5. **Words.** Every sentence a person reads, including errors and messages, in each language the project ships, from the project's glossary.

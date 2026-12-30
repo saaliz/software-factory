@@ -48,7 +48,7 @@ function world({ enabled = true, keepNewest = 2 } = {}) {
   const set = (patch = {}) => fs.writeFileSync(settings, JSON.stringify({ disk: {
     floorGb: 0, applyEnabled: enabled, noDocker: true, stateDir: path.join(top, 'state'), slots: path.join(top, 'slots'),
     protected: ['keepme*', 'backup*'],
-    evidenceDir: path.join(top, 'evidence'), results: ['tmp/ci', 'work/*/tmp', '**/TestResults', '**/*.log'], mayGo: ['tmp/made-up'],
+    evidenceDir: path.join(top, 'evidence'), results: ['tmp/ci', 'work/*/tmp', '**/TestResults', '**/*.log'], mayGo: ['tmp/made-up', '**/bin/**/*.dll', '**/obj/**/*.dll', '**/obj/**/*.cache', '**/dist/**/*.js'],
     roots: [{ path: wt, class: 'worktree', buildOutput: ['bin', 'obj', 'dist'], keepNewest, keepDays: 0, repo: bare }], ...patch } }));
   set();
   /** A work folder on a new branch from main. */
@@ -384,6 +384,7 @@ const inBuild = [
   ['a _before_ copy', 'dist/users_before_fix.csv', /_before_/],
   ['a protected name', 'bin/x/keepme.txt', /protected/],
 ];
+inBuild.push(['a settings file nobody listed', 'bin/local.settings', /not on the list of generated files/], ['notes somebody left', 'obj/notes.md', /not on the list/]);
 for (const [what, file, why] of inBuild) {
   test(`build folder: ${what} under it keeps the whole folder`, () => {
     const w = world();

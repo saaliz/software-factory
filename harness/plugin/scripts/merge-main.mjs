@@ -2,6 +2,8 @@
 // file takes the main branch's side, and the scaffold is rerun for every module the merge left stale; any other conflict is
 // left for the lane, and the merge is not committed. On the first project one such merge hit 22 conflicts, all in generated files.
 //   node factory/tools/merge-main.mjs            merge the main branch in, settle generated conflicts, commit
+//   Where the project switched the branch commands on, it refuses on main and on every line: a merge made there would not be in
+//   the ledger. Level the work branch with this, then `branch.mjs join` it.
 //   node factory/tools/merge-main.mjs --dry-run  say what would be settled, and leave the tree as it was
 // A file is generated when it matches one of factory/harness.json "generated.paths" (regular expressions on its path), or when
 // the main branch's copy carries sourcesCheck.generatedMarker in its first line. Generated files are rerun, never edited by hand.
@@ -11,6 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { regenerate, staleModules } from './merge-check.mjs';
+import { branchSection } from './merge.mjs';
 import { filled, gitIn, loadConfig } from './config.mjs';
 
 /** Whether a path is one the scaffold writes: by pattern, or by the marker in the first line of main's copy. */
@@ -21,11 +24,25 @@ export function isGenerated(file, cfg, firstLine = () => '') {
   return filled(marker) && firstLine(f).toLowerCase().includes(marker.toLowerCase());
 }
 
+/** Whether `on` is main or a line of a project that switched the branch commands on ("branches", read at the top of the main
+ *  checkout as branch-settings.mjs does, which lies beside this file only once the kit is installed). */
+function isLine(repo, on, main) {
+  const branches = branchSection(repo);
+  if (!branches) return false;
+  const names = ['main', main, 'integration', 'integration-next', ...Object.keys(branches.lines ?? {}).flatMap((line) => [line, `integration-${line}`, `integration-${line}-next`]), ...(branches.linePatterns ?? [])];
+  return names.some((name) => new RegExp(`^${name.split('*').map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`).test(on));
+}
+
 export function mergeMain(repo, { dryRun = false, cfg = loadConfig(repo).config, log = console.log,
   stale = () => staleModules(repo, cfg).stale, regen = (mods) => regenerate(repo, cfg, mods) } = {}) {
   const git = gitIn(repo);
   const main = cfg.mainBranch;
   if (!filled(main)) throw new Error('factory/harness.json: the setting "mainBranch" is missing');
+  const on = git('symbolic-ref', '--short', '-q', 'HEAD').stdout.trim();
+  if (on && isLine(repo, on, main)) {
+    log(`merge-main: refused: ${on} is main or a line, and a merge made here would not be in the ledger. Level the work branch, then join it: node factory/tools/branch.mjs join <branch>`);
+    return { ok: false, refused: true, settled: [], left: [] };
+  }
   const merged = git('merge', '--no-ff', '--no-commit', main);
   const conflicted = git('diff', '--name-only', '--diff-filter=U').stdout.split(/\r?\n/).filter(Boolean);
   const nothing = /Already up to date/i.test(merged.stdout);

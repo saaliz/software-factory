@@ -11,6 +11,8 @@
 //   node factory/tools/branch.mjs proof <line> --compile <receipt> | --started <file> | --test-receipt <file>   the tracker's record of where the line's exact commit stands; `tracker-cli.mjs status` shows it
 //   node factory/tools/branch.mjs record --line <branch> --since <commit> --remote <r> --as <owner> [--transcripts <dir>] [--direct <branch>] [--dry-run]   joins already made by plain git, recorded as such
 //   node factory/tools/branch.mjs read <name> --read-by <who> --read-lines --as <owner>   a recorded join's line-by-line read; ship refuses without it
+//   node factory/tools/branch.mjs forward --line <line> --as <owner> [--push <remote>]   merges what the line comes from (main) into its batch, as one item with a row
+//   Standing lines ("branches.lines"): open, adopt, join, takeout, ship, signal, red and clear take --line <line>. A branch keeps the line it was opened for.
 //   The line's signal, kept beside the ledger in <ledger>.signal.json:
 //   node factory/tools/branch.mjs signal [--json]                          colour, batch size and age, red cause, ready queue, merge owner; exit 1 when red
 //   node factory/tools/branch.mjs owner <name> [--as <current owner>]      who may join and ship (changing it needs the current owner's --as)
@@ -35,7 +37,7 @@ import { checkCompile, checkTests, readReceipt } from './branch-proof.mjs';
 import { Refusal, refuse } from './branch-refusal.mjs';
 import { workFolder } from './branch-folder.mjs';
 import { lineProof } from './branch-line.mjs';
-import { branchSettings, isLine, switchedOn, NOT_SWITCHED_ON, DEFAULT_MAIN_MAX_AGE_HOURS } from './branch-settings.mjs';
+import { branchSettings, isLine, standingLineOf, standingNames, switchedOn, NOT_SWITCHED_ON, DEFAULT_MAIN_MAX_AGE_HOURS } from './branch-settings.mjs';
 import { trackerGate, trackerHook } from './tracker-hook.mjs';
 import { toArchive } from './orphans.mjs';
 import { folderRelease } from './folder-release.mjs';
@@ -48,14 +50,15 @@ const DAY = 86_400_000;
 const bundlesOf = (ctx) => ctx.bundleDir ?? path.join(path.resolve(ctx.cwd, ctx.git('rev-parse', '--git-common-dir').out), 'factory', 'bundles');
 const EXEMPT = new Set(['main', 'integration', 'integration-next']);
 const LINE_VERBS = new Set(['ready', 'red', 'clear', 'owner', 'ship-failed', 'lock-open']); // signal rows: in the ledger for the record, never a branch's state
-const MUTATING = new Set(['record', 'read', 'open', 'adopt', 'close', 'join', 'takeout', 'ship', 'ready', 'owner', 'red', 'clear']); // every verb that reads state and then writes the ledger or the signal
+const MUTATING = new Set(['record', 'read', 'open', 'adopt', 'close', 'join', 'takeout', 'ship', 'ready', 'owner', 'red', 'clear', 'forward']); // every verb that reads state and then writes the ledger or the signal
 const BOOLEAN = new Set(['--json', '--read-lines', '--no-close', '--dry-run']);
 
 // The work tracker, fed from the live ledger only (a trial or test ledger needs its own TRACKER_* store). Its calls are
 // made by the command line, never by a caller of these functions. A test run stays one for it, whatever env was handed in.
 const sameFile = (a, b) => path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
-// A project's tracker is off until `tracker-cli.mjs init` made its store, unless the setting says refuse.
-const trackerEnv = (env, ledger, S, cwd) => (ledger && (env.TRACKER_DB || (sameFile(ledger, S.ledger) && (S.refuse || fs.existsSync(path.join(S.trackerDir, 'tracker.db')))))
+// A project that names no tracker folder and has none is not asked. One that does is asked also when its store is missing:
+// the gate then warns, and refuses when the flag or the setting says so.
+const trackerEnv = (env, ledger, S, cwd) => (ledger && (env.TRACKER_DB || (sameFile(ledger, S.ledger) && (S.refuse || S.trackerNamed || fs.existsSync(S.trackerDir))))
   ? { TRACKER_PRINCIPAL: 'pm', TRACKER_WAIT_MS: '1000', FACTORY_REPO: cwd, ...env, FACTORY_BRANCH_LEDGER: ledger,
     NODE_TEST_CONTEXT: env.NODE_TEST_CONTEXT ?? process.env.NODE_TEST_CONTEXT } : null);
 // Refuses only with the tracker's flag ON; otherwise it warns in one line and the verb goes on.
@@ -144,7 +147,7 @@ export function derive(rows) {
 }
 
 const row = (ctx, verb, branch, f) => {
-  const r = { at: new Date(ctx.now()).toISOString(), verb, branch, reason: null, owner: null, base: null, tests: [], state: null, bundle: null, tip: null, by: f.by ?? f.owner ?? null, ...f, id: randomUUID(), v: 2 }; // older rows have neither and are never rewritten
+  const r = { at: new Date(ctx.now()).toISOString(), verb, branch, reason: null, owner: null, base: null, tests: [], state: null, bundle: null, tip: null, by: f.by ?? f.owner ?? null, ...(ctx.line ? { line: ctx.line } : {}), ...f, id: randomUUID(), v: 2 }; // older rows have neither and are never rewritten
   ctx.ledger.append(r);
   return r;
 };
@@ -161,13 +164,98 @@ function testExists(ctx, base, entry) {
   return ctx.git('ls-tree', '-r', '--name-only', base, '--', `${dir}/`).out.split(/\r?\n/).some((f) => f.split('/').pop().replace(/\.[^.]+$/, '') === name);
 }
 
+// ---- Standing lines beside main ("branches.lines"). On such a line every verb works as on main: the line stands in main's
+// place, it has a first batch of its own, and its batches and red are kept apart in the one signal file.
+
+/** The same call, on a standing line. No name, or main's: the call as it is. */
+export function onLine(ctx, name) {
+  if (!name || name === ctx.main) return ctx;
+  const line = ctx.lines?.[name];
+  if (!line) refuse(`unknown line ${name}; "branches.lines" in factory/harness.json has ${Object.keys(ctx.lines ?? {}).join(', ') || 'none'}`);
+  if (line.follows) refuse(`${name} follows ${ctx.main}: it has no work of its own. Work on ${ctx.main}'s line; its ship moves ${name} too`);
+  const { ledger } = ctx;
+  const whole = () => ledger.readState?.() ?? {};
+  return { ...ctx, trunkMain: ctx.main, line: name, main: name, home: line.batch, from: line.from, ledger: {
+    ...ledger, append: (r) => ledger.append(r),
+    readState: () => { const { lines, ...all } = whole(); return { ...all, batches: [], red: null, ...lines?.[name] }; },
+    writeState({ batches, red, ...shared }) { // the merge owner, the cap and the ready queue are one for all lines
+      const was = whole();
+      ledger.writeState({ ...was, cap: shared.cap, ready: shared.ready, owner: shared.owner, lines: { ...was.lines, [name]: { batches, red } } });
+    },
+  } };
+}
+const homeOf = (ctx) => ctx.home ?? 'integration';
+const ownLines = (ctx) => Object.keys(ctx.lines ?? {}).filter((name) => !ctx.lines[name].follows);
+const followers = (ctx) => (ctx.line ? [] : Object.keys(ctx.lines ?? {}).filter((name) => ctx.lines[name].follows));
+/** The line a branch was opened for; null is main's. */
+const lineOfItem = (rows, name) => rows.findLast((r) => r.branch === name && ['open', 'adopt'].includes(r.verb))?.line ?? null;
+/** The line of a new branch: as asked, else its base's. */
+const lineOfBase = (ctx, o) => o.line ?? (o.base ? standingLineOf(o.base, ctx.lines) ?? lineOfItem(ctx.ledger.read(), o.base) : null);
+/** The line a verb works on: as asked, else the branch's own, else that of the batch named. */
+function lineFor(ctx, verb, name, o) {
+  if (['open', 'adopt'].includes(verb)) return lineOfBase(ctx, o);
+  if (verb === 'record') return standingLineOf(o.line ?? '', ctx.lines);
+  const own = name && ['join', 'takeout', 'close'].includes(verb) ? lineOfItem(ctx.ledger.read(), name) : null;
+  if (own && o.line && o.line !== own) refuse(`${verb}: ${name} was opened for ${own}, not ${o.line}`);
+  if (verb === 'join' && !own && o.line && o.line !== ctx.main) refuse(`join: ${name} was opened for ${ctx.main}, not ${o.line}`);
+  return own ?? o.line ?? (['join', 'takeout', 'ship'].includes(verb) && o.into ? standingLineOf(o.into, ctx.lines) : null);
+}
+const baseFor = (ctx, o) => o.base ?? (ctx.line && !heads(ctx).includes(ctx.home) ? ctx.line : homeOf(ctx));
+
+/** Work that is only on another standing line, or null: it never comes in here with a branch that was cut from there or merged it. */
+function fromElsewhere(ctx, name, into) {
+  const local = heads(ctx);
+  const holds = (commit) => [into, ctx.main, ...followers(ctx)].some((line) => local.includes(line) && ctx.git('merge-base', '--is-ancestor', commit, `refs/heads/${line}`).ok);
+  return ownLines(ctx).filter((line) => line !== ctx.line).find((line) => [line, ctx.lines[line].batch, `${ctx.lines[line].batch}-next`].filter((b) => local.includes(b))
+    .some((b) => ctx.git('merge-base', '--all', `refs/heads/${name}`, `refs/heads/${b}`).out.split(/\r?\n/).filter(Boolean).some((commit) => !holds(commit)))) ?? null;
+}
+
+/** With no batch open, the first batch starts where the line is now: made if it is missing, moved up if the line has gone past it. */
+function startBatch(ctx, sig, into) {
+  if (sig.batches.length || into !== homeOf(ctx)) return;
+  const there = heads(ctx).includes(into);
+  if (!there && !ctx.line) return; // main's line is made by the project
+  const to = tipOf(ctx, ctx.main);
+  if (there && (tipOf(ctx, into) === to || !ctx.git('merge-base', '--is-ancestor', `refs/heads/${into}`, to).ok)) return;
+  const wt = worktrees(ctx.cwd).find((w) => w.branch === into);
+  if (wt && ctx.gitAt(wt.path)('status', '--porcelain').out) refuse(`join: the ${into} worktree ${wt.path} is dirty`);
+  if (!ctx.git('update-ref', `refs/heads/${into}`, to).ok) refuse(`join: could not start ${into} at ${ctx.main}`);
+  if (wt) ctx.gitAt(wt.path)('reset', '--hard', 'HEAD');
+}
+
+/** Brings what the line comes from into its batch: a branch at that tip, joined like any other, so that it is tested, shipped or taken out with the batch. */
+export function forward(ctx, o) {
+  if (!ctx.line) refuse('forward: --line <line> is required, a line with batches of its own ("branches.lines")');
+  const sig = loadSignal(ctx);
+  refuseRed(sig, 'forward');
+  requireOwner(sig, o.as, 'forward');
+  if (!heads(ctx).includes(ctx.from)) refuse(`forward: no branch ${ctx.from}`);
+  const tip = tipOf(ctx, ctx.from);
+  const name = `forward/${ctx.from}-${short(tip)}`;
+  freezeDue(ctx, sig);
+  const { into, from } = pickBatch(ctx, sig, {});
+  startBatch(ctx, sig, into);
+  const on = from ?? into;
+  if (ctx.git('merge-base', '--is-ancestor', tip, `refs/heads/${on}`).ok) refuse(`forward: ${on} already holds ${ctx.from} ${short(tip)}`);
+  if (heads(ctx).includes(name)) refuse(`forward: ${name} already exists; join it, or close it first`);
+  const trial = ctx.git('merge-tree', '--write-tree', '--name-only', '--no-messages', `refs/heads/${on}`, tip);
+  if (!trial.ok) {
+    const files = trial.out.split(/\r?\n/).slice(1).filter(Boolean);
+    refuse(`forward: ${ctx.from} ${short(tip)} does not merge into ${on}${files.length ? `: conflicts in ${files.join(', ')}` : `: ${trial.err}`}. Nothing changed. Open a branch for ${ctx.line}, merge ${ctx.from} into it, settle these files there, and join it`);
+  }
+  if (!ctx.git('branch', name, tip).ok) refuse(`forward: could not make ${name}`);
+  row(ctx, 'open', name, { reason: `${ctx.from} ${short(tip)} brought into ${ctx.line}`, owner: `forward to ${ctx.line}`, base: ctx.from, state: 'open', tip, forwarded: ctx.from, by: o.as });
+  const shipped = `already shipped to ${ctx.from}`;
+  return { name, ...join(ctx, name, { as: o.as, push: o.push, forwarded: ctx.from, readBy: shipped, readLines: true, noReceipt: shipped, noRecord: shipped, skillsChecked: shipped }) };
+}
+
 export function open(ctx, name, o) {
   if (!name) refuse('open: a branch name is required');
   if (!o.reason) refuse('open: --reason is required');
   if (!o.owner) refuse('open: --owner is required');
   const tests = (o.tests ?? '').split(',').map((t) => t.trim()).filter(Boolean);
   if (!tests.length) refuse('open: --tests is required (a file, or a comma list)');
-  const base = o.base ?? 'integration';
+  const base = baseFor(ctx, o);
   const d = derive(ctx.ledger.read());
   const kept = heads(ctx).includes(name) && d.get(name)?.last.state === 'closed' && d.get(name).last.kept; // closed unmerged: its work stays on it
   if (heads(ctx).includes(name) && !kept) refuse(`open: branch ${name} already exists`);
@@ -225,7 +313,9 @@ function statusReport(ctx, { remote } = {}) {
     if (!present && !health.has(name) && (!b || b.last.state === 'closed')) continue;
     const e = { name, reason: b?.last.reason ?? b?.first.reason ?? null, owner: b?.last.owner ?? null, ageHours: null, ahead: null, state: b?.last.state ?? null, run: b?.run ?? null, migrations: b?.last.state === 'joined' ? b.last.migrations ?? [] : [], flags: [] };
     if (local.has(name)) {
-      e.ahead = Number(ctx.git('rev-list', '--count', `${ctx.main}..refs/heads/${name}`).out);
+      const line = standingLineOf(name, ctx.lines) ?? (b && lineOfItem(rows, name));
+      const start = line && line !== name && local.has(line) && !ctx.lines?.[line]?.follows ? line : ctx.main; // its own line's, where it has one
+      e.ahead = Number(ctx.git('rev-list', '--count', `refs/heads/${start}..refs/heads/${name}`).out);
       const tip = tipOf(ctx, name);
       const moved = b && tip !== b.first.tip;
       if (e.ahead === 0 && moved && e.state !== 'closed') e.state = 'merged';
@@ -253,9 +343,15 @@ export const statusLines = (list) => list.map((e) => [
   e.run ? `${e.run.result}@${e.run.at}` : 'no run', ...(e.migrations?.length ? [migrationHint(e.migrations)] : []), ...e.flags.map((f) => `[${f}]`),
 ].join(' | '));
 
+/** A line is never closed, however well main holds it: its branch would be deleted, here and on the remote. */
+function refuseLine(ctx, name) {
+  if (standingNames({ mainBranch: ctx.trunkMain ?? ctx.main, lines: ctx.lines }).includes(name)) refuse(`close: ${name} is a line; it stands for good. Nothing was deleted`);
+}
+
 /** Takes away the folder of a branch that is in main, only with removal on; the branch and the ledger are not touched. The
  *  folder is walked here, so a caller does this before it takes the ledger's lock: others give up on a held lock. */
 export function dropFolder(ctx, name) {
+  refuseLine(ctx, name);
   const wt = worktrees(ctx.cwd).find((w) => w.branch === name);
   if (!wt || !ctx.git('merge-base', '--is-ancestor', `refs/heads/${name}`, ctx.main).ok) return;
   if (ctx.gitAt(wt.path)('status', '--porcelain').out) refuse(`close: worktree ${wt.path} is dirty`);
@@ -283,16 +379,24 @@ function ownRemote(ctx, remote, verb) {
 
 export function close(ctx, name, o) {
   if (!name) refuse('close: a branch name is required');
+  refuseLine(ctx, name);
   if (!heads(ctx).includes(name)) refuse(`close: no local branch ${name}`);
+  const tip = tipOf(ctx, name);
+  // The folder is walked before the lock is taken, and that takes time: what is judged and deleted is the tip seen before it.
+  const unmoved = () => { if (tipOf(ctx, name) !== (o.tip ?? tip)) refuse(`close: ${name} moved from ${short(o.tip ?? tip)} to ${short(tipOf(ctx, name))} meanwhile; the branch is kept. Look at it, then close it again`); };
+  unmoved();
   if (o.remote) ownRemote(ctx, o.remote, 'close');
   const wt = worktrees(ctx.cwd).find((w) => w.branch === name);
   if (wt && ctx.gitAt(wt.path)('status', '--porcelain').out) refuse(`close: worktree ${wt.path} is dirty`);
-  const merged = ctx.git('merge-base', '--is-ancestor', `refs/heads/${name}`, ctx.main).ok;
+  const merged = ctx.git('merge-base', '--is-ancestor', tip, ctx.main).ok;
   const owner = derive(ctx.ledger.read()).get(name)?.last.owner ?? null;
   // An unmerged branch is never deleted, here or on a remote: it is bundled and stays.
   if (!merged) return row(ctx, 'close', name, { owner, state: 'closed', kept: true, bundle: bundleOf(ctx, name, o.bundleDir ?? bundlesOf(ctx)), remote: o.remote ? `kept: ${name} is not in ${ctx.main}` : null, by: o.by });
   dropFolder(ctx, name);
-  const del = ctx.git('branch', '-d', name);
+  unmoved();
+  if (!ctx.git('merge-base', '--is-ancestor', tip, ctx.main).ok) refuse(`close: ${ctx.main} no longer holds ${name}; nothing deleted`);
+  if (worktrees(ctx.cwd).some((w) => w.branch === name)) refuse(`close: ${name} is still checked out; nothing deleted`);
+  const del = ctx.git('update-ref', '-d', `refs/heads/${name}`, tip); // only while it is still at that tip
   if (!del.ok) refuse(`close: branch not deleted: ${del.err}`);
   // The local delete has happened, so the close row is always written; a remote problem is recorded in it, never refused after the fact.
   const remote = o.remote ? deleteRemote(ctx, o.remote, name, o.as ?? o.by ?? owner ?? 'branch tool') : null;
@@ -382,7 +486,6 @@ export function accountFor(ctx, verb, into, leaving) {
 }
 
 // ---- The traffic signal: one state file beside the ledger, enforced by join and ship.
-const LINE = new Set(['integration', 'integration-next']);
 const HOUR = 3_600_000;
 const freshSignal = () => ({ colour: 'green', cap: { ...DEFAULT_CAP }, batches: [], ready: {}, red: null, owner: null });
 export const loadSignal = (ctx) => {
@@ -391,7 +494,7 @@ export const loadSignal = (ctx) => {
 };
 export const colourOf = (sig) => (sig.red ? 'red' : sig.batches.some((b) => b.frozen) ? 'amber' : 'green');
 const saveSignal = (ctx, sig) => { sig.colour = colourOf(sig); ctx.ledger.writeState(sig); };
-const lineNames = (ctx, sig = loadSignal(ctx)) => new Set([...LINE, ...sig.batches.map((b) => b.branch)]);
+const lineNames = (ctx, sig = loadSignal(ctx)) => new Set([homeOf(ctx), nextBatchName(homeOf(ctx)), ...sig.batches.map((b) => b.branch)]);
 const isoNow = (ctx) => new Date(ctx.now()).toISOString();
 const short = (sha) => String(sha).slice(0, 9);
 
@@ -416,6 +519,7 @@ function scanUnregisteredLines(ctx, excluded, mainAge, limit) {
   const main = `refs/heads/${ctx.main}`;
   const local = 'refs/heads/';
   const remote = ctx.sharedRemote ? `refs/remotes/${ctx.sharedRemote}/` : null;
+  const own = ownLines(ctx).map((name) => `refs/heads/${name}`).filter((ref) => ctx.git('rev-parse', '--verify', '--quiet', ref).ok); // each is judged by itself
   const refs = ctx.git('for-each-ref', `--no-merged=${main}`, '--sort=refname', '--sort=-committerdate',
     '--format=%(refname)%09%(objectname)%09%(symref)', local, ...(remote ? [remote] : []));
   if (!refs.ok) refuse(`status: cannot list branches ahead of ${ctx.main}: ${refs.err}`);
@@ -430,13 +534,13 @@ function scanUnregisteredLines(ctx, excluded, mainAge, limit) {
   }
 
   for (const [tip, name] of [...candidates].slice(0, UNREGISTERED_SCAN_LIMIT)) {
-    const range = `${main}..${tip}`;
-    const walk = ctx.git('log', '--first-parent', '--merges', `--max-count=${Math.max(3, limit + 1)}`, '--format=%h %s', range);
+    const range = [`${main}..${tip}`, ...own.map((ref) => `^${ref}`)];
+    const walk = ctx.git('log', '--first-parent', '--merges', `--max-count=${Math.max(3, limit + 1)}`, '--format=%h %s', ...range);
     if (!walk.ok) refuse(`status: cannot read ${ctx.main}..${name}: ${walk.err}`);
     const merges = walk.out ? walk.out.split(/\r?\n/) : [];
     if (merges.length <= limit) continue;
 
-    const count = ctx.git('rev-list', '--first-parent', '--count', '--merges', range);
+    const count = ctx.git('rev-list', '--first-parent', '--count', '--merges', ...range);
     if (!count.ok) refuse(`status: cannot count merges in ${ctx.main}..${name}: ${count.err}`);
     const age = mainAge === null ? 'unavailable' : `${mainAge.toFixed(1)}h`;
     const flags = [
@@ -454,7 +558,8 @@ export function lineHealthReport(ctx, local = new Set(heads(ctx)), rows = ctx.le
   if (!local.has(ctx.main)) return { lines: locks };
   const sig = loadSignal(ctx);
   // A line is often cut from the one before it, so what was joined into any of them counts on each.
-  const named = [...local, ...rows.map((row) => row.into)].filter((name) => name && isLine(name, ctx.linePatterns));
+  // A standing line beside main is judged by itself, below.
+  const named = ctx.line ? [] : [...local, ...rows.map((row) => row.into)].filter((name) => name && isLine(name, ctx.linePatterns) && !standingLineOf(name, ctx.lines));
   const names = new Set([...lineNames(ctx, sig), ...named]);
   const closedNames = new Set([...derive(rows)].filter(([, branch]) => branch.last.state === 'closed').map(([name]) => name));
   const histories = new Map([...names].filter((name) => local.has(name) && name !== ctx.main && !closedNames.has(name)).map((name) =>
@@ -477,11 +582,20 @@ export function lineHealthReport(ctx, local = new Set(heads(ctx)), rows = ctx.le
     }
     return { name, colour: flags.length ? 'RED' : 'GREEN', flags };
   });
-  const excluded = new Set([ctx.main, ...names, ...closedNames]);
+  if (ctx.line) return { lines: known };
+  for (const name of followers(ctx)) if (local.has(name)) {
+    const stray = strayed(ctx, name, ctx.main);
+    known.push({ name, colour: stray ? 'RED' : 'GREEN', flags: stray ? [stray] : [] });
+  }
+  for (const line of ownLines(ctx)) known.push(...(local.has(line) ? [{ name: line, colour: 'GREEN', flags: [] }, ...lineHealthReport(onLine(ctx, line), local, rows).lines] : []));
+  const excluded = new Set([ctx.main, ...names, ...closedNames, ...[...local].filter((name) => standingLineOf(name, ctx.lines))]);
   const { finding, uncheckedBranches } = scanUnregisteredLines(ctx, excluded, mainAge, sig.cap.items);
   if (finding) known.push(finding);
   return { lines: [...known, ...locks], uncheckedBranches };
 }
+
+/** A line that follows main can only do so while main holds all of it. */
+const strayed = (ctx, name, tip) => (ctx.git('merge-base', '--is-ancestor', `refs/heads/${name}`, tip).ok ? null : `${name} holds work that is not in ${ctx.main}; bring it in as a branch of its own, joined like any other`);
 
 export const lineHealth = (...args) => lineHealthReport(...args).lines;
 
@@ -491,7 +605,7 @@ export function projectLineHealth(cwd, { env = process.env, now = Date.now, repo
   const settings = branchSettings(cwd);
   const file = path.resolve(cwd, env.FACTORY_BRANCH_LEDGER ?? settings.ledger);
   const health = lineHealthReport({
-    file, settingsFile: settings.settingsFile, git: gitIn(cwd), now, cap: settings.cap, linePatterns: settings.linePatterns, main: settings.mainBranch, mainMaxAgeHours: settings.mainMaxAgeHours, sharedRemote: settings.sharedRemote,
+    file, settingsFile: settings.settingsFile, git: gitIn(cwd), now, cap: settings.cap, lines: settings.lines, linePatterns: settings.linePatterns, main: settings.mainBranch, mainMaxAgeHours: settings.mainMaxAgeHours, sharedRemote: settings.sharedRemote,
     ledger: fileLedger(file),
   });
   return report ? health : health.lines;
@@ -577,11 +691,13 @@ export function signalLines(v) {
   out.push(v.red ? `red: ${v.red.cause} (by ${v.red.by}, since ${v.red.since})` : 'red: none');
   out.push(`ready queue: ${v.ready.length ? v.ready.map((r) => `${r.branch} (${short(r.tip)}, by ${r.by})`).join(', ') : 'empty'}`);
   out.push(`merge owner: ${v.owner ?? 'not set'}`);
+  for (const [name, line] of Object.entries(v.lines ?? {})) out.push(`line ${name}: ${line.colour.toUpperCase()}${line.red ? ` (${line.red.cause}; by ${line.red.by}, since ${line.red.since})` : ''}${line.batches.length ? '' : ', no batch open'}`,
+    ...line.batches.map((b) => `  batch ${b.branch}: ${b.count} of ${v.cap.items} items, ${b.ageHours}h of ${v.cap.hours}h${b.frozen ? `, FROZEN (${b.frozenWhy})` : ''}${b.items.length ? ` [${b.items.join(', ')}]` : ''}`));
   return out;
 }
 
 /** The batch a join goes to: the open one; else the other name, cut from the frozen tip; else both are full. */
-function pickBatch(sig, o) {
+function pickBatch(ctx, sig, o) {
   const open = sig.batches.find((b) => !b.frozen);
   if (open) {
     if (o.into && o.into !== open.branch) refuse(`join: the open batch is ${open.branch}, not ${o.into}`);
@@ -594,7 +710,7 @@ function pickBatch(sig, o) {
     if (o.into && o.into !== next) refuse(`join: ${from} is full (${sig.batches[0].frozenWhy}); the next batch is ${next}, not ${o.into}`);
     return { into: next, from };
   }
-  return { into: o.into ?? 'integration' };
+  return { into: o.into ?? homeOf(ctx) };
 }
 
 /** Cuts the second batch from the frozen tip, so it fast-forwards from it. An old copy of that name is moved only if it is behind the tip. */
@@ -634,10 +750,13 @@ export function join(ctx, name, o) {
     if (mark.tip !== tip) refuse(`join: ${name} moved after it was marked ready (ready at ${short(mark.tip)}, tip ${short(tip)}); mark it ready again with a compile receipt for the new tip`);
   }
   freezeDue(ctx, sig);
-  const target = pickBatch(sig, o);
+  const target = pickBatch(ctx, sig, o);
   const into = target.into;
-  gate(ctx, 'join', { name, tip, into: target.from ?? into, readBy: o.readBy }); // before the next batch is cut
+  const elsewhere = fromElsewhere(ctx, name, into);
+  if (elsewhere) refuse(`join: ${name} holds work that is only in ${elsewhere}; it does not go to ${ctx.main} with a branch`);
+  if (!o.forwarded) gate(ctx, 'join', { name, tip, into: target.from ?? into, readBy: o.readBy }); // before the next batch is cut
   if (target.from) cutNext(ctx, into, target.from);
+  else startBatch(ctx, sig, into);
   if (!heads(ctx).includes(into)) refuse(`join: no integration branch ${into}`);
   if (b.last.state === 'joined' && b.last.tip === tip && b.last.into === into) refuse(`join: ${name} is already joined at ${tip.slice(0, 9)}`);
   if (!o.readBy) refuse('join: --read-by <name> is required (who read this branch)');
@@ -673,7 +792,7 @@ export function join(ctx, name, o) {
     delete sig.ready[name];
     freezeDue(ctx, sig);
     saveSignal(ctx, sig);
-    const joined = row(ctx, 'join', name, { owner: b.last.owner, state: 'joined', into, tip, mergeCommit: head === was ? null : head, tokens: tokensOf(writersOf(writers, commits.map((c) => c.subject))), by: o.as ?? o.by, readBy: o.readBy, readLines: Boolean(o.readLines), skills: judged.skills, skillsShown: judged.shown, skillsChecked: checked, records: records.map((f) => path.resolve(f)), noRecord: records.length ? null : o.noRecord, noReceipt: o.noReceipt ?? null, receipt: o.noReceipt ? null : mark.receipt, receiptSha256: o.noReceipt ? null : mark.sha256 ?? null, readFiles: scope.sensitive, migrations });
+    const joined = row(ctx, 'join', name, { owner: b.last.owner, state: 'joined', into, tip, ...(o.forwarded ? { forwarded: o.forwarded } : {}), mergeCommit: head === was ? null : head, tokens: tokensOf(writersOf(writers, commits.map((c) => c.subject))), by: o.as ?? o.by, readBy: o.readBy, readLines: Boolean(o.readLines), skills: judged.skills, skillsShown: judged.shown, skillsChecked: checked, records: records.map((f) => path.resolve(f)), noRecord: records.length ? null : o.noRecord, noReceipt: o.noReceipt ?? null, receipt: o.noReceipt ? null : mark.receipt, receiptSha256: o.noReceipt ? null : mark.sha256 ?? null, readFiles: scope.sensitive, migrations });
     if (o.push) pushLine(ctx, o, 'join', into, head);
     return joined;
   });
@@ -688,7 +807,7 @@ function pushLine(ctx, o, verb, into, tip, options) {
 export function takeout(ctx, name, o) {
   if (!name) refuse('takeout: a branch name is required');
   const sig = loadSignal(ctx);
-  const into = o.into ?? sig.batches.find((x) => x.items.includes(name))?.branch ?? 'integration';
+  const into = o.into ?? sig.batches.find((x) => x.items.includes(name))?.branch ?? homeOf(ctx);
   const at = sig.batches.findIndex((x) => x.branch === into);
   if (at === 0 && sig.batches.length > 1) refuse(`takeout: ${sig.batches[1].branch} is cut from ${into}; take the branch out of ${sig.batches[1].branch} first, or wait for the ship`);
   const base = at === 1 ? sig.batches[0].branch : ctx.main; // the second batch is rebuilt on the frozen first batch, not on main
@@ -774,7 +893,7 @@ export function ship(ctx, o) {
   const sig = loadSignal(ctx);
   refuseRed(sig, 'ship');
   requireOwner(sig, o.as, 'ship');
-  const into = o.into ?? sig.batches[0]?.branch ?? 'integration';
+  const into = o.into ?? sig.batches[0]?.branch ?? homeOf(ctx);
   if (sig.batches.length && sig.batches[0].branch !== into) refuse(`ship: the oldest batch is ${sig.batches[0].branch}; it ships first, not ${into}`);
   if (!heads(ctx).includes(into)) refuse(`ship: no integration branch ${into}`);
   const joined = [...derive(ctx.ledger.read()).values()].filter((b) => b.last.state === 'joined' && b.last.into === into);
@@ -791,7 +910,7 @@ export function ship(ctx, o) {
   const owed = [...debts(ledgerRows, into)];
   if (owed.length) refuse(`ship: joined by plain git with no read on record: ${owed.map(([n, list]) => { const files = [...new Set(list.flatMap((r) => r.readFiles))]; return `${n}${files.length ? ` (${files.join(', ')})` : ''}`; }).join('; ')}. Read each and record it: branch.mjs read <name> --read-by <who> --read-lines --as <owner>`);
   const tip = tipOf(ctx, into);
-  gate(ctx, 'ship', joined.map((entry) => ({ name: entry.branch, tip: entry.last.tip, into })));
+  gate(ctx, 'ship', joined.filter((entry) => !entry.last.forwarded).map((entry) => ({ name: entry.branch, tip: entry.last.tip, into })));
   let compiled = null;
   let tested = null;
   if (o.compile) {
@@ -808,30 +927,40 @@ export function ship(ctx, o) {
   }
   const was = tipOf(ctx, ctx.main);
   if (!ctx.git('merge-base', '--is-ancestor', was, tip).ok) refuse(`ship: ${ctx.main} moved on; it is not an ancestor of ${into}. Nothing shipped`);
-  const mainWt = worktrees(ctx.cwd).find((w) => w.branch === ctx.main);
-  if (mainWt && ctx.gitAt(mainWt.path)('status', '--porcelain', '--untracked-files=no').out) refuse(`ship: the ${ctx.main} worktree ${mainWt.path} is dirty (tracked changes)`);
-  // Everything local main needs is checked before the push, so that a refusal has moved nothing anywhere.
-  const inTheWay = mainWt ? changedFiles(ctx, `${was}..${tip}`, '--diff-filter=A').filter((f) => blocked(ctx, mainWt.path, was, f)) : [];
-  if (inTheWay.length) refuse(`ship: untracked files in the ${ctx.main} worktree ${mainWt.path} are in the way of the fast-forward: ${inTheWay.join(', ')}. Nothing pushed, nothing shipped`);
+  // Everything the local lines need is checked before the push, so that a refusal has moved nothing anywhere.
+  const moves = [ctx.main, ...followers(ctx)].map((name) => {
+    if (!heads(ctx).includes(name)) refuse(`ship: no branch ${name} here, and it moves with ${ctx.main}; fetch it first. Nothing shipped`);
+    const stray = name === ctx.main ? null : strayed(ctx, name, tip);
+    if (stray) refuse(`ship: ${stray}. Nothing shipped`);
+    const old = tipOf(ctx, name);
+    const wt = worktrees(ctx.cwd).find((w) => w.branch === name);
+    if (wt && ctx.gitAt(wt.path)('status', '--porcelain', '--untracked-files=no').out) refuse(`ship: the ${name} worktree ${wt.path} is dirty (tracked changes)`);
+    const inTheWay = wt ? changedFiles(ctx, `${old}..${tip}`, '--diff-filter=A').filter((f) => blocked(ctx, wt.path, old, f)) : [];
+    if (inTheWay.length) refuse(`ship: untracked files in the ${name} worktree ${wt.path} are in the way of the fast-forward: ${inTheWay.join(', ')}. Nothing pushed, nothing shipped`);
+    return { name, old, wt };
+  });
+  const pushed = [...new Set([...moves.map((move) => move.name), homeOf(ctx)])];
   // The remote goes first: a push it refuses (it moved on) leaves this machine unchanged too.
   if (o.push) {
-    const p = pushWithIntent(ctx, o.push, 'ship', o.as ?? o.by ?? 'branch tool', [...new Set([ctx.main, 'integration'])].map((name) => [name, tip]));
+    const p = pushWithIntent(ctx, o.push, 'ship', o.as ?? o.by ?? 'branch tool', pushed.map((name) => [name, tip]));
     const there = p.ok ? null : remoteSha(ctx, o.push, ctx.main);
     if (there && !ctx.git('merge-base', '--is-ancestor', there, tip).ok) refuse(`ship: ${o.push} refused the push because its ${ctx.main} has moved since (now ${short(there)}); nothing moved. Fetch, fast-forward ${ctx.main}, merge it into ${into}, then build and test again`);
-    if (!p.ok) refuse(`ship: ${o.push} refused the push of ${ctx.main} and integration; nothing moved: \n${p.err}`);
+    if (!p.ok) refuse(`ship: ${o.push} refused the push of ${pushed.join(' and ')}; nothing moved: \n${p.err}`);
   }
   try {
-    if (mainWt) {
-      const r = ctx.gitAt(mainWt.path)('merge', '--ff-only', tip);
-      if (!r.ok) refuse(`fast-forward of ${ctx.main} refused: ${r.err}`);
-    } else if (!ctx.git('update-ref', `refs/heads/${ctx.main}`, tip, was).ok) refuse(`${ctx.main} changed while shipping`);
-    // After a fast-forward integration and main are the same commit; if not (a failed move), say so.
-    if (tipOf(ctx, ctx.main) !== tip) refuse(`${ctx.main} is not at ${into}'s tip after the move`);
+    for (const { name, old, wt } of moves) {
+      if (wt) {
+        const r = ctx.gitAt(wt.path)('merge', '--ff-only', tip);
+        if (!r.ok) refuse(`fast-forward of ${name} refused: ${r.err}`);
+      } else if (!ctx.git('update-ref', `refs/heads/${name}`, tip, old).ok) refuse(`${name} changed while shipping`);
+      // After a fast-forward the batch and the line are the same commit; if not (a failed move), say so.
+      if (tipOf(ctx, name) !== tip) refuse(`${name} is not at ${into}'s tip after the move`);
+    }
   } catch (e) {
     if (!(e instanceof Refusal)) throw e;
     if (!o.push) refuse(`ship: ${e.message}; nothing shipped`);
     row(ctx, 'ship-failed', null, { reason: e.message, pushed: o.push, tip, was, by: o.as ?? o.by });
-    refuse(`ship: ${e.message}. ${o.push} main and integration ALREADY moved to ${short(tip)}; local ${ctx.main} is still ${short(tipOf(ctx, ctx.main))}. Recorded as ship-failed; fast-forward local ${ctx.main} and ship again`);
+    refuse(`ship: ${e.message}. ${o.push} ${pushed.join(' and ')} ALREADY moved to ${short(tip)}; local ${ctx.main} is still ${short(tipOf(ctx, ctx.main))}. Recorded as ship-failed; fast-forward local ${ctx.main} and ship again`);
   }
   const rows = joined.map((b) => row(ctx, 'ship', b.branch, { owner: b.last.owner, state: 'shipped', into, tip: b.last.tip, verdict: verdicts.get(b.branch), needsPrepare: b.last.migrations ?? [], testReceipt: o.noTestReceipt ? null : path.resolve(o.testReceipt), noTestReceipt: o.noTestReceipt ?? null, compileReceipt: o.compile ? path.resolve(o.compile) : null, testReceiptSha256: tested?.fileSha256 ?? null, compileReceiptSha256: compiled?.fileSha256 ?? null, pushed: o.push ?? null, note: o.note ?? null, by: o.as ?? o.by }));
   // The shipped batch is done; the other one, if any, is now the open batch and the colour follows the state.
@@ -970,7 +1099,7 @@ function endShipped(ctx, later, o) {
     try {
       if (heads(ctx).includes(b.name) && tipOf(ctx, b.name) !== b.tip) { errors.push(`${b.name}: it has moved since it was joined; its newer work is not shipped`); continue; }
       dropFolder(ctx, b.name);
-      ctx.ledger.locked(() => close(ctx, b.name, { bundleDir: o.bundleDir, remote: o.remote, by: o.by }));
+      ctx.ledger.locked(() => close(ctx, b.name, { tip: b.tip, bundleDir: o.bundleDir, remote: o.remote, by: o.by }));
       closed.push(b.name);
     } catch (e) { if (!(e instanceof Refusal)) throw e; errors.push(`${b.name}: ${e.message}`); }
   }
@@ -991,6 +1120,13 @@ export function parse(argv) {
   return { verb: pos[0], name: pos[1], o };
 }
 
+/** What `signal` shows of every line: main's, then each standing line's own. */
+function signalsOf(ctx) {
+  const v = signalView(ctx);
+  if (!ctx.line && ownLines(ctx).length) v.lines = Object.fromEntries(ownLines(ctx).map((name) => { const { colour, batches, red } = signalView(onLine(ctx, name)); return [name, { colour, batches, red }]; }));
+  return v;
+}
+
 export function main(argv, { cwd = process.cwd(), env = process.env, now = Date.now, release } = {}) {
   const { verb, name, o } = parse(argv);
   // The project's own ledger exists only where the project switched the commands on. A call that names its ledger
@@ -1001,8 +1137,8 @@ export function main(argv, { cwd = process.cwd(), env = process.env, now = Date.
   }
   const git = gitIn(cwd);
   const S = branchSettings(cwd);
-  const ctx = { git, gitAt: gitIn, ledger: null, now, cwd, main: o.main ?? S.mainBranch, mainMaxAgeHours: S.mainMaxAgeHours,
-    sharedRemote: S.sharedRemote, bundleDir: S.bundleDir, cap: S.cap, linePatterns: S.linePatterns, plainText: S.plainText };
+  let ctx = { git, gitAt: gitIn, ledger: null, now, cwd, main: o.main ?? S.mainBranch, mainMaxAgeHours: S.mainMaxAgeHours,
+    sharedRemote: S.sharedRemote, bundleDir: S.bundleDir, cap: S.cap, lines: S.lines, linePatterns: S.linePatterns, plainText: S.plainText };
   try {
     const file = o.ledgerSsh ? null : path.resolve(cwd, o.ledger ?? env.FACTORY_BRANCH_LEDGER ?? S.ledger);
     const store = (suffix = '') => file ? fileLedger(file + suffix) : sshLedger(o.ledgerSsh + suffix, undefined, { atomicState: Boolean(suffix) });
@@ -1026,15 +1162,16 @@ export function main(argv, { cwd = process.cwd(), env = process.env, now = Date.
     // Work folders are cleaned up only where a disk settings file is named.
     const settings = env.FACTORY_DISK_SETTINGS ?? (own ? S.diskSettings : null);
     ctx.release = release ?? (settings ? folderRelease(settings, { by: `branch.mjs ${verb}${o.as || o.by ? ` (${o.as ?? o.by})` : ''}` }) : null);
+    if (verb !== 'lock') ctx = onLine(ctx, lineFor(ctx, verb, name, o));
     const guard = (fn) => (MUTATING.has(verb) && ctx.ledger.locked ? ctx.ledger.locked(fn) : fn()); // decide and write inside one lock, from state read inside it
-    if (verb === 'open' && o.reason && o.owner && o.tests && ctx.git('rev-parse', '--verify', '--quiet', `${o.base ?? 'integration'}^{commit}`).ok) {
+    if (verb === 'open' && o.reason && o.owner && o.tests && ctx.git('rev-parse', '--verify', '--quiet', `${baseFor(ctx, o)}^{commit}`).ok) {
       ctx.folder = workFolder(ctx, name, o);
-      ctx.folder.prepare(o.base ?? 'integration'); // before the lock: a checkout takes longer than others wait
+      ctx.folder.prepare(baseFor(ctx, o)); // before the lock: a checkout takes longer than others wait
     }
     ctx.removeFolders = S.removeFolders;
     ctx.later = [];
     const after = []; // run once the lock is let go
-    if (verb === 'close' && name && heads(ctx).includes(name)) dropFolder(ctx, name);
+    if (verb === 'close' && name && heads(ctx).includes(name)) { o.tip = tipOf(ctx, name); dropFolder(ctx, name); }
     const code = guard(() => {
     if (verb === 'open') open(ctx, name, o);
     else if (verb === 'join') { const r = join(ctx, name, o); console.log(`join ${name}: merged into ${r.into}\nskills: ${r.skillsShown}${r.skillsChecked ? `; checked by ${r.readBy}: ${r.skillsChecked}` : ''}`);
@@ -1051,13 +1188,14 @@ export function main(argv, { cwd = process.cwd(), env = process.env, now = Date.
     } else if (verb === 'proof') { console.log(lineProof(ctx, name, o)); return 0; }
     else if (verb === 'read') read(ctx, name, o);
     else if (verb === 'takeout') takeout(ctx, name, o);
+    else if (verb === 'forward') { const r = forward(ctx, o); console.log(`forward: ${r.forwarded} ${short(r.tip)} merged into ${r.into} as ${r.name}; it ships with that batch`); return 0; }
     else if (verb === 'ship') { const r = ship(ctx, o); after.push(() => { const ended = endShipped(ctx, ctx.later, o);
       console.log(`ship: ${ctx.main} is now ${r.tip}; shipped ${r.rows.map((x) => x.branch).join(', ')}; closed ${ended.closed.join(', ') || 'none'}`); if (r.hint) console.log(r.hint); for (const e of ended.errors) console.error(`not closed, close it by hand: ${e}`); }); return 0; }
     else if (verb === 'ready') { const r = ready(ctx, name, o); console.log(`ready ${name}: compile receipt for ${short(r.tip)} accepted`); ctx.release?.trim(); return 0; }
     else if (verb === 'owner') { owner(ctx, name, o); console.log(`owner: merge owner is ${name}`); return 0; }
     else if (verb === 'red') { const r = red(ctx, o); console.log(`red: the line is RED (${r.reason})`); return 0; }
     else if (verb === 'clear') { const r = clear(ctx, o); console.log(`clear: the line is ${colourOf(loadSignal(ctx)).toUpperCase()} again; fix ${short(r.fix)}`); return 0; }
-    else if (verb === 'signal') { const v = signalView(ctx); if (o.json) console.log(JSON.stringify(v, null, 2)); else for (const l of signalLines(v)) console.log(l); return v.colour === 'red' ? 1 : 0; }
+    else if (verb === 'signal') { const v = signalsOf(ctx); if (o.json) console.log(JSON.stringify(v, null, 2)); else for (const l of signalLines(v)) console.log(l); return v.colour === 'red' ? 1 : 0; }
     else if (verb === 'adopt') adopt(ctx, name, o);
     else if (verb === 'close') close(ctx, name, o);
     else if (verb === 'status') {
@@ -1070,7 +1208,7 @@ export function main(argv, { cwd = process.cwd(), env = process.env, now = Date.
         if (o.json) console.error(message); else console.log(message);
       }
       return flagged.length ? 1 : 0;
-    } else { console.error('usage: branch.mjs open|adopt|ready|join|record|read|proof|takeout|ship|status|close|signal|owner|red|clear ...'); return 2; }
+    } else { console.error('usage: branch.mjs open|adopt|ready|join|forward|record|read|proof|takeout|ship|status|close|signal|owner|red|clear ...'); return 2; }
     console.log(`${verb} ${name}: done`);
     return 0;
     });

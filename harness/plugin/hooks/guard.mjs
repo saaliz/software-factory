@@ -221,11 +221,11 @@ export function post(input, ctx) {
 const SKILL_FILE = /skills\/([\w.-]+)\/SKILL\.md/gi;
 const SKILL_FOLDERS = ['factory/skills', '.claude/skills', '.agents/skills'];
 
-/** The jobs a project lists in factory/skill-jobs.json: [{ name, command?, path?, skills }], each pattern a regular expression. A job with no pattern or no skill is left out. */
+/** The jobs a project lists in factory/skill-jobs.json: [{ name, command?, path?, skills, needs? }], each pattern a regular expression. One of the skills is enough, unless the job says "needs": "all". A job with no pattern or no skill is left out. */
 export function skillJobs(config) {
   return (Array.isArray(config?.skillJobs) ? config.skillJobs : [])
     .filter((j) => j && typeof j.name === 'string' && !j.name.startsWith('<') && Array.isArray(j.skills) && j.skills.length && (j.command || j.path))
-    .map((j) => ({ name: j.name, skills: j.skills.map(String), command: j.command ? new RegExp(j.command) : null, path: j.path ? new RegExp(j.path) : null }));
+    .map((j) => ({ name: j.name, skills: j.skills.map(String), all: j.needs === 'all', command: j.command ? new RegExp(j.command) : null, path: j.path ? new RegExp(j.path) : null }));
 }
 
 /** The skills one tool call reads: a SKILL.md it opens or prints, or a skill it loads by name. */
@@ -287,11 +287,13 @@ export function skillNote(calls, base, ctx) {
   for (const n of read) if (!state.read.includes(n)) state.read.push(n);
   const notes = [];
   for (const job of started) {
-    if (state.reminded.includes(job.name) || job.skills.some((n) => state.read.includes(n))) continue;
-    if (!base.agent_id && calledBySlash(base.transcript_path, job.skills)) { state.read.push(...job.skills.filter((n) => !state.read.includes(n))); continue; }
+    if (state.reminded.includes(job.name)) continue;
+    const enough = () => job.skills[job.all ? 'every' : 'some']((n) => state.read.includes(n));
+    if (!enough() && !base.agent_id) state.read.push(...job.skills.filter((n) => !state.read.includes(n) && calledBySlash(base.transcript_path, [n])));
+    if (enough()) continue;
     state.reminded.push(job.name);
-    const files = job.skills.map((n) => skillFile(root, n) ?? `${n} (no SKILL.md for it in ${SKILL_FOLDERS.join(', ')}: correct ${SKILL_JOBS})`);
-    notes.push(`Skill reminder: this session started the job "${job.name}" without reading its skill. Read ${files.join(' or ')} now, check what you have just done against it, then go on. This is said once.`);
+    const files = job.skills.filter((n) => !state.read.includes(n)).map((n) => skillFile(root, n) ?? `${n} (no SKILL.md for it in ${SKILL_FOLDERS.join(', ')}: correct ${SKILL_JOBS})`);
+    notes.push(`Skill reminder: this session started the job "${job.name}" without reading its skill. Read ${files.join(job.all ? ' and ' : ' or ')} now, check what you have just done against it, then go on. This is said once.`);
   }
   if (JSON.stringify(state) !== before) { fs.mkdirSync(stateDir, { recursive: true }); fs.writeFileSync(file, JSON.stringify(state)); }
   return notes.length ? { context: notes.join('\n') } : {};

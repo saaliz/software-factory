@@ -244,3 +244,28 @@ test('skillForJob on the light profile: factory/skill-jobs.json alone makes a pr
   fs.writeFileSync(path.join(root, 'factory', 'harness.json'), JSON.stringify({ mainBranch: 'main', skillJobs: [{ name: 'ignored', command: 'x', skills: ['y'] }] }));
   assert.deepEqual(skillJobs(loadConfig(root).config).map((j) => j.name), ['sealing tests', 'writing tickets'], 'with a harness.json the jobs still come from the one file');
 });
+
+test('skillForJob: a job that needs all its skills names only those still unread; by default one of them is enough', () => {
+  const root = skillProject(); const stateDir = fresh();
+  const jobs = (needs) => ({ skillJobs: [{ name: 'building', path: '^src/', skills: ['testing', 'planning'], ...(needs ? { needs } : {}) }] });
+  const read = (s, n) => at(root, s, 'Skill', { skill: n });
+  const build = (s) => at(root, s, 'Write', { file_path: 'src/a.js' });
+  noteOf(root, stateDir, read('one', 'testing'), jobs('all'));
+  const note = noteOf(root, stateDir, build('one'), jobs('all')).context;
+  assert.match(note, /\.claude\/skills\/planning\/SKILL\.md/);
+  assert.doesNotMatch(note, /testing\/SKILL\.md/, 'the one it read is not asked again');
+  assert.deepEqual(noteOf(root, stateDir, build('one'), jobs('all')), {}, 'said once');
+  assert.match(noteOf(root, stateDir, build('none'), jobs('all')).context, /testing\/SKILL\.md and \.claude\/skills\/planning/);
+  noteOf(root, stateDir, read('both', 'testing'), jobs('all')); noteOf(root, stateDir, read('both', 'planning'), jobs('all'));
+  assert.deepEqual(noteOf(root, stateDir, build('both'), jobs('all')), {});
+  noteOf(root, stateDir, read('any', 'testing'), jobs());
+  assert.deepEqual(noteOf(root, stateDir, build('any'), jobs()), {}, 'without the setting one skill is enough, as before');
+});
+
+test('skillForJob: a job that needs all its skills counts only the skill called by slash command', () => {
+  const root = skillProject(); const stateDir = fresh();
+  const file = path.join(fresh(), 't.jsonl'); fs.writeFileSync(file, '<command-name>/testing</command-name>\n');
+  const config = { skillJobs: [{ name: 'building', path: '^src/', skills: ['testing', 'planning'], needs: 'all' }] };
+  const note = noteOf(root, stateDir, at(root, 's', 'Write', { file_path: 'src/a.js' }, { transcript_path: file }), config).context;
+  assert.match(note, /planning\/SKILL\.md/); assert.doesNotMatch(note, /testing\/SKILL\.md/);
+});

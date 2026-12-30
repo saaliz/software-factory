@@ -20,13 +20,18 @@ import { filled, gitIn, loadConfig, slash } from './config.mjs';
 
 const short = (h) => (/^[0-9a-f]{9,40}$/.test(h ?? '') ? h.slice(0, 8) : h ?? '');
 
-/** Why this tool may not merge here: the project's branch commands do it. Null where they are not switched on. The setting is
- *  read where branch-settings.mjs reads it, at the top of the main checkout. */
-export function retired(repo, branch = '<branch>') {
+/** The project's "branches" setting, or null where the branch commands are not switched on: read where branch-settings.mjs
+ *  reads it, at the top of the main checkout. */
+export function branchSection(repo) {
   const common = gitIn(repo)('rev-parse', '--path-format=absolute', '--git-common-dir').stdout.trim();
   const file = path.join(path.dirname(common), 'factory', 'harness.json');
   const section = path.basename(common) === '.git' && fs.existsSync(file) ? loadConfig(path.dirname(common)).config?.branches : null;
-  if (!section || typeof section !== 'object') return null;
+  return section && typeof section === 'object' ? section : null;
+}
+
+/** Why this tool may not merge here: the project's branch commands do it. Null where they are not switched on. */
+export function retired(repo, branch = '<branch>') {
+  if (!branchSection(repo)) return null;
   return `this project merges with the branch commands. Join: node factory/tools/branch.mjs join ${branch} --as <merge owner> --read-by <reader>. Move the main branch: node factory/tools/branch.mjs ship --as <merge owner> --verdict <file> --test-receipt <file>`;
 }
 

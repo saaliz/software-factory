@@ -4,6 +4,7 @@
 //   { "floorGb": 25, "targetGb": 40, "needGb": 5, "applyEnabled": false, "noDocker": false, "stateDir": "<folder>",
 //     "roots": [ { "path": "<folder>", "class": "worktree", "buildOutput": ["bin","obj","dist"], "keepNewest": 2, "keepDays": 1 },
 //                { "path": "<folder>", "class": "cache", "maxGb": 5 }, { "path": "<folder>", "class": "evidence" } ],
+//     "mayGo": ["**/bin/**/*.dll", "**/obj/**/*.json"],     the generated files: build output that holds any other file stays
 //     "protected": ["<path or name pattern>"] }
 //   node factory/tools/disk.mjs report                     free space, size per class, growth since the last report (one line appended to
 //                                                          <stateDir>/report.jsonl), days until the floor
@@ -397,13 +398,15 @@ function riskyInBuild(dir, files) {
  * (relative to the work folder), to be saved first. Files git tracks are in the repository and are not judged.
  */
 export function judgeBuild(S, dir, build) {
-  const no = (why) => ({ why, results: [] });
+  const no = (why) => ({ why, results: [], seen: null });
   const tracked = git(dir, ['ls-files', '-z', '--', path.relative(dir, build)]);
   if (!tracked.ok) return no('git could not say whether it holds tracked files');
   const have = new Set(tracked.out.split('\0').filter(Boolean).map((p) => fold(path.join(dir, p))));
   let files;
   try { files = filesUnder(build).filter((f) => !have.has(fold(f.path))); } catch { return no('holds a folder that could not be read'); }
-  const risky = riskyInBuild(dir, files.map((f) => f.path).filter((p) => RISKY.test(path.basename(p))));
+  const named = files.map((f) => f.path).filter((p) => RISKY.test(path.basename(p)));
+  const risky = riskyInBuild(dir, named);
+  const copies = new Set(named.filter((p) => !risky.includes(p))); // what git tracks byte for byte needs no place on the list
   if (risky.length) return no(`holds a database, dump or mail file (${path.relative(dir, risky[0]).split(path.sep).join('/')})`);
   const matches = nameMatcher(S.disk.protected ?? []), sort = sorter(S.disk), results = [];
   for (const f of files) {
@@ -413,9 +416,12 @@ export function judgeBuild(S, dir, build) {
     if (/_before_/i.test(rel)) return no(`holds a "_before_" copy (${rel})`);
     if (/(^|\/)(secrets|evidence)\//i.test(rel)) return no(`holds secrets or evidence (${rel})`);
     if (matches && rel.split('/').some(matches)) return no(`holds a protected name (${rel})`);
-    if (sort(rel) === 'results') results.push(rel);
+    // Only what the project listed as generated ("mayGo") or as a result goes: a file nobody named may be somebody's only copy.
+    const kind = sort(rel);
+    if (kind === 'unknown' && !copies.has(f.path)) return no(`holds ${rel}, which is not on the list of generated files ("mayGo")`);
+    if (kind === 'results') results.push(rel);
   }
-  return { why: null, results };
+  return { why: null, results, seen: files.map((f) => { const s = fs.statSync(f.path); return `${f.path} ${s.size} ${s.mtimeMs}`; }).sort().join('\n') };
 }
 
 /** Why the folder holds something that no removal may take, among its build, ignored and untracked files, or null. */
@@ -785,7 +791,12 @@ export function applyItems(S, items, { probes = DEFAULT_PROBES, free = freeBytes
         why ??= inner.why;
         if (!why) { saved = saveTo(S, item.folder, item.commit, inner.results); why = saved.why; }
         if (saved?.to) fields.rule = `${fields.rule}; ${saved.count} result files saved in ${saved.to}`;
-        remove = () => { fs.rmSync(item.path, { recursive: true, force: true, maxRetries: 2 }); return null; };
+        remove = () => {
+          const now = judgeBuild(S, item.folder, item.path); // saving the results took time: looked at once more, right before it goes
+          if (now.why || now.seen !== inner.seen) return now.why ?? 'its files changed while it was being cleaned';
+          fs.rmSync(item.path, { recursive: true, force: true, maxRetries: 2 });
+          return null;
+        };
       }
       if (!why) ({ why, note } = removeTold(S, fields, remove));
     } catch (e) { why = `removal failed: ${e.message}`; }

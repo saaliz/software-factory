@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { fileLedger, withFileLock, SIGNAL_SUFFIX, batchAgainst, capOfBatch } from './branch-store.mjs';
-import { isLine, lineRules } from './branch-settings.mjs';
+import { isLine, lineRules, standingLineOf } from './branch-settings.mjs';
 import { Refusal, refuse } from './branch-refusal.mjs';
 
 const tool = fileURLToPath(import.meta.url);
@@ -30,7 +30,7 @@ const namedLines = (rows, signal) => [...new Set([
 ].filter((line) => typeof line === 'string' && line))];
 
 // A small index makes ordinary pushes independent of the ledger's size and availability.
-export const nextBatchName = (first) => first === 'integration' ? 'integration-next' : first === 'integration-next' ? 'integration' : first + '-next';
+export const nextBatchName = (first) => first.endsWith('-next') ? first.slice(0, -'-next'.length) : first + '-next';
 
 export function indexLines(store, ...names) {
   if (!names.some(Boolean) || !store.readState()) return;
@@ -398,12 +398,12 @@ function receive(config, input, transaction = false) {
   try {
     const configFile = JSON.parse(fs.readFileSync(config.settings, 'utf8'));
     if (configFile.branches && typeof configFile.branches === 'object' && !Array.isArray(configFile.branches))
-      settings = { main: configFile.mainBranch || 'main', ...lineRules(configFile.branches) };
+      settings = { main: configFile.mainBranch || 'main', ...lineRules(configFile.branches, configFile.mainBranch || 'main') };
   } catch { /* installed names still let the hook reject protected updates */ }
   let indexed = [];
   try { indexed = fileLedger(config.ledger + '.line-index').readState()?.lines ?? []; }
   catch { /* retain the names known at installation */ }
-  const mains = new Set(['main', config.main, settings?.main].filter(Boolean));
+  const mains = new Set(['main', config.main, settings?.main, ...Object.keys(settings?.lines ?? {})].filter(Boolean)); // lines that only a ship moves, and only forward
   const names = new Set([...mains, ...builtInLines, ...config.names, ...indexed]);
   const patterns = [...config.patterns, ...(settings?.linePatterns ?? [])];
   const guarded = (name, fold = (text) => text) => [...names].some((line) => fold(line) === name) || isLine(name, patterns.map(fold));
@@ -463,7 +463,10 @@ function receive(config, input, transaction = false) {
         refuse('line lock: ' + update.ref + ' requires a fresh exact intent; run node factory/tools/branch.mjs ' + command);
       }
       const [intent] = intents.splice(index, 1);
-      try { verifyHistory(config, update, intent, signal, capOfBatch(signal, settings.cap), covered, mainId, checkedAt); }
+      // A standing line with batches of its own is counted from itself, not from main.
+      const line = standingLineOf(update.ref.slice('refs/heads/'.length), settings.lines);
+      const own = settings.lines[line]?.batch ? line : null;
+      try { verifyHistory(config, update, intent, own ? signal?.lines?.[own] : signal, capOfBatch(signal, settings.cap), covered, own ? tipIn(config.repo, 'refs/heads/' + own) : mainId, checkedAt); }
       catch (error) {
         if (!(error instanceof Refusal)) throw error;
         refuse('line lock: ' + update.ref + ': ' + error.message + '; run node factory/tools/branch.mjs status');

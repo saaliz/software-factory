@@ -53,7 +53,7 @@ Settings a project adds before it lets whole folders go, all optional:
 | Setting | What it does |
 |---|---|
 | `roots[].repo`, `roots[].clones` | the shared repository, and the git folders of the clones that also make work folders under this root; a folder of any other clone is only listed |
-| `results`, `mayGo`, `evidenceDir` | ignored content: `results` is copied to `evidenceDir` and read back before the folder goes, `mayGo` may go, anything else keeps the folder |
+| `results`, `mayGo`, `evidenceDir` | ignored content: `results` is copied to `evidenceDir` and read back before the folder goes, `mayGo` may go, anything else keeps the folder. **Build output is judged by the same list, file by file:** name what your build writes (`**/bin/**/*.dll`, `**/obj/**/*.cache`, `**/dist/**/*.js`); one file under `bin` that is on no list keeps that whole build folder and is named, because it may be somebody's only copy. A byte-identical copy of a tracked `.sql` file needs no place on the list |
 | `ownership` | `{ "ledger": "<file, one JSON row a line: branch, owner, state, at>", "whole": [states], "builds": [states] }`: a folder whose owner is unknown or whose work is not in a finished state stays. The kit does not ship a tool that writes this ledger |
 | `protectedBranches`, `protectedWhileListRuns` | branch name patterns never released, always or while a test list runs |
 | `listRuns` | `{ "dir", "match", "plan", "end", "quietMinutes", "withinHours", "driver": { "run", "args" } }`: how an unfinished test list is recognised |

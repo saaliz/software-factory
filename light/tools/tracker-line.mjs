@@ -15,7 +15,7 @@ function waiting(rows) {
 const git = (cwd, ...args) => (cwd ? spawnSync('git', args, { cwd, encoding: 'utf8' }) : { status: 1 });
 
 /** The line asked for, else the one last proved, else the one last joined into. Null when there is none to speak of. */
-export function lineState(events, rows, repo, { line: asked, main = 'main' } = {}) {
+export function lineState(events, rows, repo, { line: asked, main = 'main', mainOf = () => main } = {}) {
   const proofs = proofsOf(events);
   const joined = waiting(rows);
   const line = asked ?? proofs.at(-1)?.line ?? joined.at(-1)?.into;
@@ -25,14 +25,14 @@ export function lineState(events, rows, repo, { line: asked, main = 'main' } = {
   const commit = at.status === 0 ? at.stdout.trim() : mine.at(-1)?.commit ?? null;
   const of = (kind) => mine.findLast((proof) => proof.kind === kind && proof.commit === commit) ?? null;
   return { line, commit, waiting: joined.filter((row) => row.into === line).length,
-    shipped: Boolean(commit) && git(repo, 'merge-base', '--is-ancestor', commit, main).status === 0,
+    shipped: Boolean(commit) && git(repo, 'merge-base', '--is-ancestor', commit, mainOf(line)).status === 0,
     built: of('built'), started: of('started'), tested: of('tested'),
     earlier: mine.findLast((proof) => proof.commit !== commit)?.commit ?? null };
 }
 
 function next({ line, shipped, built, started, tested }) {
   const proof = `branch.mjs proof ${line}`;
-  if (shipped) return 'nothing: this commit is in the main branch; join the next items';
+  if (shipped) return 'nothing: this commit is shipped; join the next items';
   if (tested?.verdict === 'FAIL') return `fix what failed (${tested.newlyFailing} new, ${tested.notRun} not run), join, build again`;
   if (tested) return `branch.mjs ship --into ${line} --test-receipt ${tested.file}`;
   if (started) return `when the tests end: ${proof} --test-receipt <file>`;

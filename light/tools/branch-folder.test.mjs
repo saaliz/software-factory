@@ -57,6 +57,20 @@ test('open makes the folder on the branch at the standard place and records it',
   assert.equal(L.ledger().at(-1).folder, folder);
 });
 
+test('a main folder that leaves folders out: a tooling work folder is whole all the same, another is as the main one', (t) => {
+  const L = lab(t);
+  L.write(`${L.repo}/facts/list.txt`, 'x\n'); L.write(`${L.repo}/src/a.txt`, 'x\n');
+  L.git('add', '.'); L.git('commit', '-q', '-m', 'more'); L.git('branch', '-f', 'integration', 'main');
+  L.git('sparse-checkout', 'set', 'src');
+  const at = (name, file) => fs.existsSync(`${L.dir}/wt/${name}/${file}`);
+  assert.equal(L.open('tool').status, 0);
+  assert.ok(at('tool', 'facts/list.txt') && at('tool', 'src/a.txt'));
+  const r = L.open('fix', ['--kind', 'fix']);
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(!at('fix', 'facts/list.txt') && at('fix', 'src/a.txt'));
+  assert.ok(!fs.existsSync(`${L.repo}/facts/list.txt`), 'the main folder stays as it was');
+});
+
 test('--no-folder needs a reason, which is kept; --folder chooses the place', (t) => {
   const L = lab(t);
   assert.equal(L.open('item/a', ['--no-folder', '']).status, 1);

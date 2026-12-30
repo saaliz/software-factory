@@ -233,6 +233,29 @@ test("a lane's merge of main: generated conflicts take main's side and the scaff
   g('merge', '--abort');
 });
 
+test('where the branch commands are on, merge-main refuses on main and on every line, and levels a work branch', () => {
+  const p = project();
+  const file = path.join(p.root, 'factory/harness.json');
+  const had = JSON.parse(fs.readFileSync(file, 'utf8'));
+  p.git('branch', 'work');
+  write(p.root, 'later.txt', 'later'); p.git('add', '-A'); p.git('commit', '-q', '-m', 'main: later');
+  const at = (name) => { p.git('switch', '-q', name); return p.git('rev-parse', 'HEAD'); };
+  for (const name of ['integration', 'candidate/a', 'stable', 'integration-future']) p.git('branch', name, 'work');
+  fs.writeFileSync(file, JSON.stringify({ ...had, branches: { linePatterns: ['candidate/*'], lines: { stable: { follows: true }, future: {} } } }));
+  for (const name of ['integration', 'candidate/a', 'stable', 'integration-future']) {
+    const was = at(name), said = [];
+    const r = mergeMain(p.root, { log: (line) => said.push(line) });
+    assert.deepEqual([r.ok, r.refused], [false, true], name);
+    assert.match(said.join(), /is main or a line.*join/);
+    assert.equal(String(p.git('rev-parse', 'HEAD')), String(was));
+  }
+  at('work');
+  assert.equal(mergeMain(p.root, { log: () => {} }).ok, true);
+  fs.writeFileSync(file, JSON.stringify(had));
+  at('candidate/a');
+  assert.equal(mergeMain(p.root, { log: () => {} }).ok, true, 'without the branch commands a candidate is the way it was');
+});
+
 test("a lane's merge of main with only generated conflicts commits, and the scaffold is rerun from the merged design", () => {
   const p = project();
   const { wt, g } = lane(p);

@@ -48,6 +48,11 @@ export function workFolder(ctx, name, o) {
     // A failed add takes nothing back: between the check above and here another open may have made this folder, and it is that one's.
     if (!added.ok) { ctx.git('worktree', 'prune'); refuse(`open: the work folder ${folder} could not be made: ${added.err}`); }
     made = true;
+    // A main checkout that leaves folders out hands that on to every new one; tests of tools read the whole repository.
+    if (o.kind === 'tooling' && ctx.gitAt(folder)('config', '--get', 'core.sparseCheckout').out === 'true') {
+      const whole = ctx.gitAt(folder)('sparse-checkout', 'disable');
+      if (!whole.ok) { remove(); refuse(`open: the work folder could not be made whole: ${whole.err}`); }
+    }
   };
   return {
     row: { folder },

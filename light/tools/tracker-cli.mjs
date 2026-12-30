@@ -5,7 +5,7 @@
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
-import { branchSettings, switchedOn, NOT_SWITCHED_ON } from './branch-settings.mjs';
+import { branchSettings, switchedOn, NOT_SWITCHED_ON, standingLineOf } from './branch-settings.mjs';
 import { randomUUID } from 'node:crypto';
 import { hostname } from 'node:os';
 import { dirname, resolve, posix } from 'node:path';
@@ -313,8 +313,11 @@ function settle(name, values, env, where, actors, principal) {
 
 const rowsIfAny = (where) => (where.ledger && existsSync(where.ledger) ? ledgerRows(where) : []);
 
-const lineOf = (db, values, where) => lineState(trackerHistory(db), rowsIfAny(where), values.repo ?? where.repo,
-  { line: values.line, main: branchSettings(where.repo).mainBranch });
+function lineOf(db, values, where) {
+  const { lines, mainBranch } = branchSettings(where.repo);
+  return lineState(trackerHistory(db), rowsIfAny(where), values.repo ?? where.repo,
+    { line: values.line, mainOf: (line) => { const own = standingLineOf(line, lines); return lines[own]?.batch ? own : mainBranch; } });
+}
 
 function status(values, where) {
   const flag = readFlag(where.flag);

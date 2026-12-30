@@ -67,6 +67,28 @@ For a deliberate emergency bypass, run `node factory/tools/branch.mjs lock open 
 
 Someone with write access to the hook file can edit or remove it. The `status` command walks the history and flags uncovered or over-limit line work once it can see the updated refs. Keep the hook, its configuration and the ledger writable only by trusted operators and branch tooling. Status checks the installed hook and shows RED if it is missing, changed, no longer executable, or no longer at Git's configured hook path. After restoring settings or importing ledger data outside the branch tool, rerun `lock install` to refresh the protected line index.
 
+## Several standing lines
+
+A project may keep a stable line for repairs and another for new work beside `main`:
+
+```json
+"lines": { "stable": { "follows": true }, "next": { "from": "main" } }
+```
+
+| | A line that follows main | A line with its own batches |
+|---|---|---|
+| Work | none of its own: repairs are opened from and joined into `integration` as always | `open <name> --line next`; the branch keeps that line, and so does a branch cut from it |
+| Moves | with each ship of main, in the same push, to the same commit | by `ship --line next` only; that never moves main |
+| Batches, cap, colour, red | main's | its own: `integration-<line>` and one more with `-next`, 10 items or 4 hours each. `signal` shows every line; `red` and `clear` take `--line` |
+| Status | RED when it holds work main does not | judged from its own start, not from main |
+
+The merge owner, the cap and the ready queue are one for all lines.
+
+- **Bring main into a line:** `forward --line next --as <owner> [--push <remote>]`. It joins main's tip into the line's batch as one item, `forward/main-<commit>`, with ledger rows, so it is tested, shipped or taken out with that batch and needs a verdict at the ship. A conflict is refused with the file names and nothing changes: open a branch for the line, merge main into it, settle the files, join it. When the batch is full the item goes to the next one.
+- **Nothing goes back.** A branch opened for another line, or one that holds work found only there, is refused by `join`. There is no command yet that releases a module from such a line to main.
+- **Before a line can follow main,** main must hold all of it: give what is missing a branch, `adopt` it and join it like any other work. Until then a ship of main is refused.
+- **The lock** guards each line and its batches: a line moves forward only and by `ship` only, and its batches are counted from the line. Run `lock install` again after changing `lines`; `lock status` is RED until then. A line copied over by `git branch -C` is noticed for main only.
+
 ## Work folders
 
 Nothing removes a work folder unless the project sets `"removeFolders": true` under `"branches"`. With it, `close` and `ship`

@@ -6,6 +6,10 @@
 //   "mainMaxAgeHours": hours main may stand still with work waiting; default 24
 //   "linePatterns": ["candidate/*"]            more branches work is joined into; `status` judges each as a line, not as an orphan,
 //                                              and an installed line lock lets only the branch tool move them
+//   "lines": {"stable": {"follows": true}, "next": {"from": "main"}}   more standing lines beside main. One that follows main is
+//                                              moved by each ship, with main and to the same commit. Any other has its own batches
+//                                              (integration-<line>), cap, red and ship (`--line <line>`), never moves main, and takes
+//                                              in what `from` (default main) holds by `forward --line <line>`. The lock guards them all
 //   "cap": {"items": 10, "hours": 4}           when a batch freezes, and what the line lock refuses above; else what the signal file says, else 10 and 4. Two batches at most
 //   "plainText": ["^web/.*/strings\\.json$"]    files, as regular expressions, that need no line-by-line read
 //   "server": the shared bare repository       for the tracker's `folders`; FACTORY_SERVER in the environment goes first
@@ -69,8 +73,30 @@ function capOf(cap) {
 export const isLine = (name, patterns = []) => patterns.some((pattern) =>
   new RegExp(`^${pattern.split('*').map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`).test(name));
 
+/** The standing lines beside main. A setting that cannot be read is refused: read as none, a ship of that line would move main. */
+function standing(lines, main) {
+  if (lines === undefined) return {};
+  const no = (what) => { throw new Error(`factory/harness.json: "branches.lines" ${what}`); };
+  if (!lines || typeof lines !== 'object' || Array.isArray(lines)) no('must name each line with its setting');
+  return Object.fromEntries(Object.entries(lines).map(([name, set]) => {
+    if (!/^[\w][\w./-]*$/.test(name) || [main, 'main', 'integration', 'integration-next'].includes(name)) no(`cannot take "${name}" as a line`);
+    const { follows, from, ...other } = set && typeof set === 'object' && !Array.isArray(set) ? set : { other: set };
+    if (Object.keys(other).length || (follows !== undefined && (follows !== true || from !== undefined)) || (from !== undefined && !filled(from)))
+      no(`takes {"follows": true} or {"from": "<branch>"} for a line; "${name}" has ${JSON.stringify(set)}`);
+    return [name, follows ? { follows } : { from: from ?? main, batch: `integration-${name}` }];
+  }));
+}
+/** Every name that stands for good: main, its two batches, each standing line and its batches. No command ends one. */
+export const standingNames = ({ mainBranch, lines = {} }) => ['main', mainBranch, 'integration', 'integration-next', ...Object.entries(lines).flatMap(([name, line]) => [name, ...batchesOf(line)])];
+const batchesOf = (line) => (line.batch ? [line.batch, `${line.batch}-next`] : []);
+/** The standing line a branch name belongs to: the line itself or one of its batches. */
+export const standingLineOf = (name, lines = {}) => Object.keys(lines).find((line) => line === name || batchesOf(lines[line]).includes(name)) ?? null;
+
 /** The settings that say what a line is and how much it may hold: read here for the branch commands and for the line lock alike. */
-export const lineRules = (branches) => ({ linePatterns: strings(branches.linePatterns, 'linePatterns'), cap: capOf(branches.cap) });
+export function lineRules(branches, main = 'main') {
+  const lines = standing(branches.lines, main);
+  return { linePatterns: [...strings(branches.linePatterns, 'linePatterns'), ...Object.entries(lines).flatMap(([name, line]) => [name, ...batchesOf(line)])], lines, cap: capOf(branches.cap) };
+}
 
 export function branchSettings(cwd = process.cwd()) {
   const { common, near: { root, config }, top, section } = project(cwd);
@@ -82,11 +108,12 @@ export function branchSettings(cwd = process.cwd()) {
     mainBranch: filled(config.mainBranch) ? config.mainBranch : 'main',
     mainMaxAgeHours: Number.isFinite(b.mainMaxAgeHours) && b.mainMaxAgeHours > 0 ? b.mainMaxAgeHours : DEFAULT_MAIN_MAX_AGE_HOURS,
     sharedRemote: typeof b.remote === 'string' && filled(b.remote) ? b.remote.trim() : null,
-    ...lineRules(b),
+    ...lineRules(b, filled(config.mainBranch) ? config.mainBranch : 'main'),
     plainText: strings(b.plainText, 'plainText').map((text) => new RegExp(text, 'i')),
     server: at(b.server, null),
     ledger: at(b.ledger, path.join(home, 'branches.jsonl')),
     trackerDir: at(b.trackerDir, path.join(home, 'tracker')),
+    trackerNamed: filled(b.trackerDir),
     bundleDir: at(b.bundleDir, path.join(home, 'bundles')),
     refuse: b.approval === 'refuse',
     removeFolders: b.removeFolders === true,

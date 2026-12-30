@@ -47,7 +47,7 @@ function fixture(spec, { disk = {}, root = {} } = {}) {
     fs.writeFileSync(path.join(dir, 'bin', 'out.dll'), 'x'.repeat(s.size ?? 1000));
     age(dir, s.days ?? 10);
   }
-  const settings = { disk: { floorGb: 25, noDocker: true, roots: [{ path: 'work folders', class: 'worktree', buildOutput: ['bin', 'obj'], keepNewest: 0, keepDays: 1, ...root }], ...disk } };
+  const settings = { disk: { floorGb: 25, noDocker: true, mayGo: ['**/bin/**/*.dll', '**/bin/**/*.pdb'], roots: [{ path: 'work folders', class: 'worktree', buildOutput: ['bin', 'obj'], keepNewest: 0, keepDays: 1, ...root }], ...disk } };
   const file = path.join(base, 'settings.json');
   fs.writeFileSync(file, JSON.stringify(settings));
   return { base, repo, wt, file, S: () => loadSettings({ file }) };
@@ -137,7 +137,7 @@ test('a commit stored on no branch is refused; the same folder on a branch is li
   const d = path.join(f.wt, 'loose');
   sh(f.repo, 'worktree', 'add', '-q', '--detach', d);
   fs.writeFileSync(path.join(d, 'only-here.txt'), 'x'); sh(d, 'add', '.'); sh(d, 'commit', '-q', '-m', 'only here');
-  fs.mkdirSync(path.join(d, 'bin')); fs.writeFileSync(path.join(d, 'bin', 'o'), 'x'); age(d, 10);
+  fs.mkdirSync(path.join(d, 'bin')); fs.writeFileSync(path.join(d, 'bin', 'o.dll'), 'x'); age(d, 10);
   const p = plan(f.S(), { probes: quiet });
   assert.deepEqual(p.items.map((i) => path.basename(path.dirname(i.path))), ['a']);
   const r = p.refused.find((x) => x.path === path.join(d, 'bin'));

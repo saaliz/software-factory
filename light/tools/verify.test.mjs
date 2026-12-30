@@ -260,4 +260,8 @@ test('brief: the register is quoted word for word, and every code fact points at
   assert.match(r.out, /TOY-001: the quote is not the register's text word for word/);
   assert.match(r.out, /1 criteria named but not quoted in REGISTER: TOY-002/);
   assert.match(r.out, /code facts point at lines that do not exist here: src\/calc\.mjs:99/);
+  r = p.verify('brief', brief('> TOY-001: Something else.\n> TOY-001: Adding two numbers gives their sum.\n> TOY-002:', '- add lives here (src/calc.mjs:2)'));
+  assert.equal(r.code, 1, 'a second quote does not hide the first, and an empty one is no quote');
+  assert.match(r.out, /TOY-001: quoted more than once/);
+  assert.match(r.out, /TOY-002: the quote is empty/);
 });
