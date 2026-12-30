@@ -54,7 +54,7 @@ A new test counts as finished only after it has run once and got past its own se
 
 - Run `brief` on a build brief before you send it; REFUSED means it is not sent.
 - Run `approve` before you release tests to the builder; REFUSED means no release.
-- Run `verdict` before a merge; only PASS goes in.
+- Run `verdict` before a merge; only PASS goes in, by `factory/tools/branch.mjs join` where the project switched the branch commands on.
 - Take the action in verdict's `next:` and no other.
 - A done-report from any session is never proof; the driver's output is.
 - Exit 75 is a rerun or a collect, never a red.
@@ -143,7 +143,7 @@ Rules it applies, in order:
 
 | Verdict | Action |
 |---|---|
-| PASS | merge |
+| PASS | merge (`branch.mjs join` where the branch commands are on) |
 | FAIL, `code` misses, red quick steps or QA NOT CLEAR | resume the builder with exactly those failures; at the last round `next:` says audit |
 | FAIL, `seal` or `requirement` misses | repair the input first: reseal or re-plan, then rerun sealed |
 | FAIL, `code?` misses | reproduce one by hand, then classify |

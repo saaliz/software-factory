@@ -4,6 +4,21 @@ One entry for each release of the kit, newest first. Each says what changed and,
 
 ## Unreleased
 
+### The tracker says where a line stands, and the older merge steps aside (30 December 2026; not released)
+
+**Added**
+- `branch.mjs proof <line>` with one of `--compile <receipt>`, `--started <file>`, `--test-receipt <file>`: records in the tracker that the line's exact commit was built, that its tests started, or how they ended. Every value is read from the file. A receipt for another commit, a pass that ship would not take and a run of zero tests are refused; a FAIL is recorded.
+- `tracker-cli.mjs status` prints, under its first line, the line, built, tested, verdict and the next step; `list` prints the first four once a proof exists. `--line <line>` asks for another line. The first line of `status` is unchanged.
+- Tests for rules that had none here: a refused join does not move the line; ship refuses a line that holds conflict markers; join and close, as ship already did, walk folders with the ledger's lock let go; join releases build output and ship the folder; a refused clean-up never fails either; a folder of a named clone.
+
+**Changed**
+- `merge.mjs` (harness) refuses, naming the command to use, in a project that has a `"branches"` section. Without the section nothing changes. `merge-check.mjs` and `merge-main.mjs` are not touched.
+- The lane brief, the super's rules, `interfaces.md` and the `verify` skill name `branch.mjs join` and `ship` for such a project.
+
+**What a project must do**
+- A project with a `"branches"` section whose sessions or scripts call `merge.mjs`: use `branch.mjs join` and `ship`.
+- A script that reads all of `tracker-cli.mjs status` rather than its first line: read the first line.
+
 ### The switch is read from one place, and close deletes only on a named remote (30 December 2026; not released)
 
 Two findings from the second project's review of the entry below.
@@ -21,6 +36,13 @@ Two findings from the second project's review of the entry below.
 - `ship --push <remote>` and `record --remote <remote>` still take a path or a URL. `--push` moves that repository's `main` and `integration` forward and never forces; `record` only reads.
 
 **Not checked.** Windows and Linux, other than by the kit's CI. On master's last run two `open to ship` tests in `branch-folder.test.mjs` failed on Windows only ("docker did not answer"), after passing on the same content in the pull request's run; this change does not touch them.
+
+### Shared-repository line lock (not released)
+
+- Added `branch.mjs lock install|status|remove --repo <git-directory>`. The receiving repository can refuse unapproved changes to main and the lines. It checks first-parent merges and batch limits independently of the push intent.
+- The lock also refuses moves made inside the receiving repository (`git update-ref`, a commit in a worktree, a fetch into it), with a second hook, `reference-transaction`. Status shows RED when main moved in a way no hook sees. `lock status` names both hooks and `lock remove` takes both away.
+- `join`, `takeout` and `record` accept `--push <remote>`. Pushes from the branch tool use short-lived intents for the exact ref and object IDs. A logged `lock open` window shows RED in branch status and the supervisor check.
+- To enable enforcement, install from trusted tooling on the receiving host with access to the shared ledger and settings. See [Join and ship](core/methods/join-and-ship.md#lock-the-shared-repository).
 
 ### The branch commands and the tracker stay off until a project switches them on (30 December 2026; not released)
 

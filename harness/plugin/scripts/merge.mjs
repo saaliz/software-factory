@@ -8,6 +8,8 @@
 // merges.md, and NOW.md's "Last merge" row when it has one, committed; then the main branch built in a heavy slot.
 // A candidate need not hold the newest main branch: its tip passed the check and it merges cleanly, and the build after the
 // merge shows that two candidates which each built alone build together. A main that does not build is reverted at once.
+// In a project that switched the branch commands on ("branches" in factory/harness.json) it refuses: joins and moves of the
+// main branch go through branch.mjs, which holds the ledger.
 // Commit subjects start with factory/harness.json "merge.prefix" ("records" unless set); "merge.trailer" is added to each.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -17,6 +19,16 @@ import { checkFile, criteriaOf, regenerate, reviewState, staleModules } from './
 import { filled, gitIn, loadConfig, slash } from './config.mjs';
 
 const short = (h) => (/^[0-9a-f]{9,40}$/.test(h ?? '') ? h.slice(0, 8) : h ?? '');
+
+/** Why this tool may not merge here: the project's branch commands do it. Null where they are not switched on. The setting is
+ *  read where branch-settings.mjs reads it, at the top of the main checkout. */
+export function retired(repo, branch = '<branch>') {
+  const common = gitIn(repo)('rev-parse', '--path-format=absolute', '--git-common-dir').stdout.trim();
+  const file = path.join(path.dirname(common), 'factory', 'harness.json');
+  const section = path.basename(common) === '.git' && fs.existsSync(file) ? loadConfig(path.dirname(common)).config?.branches : null;
+  if (!section || typeof section !== 'object') return null;
+  return `this project merges with the branch commands. Join: node factory/tools/branch.mjs join ${branch} --as <merge owner> --read-by <reader>. Move the main branch: node factory/tools/branch.mjs ship --as <merge owner> --verdict <file> --test-receipt <file>`;
+}
 
 /** The worktree that has `branch` checked out, from `git worktree list --porcelain`, or null. */
 export function worktreeOf(repo, branch) {
@@ -136,6 +148,8 @@ export function merge(repo, { branch, pkg, checkFrom, dryRun = false, cfg = load
     return must('rev-parse', 'HEAD');
   };
 
+  const no = retired(repo, branch);
+  if (no) return say([`refused: ${no}`], false);
   const itemText = pkg ? packageAtTip(repo, branch, pkg) : null;
   if (pkg && itemText === null) return say([`refused: ${pkg} holds no item.md on ${branch}, in its worktree or on the branch`], false);
   const { problems, tip, record } = mergeChecks(repo, { branch, main, checkFrom });

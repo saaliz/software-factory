@@ -40,7 +40,7 @@ COMMANDS. The scripts hold the rules that used to be prose, so follow the comman
 - Before review reading 1: `node factory/tools/sweep.mjs work/<lane>/<package>`, pasted into `3-build.md`.
 - The main branch into a candidate: `node factory/tools/merge-main.mjs`. Generated-file conflicts take the main branch's side and the scaffold reruns; only hand-written conflicts are left to you.
 - The merge check: `node factory/tools/merge-check.mjs work/<lane>/<package>`, through a slot. It runs every step to the end and writes the five-line request.
-- The super merges with `node factory/tools/merge.mjs <branch> --package work/<lane>/<package>`.
+- The super joins with `node factory/tools/branch.mjs join <branch>` where the project switched the branch commands on (`"branches"` in `factory/harness.json`), else merges with `node factory/tools/merge.mjs <branch> --package work/<lane>/<package>`.
 
 EVERY BRANCH PASSES THE MERGE CHECK. Plans, designs and records branches too, not only packages: a design edit regenerates code. On the first project a plan merged unchecked broke the main branch's build.
 

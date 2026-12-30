@@ -4,6 +4,11 @@
 //   "trackerDir": the work tracker's folder    default <git dir>/factory/tracker
 //   "bundleDir": where unmerged work is kept   default <git dir>/factory/bundles
 //   "mainMaxAgeHours": hours main may stand still with work waiting; default 24
+//   "linePatterns": ["candidate/*"]            more branches work is joined into; `status` judges each as a line, not as an orphan,
+//                                              and an installed line lock lets only the branch tool move them
+//   "cap": {"items": 10, "hours": 4}           when a batch freezes, and what the line lock refuses above; else what the signal file says, else 10 and 4. Two batches at most
+//   "plainText": ["^web/.*/strings\\.json$"]    files, as regular expressions, that need no line-by-line read
+//   "server": the shared bare repository       for the tracker's `folders`; FACTORY_SERVER in the environment goes first
 //   "remote": shared remote whose local tracking branches are checked for line health
 //   "approval": "warn" (default) or "refuse"   whether a missing or void approval stops a join and a ship
 //   "removeFolders": true                      close and ship may remove the work folder of a branch that is in main; default false
@@ -46,15 +51,40 @@ const read = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8'));
 
 export const NOT_SWITCHED_ON = 'this project has not switched the branch commands and the work tracker on: factory/harness.json at the top of the main checkout has no "branches" section. Add "branches": {} to it (the keys are listed in factory/tools/branch-settings.mjs), then run tracker-cli.mjs init.';
 
+const strings = (value, key) => {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || !value.every((entry) => typeof entry === 'string' && entry.trim())) throw new Error(`factory/harness.json: "branches.${key}" must be a list of texts`);
+  return value;
+};
+/** A limit that cannot be read is refused: read as none, it would let a batch grow without end. */
+function capOf(cap) {
+  if (cap === undefined) return null;
+  for (const [key, value] of Object.entries(cap && typeof cap === 'object' ? cap : { cap })) {
+    if (!['items', 'hours'].includes(key) || !Number.isFinite(value) || value <= 0) throw new Error(`factory/harness.json: "branches.cap" takes "items" and "hours", each a number above 0; found "${key}": ${JSON.stringify(value)}`);
+  }
+  return cap;
+}
+
+/** Whether a branch name is one of the project's lines: `*` in a pattern stands for any text. */
+export const isLine = (name, patterns = []) => patterns.some((pattern) =>
+  new RegExp(`^${pattern.split('*').map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`).test(name));
+
+/** The settings that say what a line is and how much it may hold: read here for the branch commands and for the line lock alike. */
+export const lineRules = (branches) => ({ linePatterns: strings(branches.linePatterns, 'linePatterns'), cap: capOf(branches.cap) });
+
 export function branchSettings(cwd = process.cwd()) {
   const { common, near: { root, config }, top, section } = project(cwd);
   const home = common ? path.join(common, 'factory') : path.join(root, '.local', 'factory');
   const b = section ?? {};
   const at = (value, or) => (filled(value) ? path.resolve(top, value) : or);
   return {
+    settingsFile: section ? path.join(top, 'factory', 'harness.json') : null, // what an installed line lock reads at each push
     mainBranch: filled(config.mainBranch) ? config.mainBranch : 'main',
     mainMaxAgeHours: Number.isFinite(b.mainMaxAgeHours) && b.mainMaxAgeHours > 0 ? b.mainMaxAgeHours : DEFAULT_MAIN_MAX_AGE_HOURS,
     sharedRemote: typeof b.remote === 'string' && filled(b.remote) ? b.remote.trim() : null,
+    ...lineRules(b),
+    plainText: strings(b.plainText, 'plainText').map((text) => new RegExp(text, 'i')),
+    server: at(b.server, null),
     ledger: at(b.ledger, path.join(home, 'branches.jsonl')),
     trackerDir: at(b.trackerDir, path.join(home, 'tracker')),
     bundleDir: at(b.bundleDir, path.join(home, 'bundles')),

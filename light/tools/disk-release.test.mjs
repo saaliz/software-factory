@@ -11,6 +11,8 @@ import { spawn, spawnSync } from 'node:child_process';
 import { loadSettings, main as disk, ownerRefusal, plan, release } from './disk.mjs';
 import { processesNaming } from './windows-processes.mjs';
 import { saveResults } from './folder-results.mjs';
+import { folderRelease } from './folder-release.mjs';
+import { fileLedger, gitIn, loadSignal, main, open } from './branch.mjs';
 const made = [];
 test.after(() => { for (const d of made) fs.rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); });
 const git = (cwd, ...a) => {
@@ -90,6 +92,8 @@ const never = [
   ['an evidence/ file', /secrets or evidence/, (w, d) => put(d, 'ignored/evidence/shot.png')],
   ['a protected name among ignored files', /protected name/, (w, d) => put(d, 'ignored/keepme.txt')],
   ['a dump in build output', /database, dump or mail/, (w, d) => put(d, 'bin/data.dump')],
+  ['a "_before_" copy in build output', /_before_/, (w, d) => put(d, 'bin/rows_before_fix.csv')],
+  ['a walk lock that cannot be read', /counted as in use/, (w, d) => put(d, 'tmp/ci/walk.lock', '{')],
   ['a link', /holds a link/, (w, d) => { fs.mkdirSync(path.join(w.top, 'outside'), { recursive: true }); fs.mkdirSync(path.join(d, 'ignored')); fs.symlinkSync(path.join(w.top, 'outside'), path.join(d, 'ignored', 'l'), 'junction'); }],
 ];
 for (const [what, why, offend] of never)
@@ -523,4 +527,181 @@ test('a folder of a listed clone counts as ours; a folder of any other clone is 
   assert.match(go(w, dir)[0].why, /is not registered with/);
   w.set({ roots: [{ path: w.wt, class: 'worktree', buildOutput: ['bin'], keepNewest: 2, keepDays: 0, repo: w.bare, clones: [other] }] });
   assert.doesNotMatch(go(w, dir)[0].why ?? '', /is not registered with/);
+});
+
+test('a finished folder of a clone the settings name goes; the clone keeps its branch', () => {
+  const w = world();
+  const clone = path.join(w.top, 'clone');
+  git(w.top, 'clone', '-q', w.bare, clone);
+  const dir = path.join(w.wt, 'of-clone');
+  git(clone, 'worktree', 'add', '-q', '-b', 'item/of-clone', dir, 'main');
+  assert.match(go(w, dir)[0].why, /not registered with/, 'a clone the settings do not name');
+  w.set({ roots: [{ path: w.wt, class: 'worktree', buildOutput: ['bin'], keepNewest: 0, keepDays: 0, repo: w.bare, clones: [path.join(clone, '.git')] }] });
+  const [r] = go(w, dir);
+  assert.equal(r.removed, true, r.why);
+  assert.equal(fs.existsSync(dir), false);
+  assert.match(git(clone, 'branch', '--list', 'item/of-clone'), /item\/of-clone/);
+});
+
+// ------------------------------------------------------------------ the branch commands
+
+/** The branch harness on the same bare repository, run the way a session runs it. */
+function harness(w) {
+  const main_ = path.join(w.top, 'main-checkout');
+  git(w.bare, 'worktree', 'add', '-q', main_, 'main');
+  git(w.bare, 'branch', 'integration', 'main');
+  put(main_, 'factory/harness.json', JSON.stringify({ branches: { removeFolders: true } })); // a bare repository: the nearest file is the project's
+  fs.appendFileSync(path.join(git(main_, 'rev-parse', '--path-format=absolute', '--git-common-dir'), 'info', 'exclude'), 'factory/harness.json\n');
+  const ledgerFile = path.join(w.top, 'ledger', 'branches.jsonl');
+  const ledger = fileLedger(ledgerFile);
+  const ctx = { git: gitIn(main_), gitAt: gitIn, ledger, now: Date.now, cwd: main_, main: 'main' };
+  ledger.writeState({ ...loadSignal(ctx), owner: 'pm' });
+  const run = (...argv) => {
+    const said = [];
+    const log = console.log, error = console.error;
+    console.log = console.error = (l) => said.push(String(l));
+    try {
+      const code = main([...argv, '--ledger', ledgerFile], { cwd: main_, env: {}, release: folderRelease(w.settings, { say: (l) => said.push(l), probes: nobody }) });
+      return { code, said: said.join('\n') };
+    } finally { console.log = log; console.error = error; }
+  };
+  /** A branch with one committed document, checked out in its work folder, with build output. */
+  const item = (name) => {
+    open(ctx, name, { reason: 'r', owner: name, tests: 'db/init.sql' });
+    const dir = path.join(w.wt, name);
+    git(w.bare, 'worktree', 'add', '-q', dir, name);
+    commit(dir, `notes/${name}.md`, name);
+    put(dir, 'bin/a.dll');
+    return dir;
+  };
+  const join = (name) => run('join', name, '--as', 'pm', '--read-by', 'pm', '--read-lines', '--no-record', 'test', '--no-receipt', 'test', '--skills-checked', 'test');
+  const ship = (names, ...more) => run('ship', '--as', 'pm', '--no-test-receipt', 'test', '--verdict', names.map((n) => `${n}: pass`).join('\n'), ...more);
+  return { ctx, run, item, join, ship };
+}
+
+test('join releases the joined folder\'s build output; ship releases the whole folder and closes the branch', () => {
+  const w = world();
+  const h = harness(w);
+  const dir = h.item('b1');
+  const j = h.join('b1');
+  assert.equal(j.code, 0, j.said);
+  assert.equal(fs.existsSync(path.join(dir, 'bin')), false, j.said);
+  assert.ok(fs.existsSync(path.join(dir, 'notes', 'b1.md')), 'the folder stays until its work is in main');
+  const s = h.ship(['b1']);
+  assert.equal(s.code, 0, s.said);
+  assert.equal(fs.existsSync(dir), false, s.said);
+  assert.match(s.said, /closed b1/);
+});
+
+test('a refusal never fails a join or a ship: it is printed and recorded, and the folder stays', () => {
+  const w = world();
+  const h = harness(w);
+  const dir = h.item('b1');
+  put(w.top, 'slots/heavy-1.lock', JSON.stringify({ cwd: dir }));
+  const j = h.join('b1');
+  assert.equal(j.code, 0, j.said);
+  assert.match(j.said, /kept: .*slot file/);
+  const s = h.ship(['b1']);
+  assert.equal(s.code, 0, s.said);
+  assert.match(s.said, /kept: .*slot file/);
+  assert.ok(fs.existsSync(path.join(dir, 'bin', 'a.dll')));
+  assert.match(fs.readFileSync(path.join(w.top, 'state', 'releases.txt'), 'utf8'), /slot file/);
+  assert.equal(git(w.bare, 'rev-parse', 'main'), git(w.bare, 'rev-parse', 'integration'), 'main moved all the same');
+});
+
+test('the setting off: join and ship succeed, print the list and remove nothing', () => {
+  const w = world({ enabled: false });
+  const h = harness(w);
+  const dir = h.item('b1');
+  assert.match(h.join('b1').said, /would remove/);
+  const s = h.ship(['b1']);
+  assert.equal(s.code, 0, s.said);
+  assert.match(s.said, /would remove/);
+  assert.ok(fs.existsSync(path.join(dir, 'bin', 'a.dll')));
+});
+
+test('ship --no-close keeps the branch and releases its folder; an unusable setting keeps every folder', () => {
+  const w = world();
+  const h = harness(w);
+  const dir = h.item('b1');
+  h.join('b1');
+  const s = h.ship(['b1'], '--no-close');
+  assert.equal(s.code, 0, s.said);
+  assert.equal(fs.existsSync(dir), false, s.said);
+  assert.equal(git(w.bare, 'branch', '--list', 'b1').trim(), 'b1');
+  const dir2 = w.folder('b2');
+  w.set({ roots: [] });
+  assert.match(folderRelease(w.settings, { say: () => {} }).folder(dir2).why, /clean-up check failed/);
+  assert.ok(fs.existsSync(dir2));
+});
+
+test('ready with a compile receipt starts the trim', () => {
+  const w = world();
+  const h = harness(w);
+  let trims = 0;
+  h.item('b1');
+  const stub = { folder: () => ({ removed: false }), builds: () => [], trim: () => { trims++; } };
+  const receipt = put(w.top, 'r.json', JSON.stringify({ commit: git(w.bare, 'rev-parse', 'b1'), exitCode: 0, warnings: 0, errors: 0 }));
+  const log = console.log, error = console.error;
+  const said = [];
+  console.log = console.error = (l) => said.push(l);
+  try {
+    const code = main(['ready', 'b1', '--compile', receipt, '--ledger', h.ctx.ledger.file ?? path.join(w.top, 'ledger', 'branches.jsonl')], { cwd: h.ctx.cwd, env: {}, release: stub });
+    assert.equal(trims, code === 0 ? 1 : 0, said.join('\n'));
+    assert.equal(code, 0, said.join('\n'));
+  } finally { console.log = log; console.error = error; }
+});
+
+test('a folder outside the roots: results are saved first, and unknown content keeps it', () => {
+  const w = world();
+  const dir = w.folder('far');
+  put(dir, 'ignored/x.bin', '?');
+  const release_ = folderRelease(w.settings, { say: () => {} });
+  let ran = 0;
+  const remove = () => { ran++; return null; };
+  const head = git(dir, 'rev-parse', 'HEAD');
+  assert.match(release_.outside(dir, head, remove), /settings do not know/);
+  assert.equal(ran, 0);
+  fs.rmSync(path.join(dir, 'ignored'), { recursive: true });
+  put(dir, 'tmp/ci/run.log', 'the run');
+  assert.equal(release_.outside(dir, head, remove), null);
+  assert.equal(ran, 1);
+  assert.equal(fs.readFileSync(path.join(evidenceOf(w, dir, head), 'tmp', 'ci', 'run.log'), 'utf8'), 'the run');
+});
+
+test('close without the clean-up setting: a folder that holds ignored files stays, since nobody would save them', () => {
+  const w = world();
+  const h = harness(w);
+  const dir = w.folder('plain');
+  put(dir, 'tmp/ci/run.log', 'the run');
+  const log = console.log, error = console.error;
+  const said = [];
+  console.log = console.error = (l) => said.push(l);
+  const close = () => main(['close', 'item/plain', '--ledger', path.join(w.top, 'ledger', 'branches.jsonl')], { cwd: h.ctx.cwd, env: {} });
+  try {
+    assert.notEqual(close(), 0);
+    assert.match(said.join('\n'), /holds files git ignores/);
+    assert.ok(fs.existsSync(path.join(dir, 'tmp', 'ci', 'run.log')));
+    fs.rmSync(path.join(dir, 'tmp'), { recursive: true });
+    assert.equal(close(), 0, said.join('\n'));
+    assert.equal(fs.existsSync(dir), false);
+  } finally { console.log = log; console.error = error; }
+});
+
+test('tracker: a folder outside the roots is told before it is removed; a removal that then fails is told as kept', () => {
+  const w = world();
+  const t = standIn(w);
+  const dir = path.join(w.top, 'outside-wt');
+  git(w.bare, 'worktree', 'add', '-q', '-b', 'item/outside', dir, 'main');
+  const release_ = folderRelease(w.settings, { say: () => {}, by: 'close' });
+  let removed = 0;
+  const remove = () => { removed++; return null; };
+  t.refuse('removing');
+  assert.match(release_.outside(dir, 'abc', remove), /tracker refused/);
+  assert.equal(removed, 0);
+  t.refuse();
+  assert.equal(release_.outside(dir, 'abc', () => 'git said no'), 'git said no');
+  assert.deepEqual([t.calls().at(-1).verb, t.calls().at(-1).reason], ['kept', 'git said no'], 'nothing stays as "removing"');
+  assert.equal(release_.outside(dir, 'abc', remove), null);
+  assert.equal(removed, 1);
 });

@@ -269,3 +269,26 @@ test('the merge step releases the merged branch\'s work folder through disk.mjs 
   assert.ok(calls[1].includes('--apply'));
   assert.equal(releaseDisk(root, 'nobranch', { disk: { floorGb: 1 } }, { env, run }), null);
 });
+
+test('merge.mjs refuses with the branch commands named where the project switched them on, and only there', () => {
+  const p = project();
+  const { wt } = lane(p);
+  checked(wt);
+  const file = path.join(p.root, 'factory/harness.json');
+  const cfg = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const run = (...a) => spawnSync(process.execPath, [path.join(here, 'merge.mjs'), 'lane-a', '--package', 'work/a/01-pins', '--no-build', ...a], { cwd: p.root, encoding: 'utf8' });
+  const was = p.git('rev-parse', 'main');
+  fs.writeFileSync(file, JSON.stringify({ ...cfg, branches: {} }));
+  p.git('commit', '-qam', 'the branch commands on');
+  const on = p.git('rev-parse', 'main');
+  assert.notEqual(on, was);
+  for (const r of [run(), run('--dry-run')]) {
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.match(r.stdout + r.stderr, /refused: .*branch\.mjs join lane-a.*branch\.mjs ship/);
+  }
+  assert.equal(p.git('rev-parse', 'main'), on, 'nothing moved');
+  fs.writeFileSync(file, JSON.stringify(cfg));
+  p.git('commit', '-qam', 'and off again');
+  const off = run();
+  assert.equal(off.status, 0, off.stdout + off.stderr);
+});

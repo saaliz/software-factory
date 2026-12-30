@@ -1,7 +1,7 @@
 // What the branch commands do with work folders when work ends, only where a disk settings file is named (branches.diskSettings):
 // join -> the joined folder's build output; main -> the whole folder; a new full build (ready, with its compile receipt)
 // -> only the newest builds keep their compiled files. The rules and the one on/off setting are disk.mjs's ("applyEnabled").
-// Nothing here ever fails a join, a ship or a ready: what stays is printed with its reason and recorded in <stateDir>/releases.jsonl.
+// Nothing here ever fails a join, a ship or a ready: what stays is printed with its reason and recorded in <stateDir>/releases.txt.
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';

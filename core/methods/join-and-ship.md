@@ -6,7 +6,7 @@ Tool: `factory/tools/branch.mjs` (every verb and flag is in its
 header); the work tracker is `tracker.md`; the whole path around it is `one-process.md`.
 
 `B` = `node factory/tools/branch.mjs`. "Writer" builds; "test writer" did not build; "reader" did not write; "owner" here is the merge
-owner, one name, who alone joins and ships. While in pilot no hook stops a plain `git merge` or `git push`: it is a rule, not a lock.
+owner, one name, who alone joins and ships. While in pilot no hook stops a plain `git merge` or `git push`: it is a rule, not a lock. `merge.mjs`, the harness's older merge, refuses in a project that switched these commands on.
 
 | Step | Command | Who |
 |---|---|---|
@@ -15,7 +15,7 @@ owner, one name, who alone joins and ships. While in pilot no hook stops a plain
 | 3 Tests read and approved | `node factory/tools/tracker-cli.mjs approve --item <name> --commit <sha> --approver <reader>` | reader |
 | 4 Build and prove | `B ready <name> --compile <receipt>`: the receipt is `{sha, exitCode: 0}` for exactly the tip | writer |
 | 5 Join the line | `B join <name> --as <owner> --read-by <reader> (--record <transcript> \| --no-record "<why>") [--read-lines]` | owner |
-| 6 Run the tests on the line | the project's runner writes the test receipt `{commit, verdict, ran, newlyFailing, notRun}` | tester |
+| 6 Run the tests on the line | the project's runner writes the test receipt `{commit, verdict, ran, newlyFailing, notRun}`; `B proof <line>` records the build, the start and the verdict, and `tracker-cli.mjs status` shows them | tester |
 | 7 Ship | `B ship --as <owner> --verdict <file> --test-receipt <receipt> [--push <remote>]` | owner |
 | 8 End | `B close <name>` for work that does not ship: unmerged work is bundled and its branch stays | owner |
 
@@ -34,6 +34,38 @@ owner, one name, who alone joins and ships. While in pilot no hook stops a plain
 
 **Merges made by hand** (resolving a conflict, levelling a branch): the exit code is not the whole answer. Check it **and** search
 for markers (`git grep -nE "^(<{7}|>{7}|[|]{7})( |$)"`) before any push.
+
+## Lock the shared repository
+
+Run these commands from the settings checkout on the receiving host. Keep the kit code, `factory/harness.json`, the shared ledger and its sidecars on trusted storage that the hook can read. The hook also needs write access to the intent journal. Use the same ledger for the branch tool and the hook, through a shared path or `--ledger-ssh` for remote writers.
+
+```sh
+node factory/tools/branch.mjs lock install --repo <git-directory>
+node factory/tools/branch.mjs lock status --repo <git-directory>
+node factory/tools/branch.mjs lock remove --repo <git-directory>
+```
+
+Use the bare repository directory or a repository's `.git` directory. The installer respects `core.hooksPath` and refuses an existing `pre-receive` or `reference-transaction` hook it did not install. If there is an existing hook, arrange for both checks to run before enabling the lock. The installer leaves the other hooks alone.
+
+Moves made inside the server repository itself never reach `pre-receive`: `git update-ref`, a commit in one of its worktrees, a `git fetch` into it. The second hook, `reference-transaction`, refuses those on the same protected names, by the same check. It accepts a push that `pre-receive` has just let through and does not judge it again. Ordinary refs are let go by the shell alone, so commits, worktrees and fetches there cost no start of the tool; `pack-refs` and `gc` start it because they touch every ref, and go on. Run `join`, `takeout` and `ship` from a clone with `--push`: run in a worktree of the locked repository, they would move the line there directly, and that is refused.
+
+Some things no hook sees or can put right:
+
+- `git branch -C <x> main` copies one branch over another without asking any hook, and creating a protected name by `git branch -m` is not reported either. Status shows RED when main is not where the lock last allowed it. Read what came in, then run `lock install` again to accept the present state.
+- A refused `git branch -M <x> main` leaves main alone, but Git has already dropped the name `<x>` and does not put it back. The commits are still there: find the tip with `git fsck --lost-found` and make the branch again.
+- `git update-ref --stdin` with a `verify` line for a protected name looks like a deletion to the hook and may be refused.
+- A line pattern added after the installation holds for pushes at once, and for moves inside the server after the next `lock install`; status shows RED until then.
+- `-c core.hooksPath=...`, or writing the ref files by hand, goes round both hooks.
+
+The server's `pre-receive` hook checks the incoming refs before Git moves any of them. It covers creation, updates and deletion of `main`, the configured main branch, `integration`, `integration-next`, names registered as lines in the ledger, and `branches.linePatterns` names or patterns such as `candidate/*`. Main branches are forward-only. Ordinary branches and tags can be pushed as usual. If a push also includes a refused protected update, Git refuses that whole push.
+
+Use `join <item> --push <remote>`, `takeout <item> --push <remote>`, `record --line <line> --since <commit> --remote <remote> --as <owner> --push <remote>`, or `ship --push <remote>` with the usual review arguments. The tool writes a two-minute intent for each exact ref update. The receive hook consumes it once, and the tool clears unused intents after the push. A refused join, takeout or record push can leave local work and ledger rows. Inspect the refusal and use `record --push` to publish an already accounted-for line after correcting the cause. A refused ship push leaves local main in place.
+
+An intent does not waive merge coverage, even when shipping. A newly introduced first-parent merge needs its exact commit in the ledger unless all its merged parents are already in main. The hook counts unshipped items by commit history, including history copied to a new line name. The configured second batch may inherit the frozen first batch from its published tip. The item and age limits apply only when an update adds an item that the old tip did not hold. They never hold back a ship or a close.
+
+For a deliberate emergency bypass, run `node factory/tools/branch.mjs lock open --minutes <1-60> --reason "<reason>" --as <who>`. The ledger records the actor, reason and expiry. `branch.mjs status` and `supervise.mjs check` show RED until expiry. During that window the hook still requires readable settings and ledger data and keeps main forward-only. Review and account for the emergency work before the next normal push.
+
+Someone with write access to the hook file can edit or remove it. The `status` command walks the history and flags uncovered or over-limit line work once it can see the updated refs. Keep the hook, its configuration and the ledger writable only by trusted operators and branch tooling. Status checks the installed hook and shows RED if it is missing, changed, no longer executable, or no longer at Git's configured hook path. After restoring settings or importing ledger data outside the branch tool, rerun `lock install` to refresh the protected line index.
 
 ## Work folders
 

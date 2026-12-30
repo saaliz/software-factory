@@ -18,7 +18,8 @@ are only added, each chained to the one before by hash; `verify` checks the chai
 | `adopt --item --kind --owner --stage --commit` | Records work already under way, at the stage it has provably reached |
 | `settle` | Ends a record that will not ship: in main, replaced, nothing there, or record only, with its proof |
 | `folder`, `folders` | The work folders, their state on disk, and what differs |
-| `verify`, `backup --to <folder>`, `status`, `measures` | Health and counts |
+| `verify`, `backup --to <folder>`, `status`, `measures` | Health and counts. `status` (or `status --line <line>`) also says where the line stands: built, tests started or ended, the verdict, and the next step |
+| `B proof <line> --compile <receipt>`, `--started <file>` or `--test-receipt <file>` (`branch.mjs`, not this tool) | Writes those facts, for the line's exact commit, from the files themselves. `--started` takes `{commit, lists, startedAt}`. A FAIL is recorded too; refusing one is ship's work |
 
 Who is calling is `TRACKER_PRINCIPAL`, matched against the actor list. It is a claim, not proof. A test run is refused the
 project's store unless it names its own with `TRACKER_DB`, `TRACKER_FLAG` and `TRACKER_ACTORS` together.

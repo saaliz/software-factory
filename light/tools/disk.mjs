@@ -830,7 +830,7 @@ export function report(S, { free = freeBytes, now = Date.now(), scanned = sizes(
 /**
  * Releases one work folder (or only its build output): [{ path, bytes, removed, why }]. why: it stays, and the reason.
  * Without apply, or while the setting is off, nothing is removed and each line says what would go. Every answer is recorded
- * in <stateDir>/releases.jsonl. The one call of the steps that end a piece of work.
+ * in <stateDir>/releases.txt. The one call of the steps that end a piece of work.
  */
 export function release(S, target, { builds = false, apply = true, probes, free = freeBytes, now = Date.now(), by = 'disk.mjs release', ended = false } = {}) {
   const look = probes ?? listingProbes();

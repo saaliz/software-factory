@@ -16,6 +16,7 @@ import { createActorRegistry, readTracker, trackerWriter } from './tracker.mjs';
 import { HOLD_TOOL, digest, fileState, gateTools, json, nameKey } from './tracker-rules.mjs';
 import { changedFiles, endedIn, approvalsOf, isTest, kindOfFiles, ledgerStates, readLedger, sealedList, isTakenIn, withLedger, within } from './tracker-ledger.mjs';
 import { backup, listOpen, listText, verifiedFixes, verifiedText } from './tracker-views.mjs';
+import { lineLines, lineState } from './tracker-line.mjs';
 import { historyText, judge, table, world } from './tracker-settle.mjs';
 import { foldersOf, foldersText, folderKey, onDisk, reconcile, reconcileText, serverBranches, withBranches } from './tracker-folders.mjs';
 
@@ -46,7 +47,7 @@ export function paths(env) {
     // override paths is a trial's and needs no setting.
     if (!switchedOn(repo)) throw new Usage(`tracker: ${NOT_SWITCHED_ON} Nothing was read or written.`);
     return { db: liveDb(S), flag: path.join(S.trackerDir, 'TRACKER-ENFORCE'), actors: path.join(S.trackerDir, 'tracker-actors.json'),
-      ledger: env.FACTORY_BRANCH_LEDGER ?? S.ledger, repo, server: env.FACTORY_SERVER, refuse: S.refuse, writers: S.writers };
+      ledger: env.FACTORY_BRANCH_LEDGER ?? S.ledger, repo, server: env.FACTORY_SERVER ?? S.server, refuse: S.refuse, writers: S.writers };
   }
   needs(!set.some(([, name]) => inside(env[name], S.trackerDir)), 'Refused: the project\'s store cannot be used together with a test override');
   needs(set.length === 3, 'Refused: the three path variables (TRACKER_DB, TRACKER_FLAG, TRACKER_ACTORS) must be set as an override all together');
@@ -312,6 +313,9 @@ function settle(name, values, env, where, actors, principal) {
 
 const rowsIfAny = (where) => (where.ledger && existsSync(where.ledger) ? ledgerRows(where) : []);
 
+const lineOf = (db, values, where) => lineState(trackerHistory(db), rowsIfAny(where), values.repo ?? where.repo,
+  { line: values.line, main: branchSettings(where.repo).mainBranch });
+
 function status(values, where) {
   const flag = readFlag(where.flag);
   if (flag.odd) console.error('WARN: the ENFORCE flag file does not say exactly ON, so it counts as OFF');
@@ -328,7 +332,7 @@ function status(values, where) {
       process.exitCode = 1;
       return `UNTRUSTED ${chain.firstBroken ?? chain.legacyMismatch}\n${word}`;
     }
-    if (!values.item) return word;
+    if (!values.item) return [word, ...lineLines(lineOf(db, values, where))].join('\n');
     const item = current(db, where).items.get(values.item);
     if (!item) return `${values.item} none`;
     const line = `${item.id} ${item.stage} ${item.tip ?? 'no-tip'}`;
@@ -390,7 +394,7 @@ export function run(argv, env = process.env) {
   let values;
   try {
     ({ values } = parseArgs({ args, options: { json: { type: 'boolean' }, verified: { type: 'boolean' }, kinds: { type: 'boolean' }, dry: { type: 'boolean' }, settled: { type: 'boolean' }, apply: { type: 'boolean' }, approver: { type: 'string' }, 'no-sealed-tests': { type: 'string' }, file: { type: 'string', multiple: true }, ...Object.fromEntries(
-      ['event', 'item', 'owner-said', 'said-at', 'source', 'reason', 'kind', 'owner', 'branch', 'stage', 'commit', 'to', 'from', 'ledger', 'repo', 'verdict', 'by-commit', 'path', 'by', 'what', 'bytes', 'archive', 'rule', 'state', 'root']
+      ['event', 'item', 'owner-said', 'said-at', 'source', 'reason', 'kind', 'owner', 'branch', 'stage', 'commit', 'to', 'from', 'ledger', 'repo', 'verdict', 'by-commit', 'path', 'by', 'what', 'bytes', 'archive', 'rule', 'state', 'root', 'line']
         .map((name) => [name, { type: 'string' }])) } }));
   } catch (error) { throw new Usage(error.message); }
   if (!VERBS.includes(command)) throw new Usage(`Expected ${VERBS.join(', ')}`);
@@ -422,8 +426,10 @@ export function run(argv, env = process.env) {
           .map((item) => ({ item: item.id, branch: item.branch ?? item.id, verdict: item.settled.verdict, owner: item.owner ?? item.adopted?.by ?? null, at: item.at })));
         return values.json ? JSON.stringify({ settled }) : settled.map((row) => [row.item, row.verdict, row.owner].join(' | ')).join('\n');
       }
-      const view = withStore(where.db, true, (db) => listOpen(current(db, where), values.repo ?? (values.kinds ? where.repo : null)));
-      return values.json ? JSON.stringify(view) : listText(view);
+      const { line, ...view } = withStore(where.db, true, (db) => ({
+        ...listOpen(current(db, where), values.repo ?? (values.kinds ? where.repo : null)), line: lineOf(db, values, where) }));
+      const shown = line?.built || line?.started || line?.tested || values.line ? line : null; // only a line with a record, or one asked for
+      return values.json ? JSON.stringify(shown ? { ...view, line: shown } : view) : [listText(view), ...lineLines(shown).slice(0, 4)].join('\n');
     }
     case 'approve': return approve(values, env, where);
     case 'folder': return folder(word, values, env, where, createActorRegistry(list), principal);

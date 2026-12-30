@@ -8,6 +8,7 @@
 //   node factory/tools/branch.mjs takeout <name> --reason "<text>" [--into integration]   rebuild the line without this branch
 //   node factory/tools/branch.mjs ship [--into integration] --verdict <file|text> [--no-close] [--note "<text>"]   main fast-forwards to the line; each joined branch has its own verdict
 //        --push <remote> moves <remote>'s main and integration together (never forced) before local main; --compile <receipt> is required when plain-git joins ship with no test receipt
+//   node factory/tools/branch.mjs proof <line> --compile <receipt> | --started <file> | --test-receipt <file>   the tracker's record of where the line's exact commit stands; `tracker-cli.mjs status` shows it
 //   node factory/tools/branch.mjs record --line <branch> --since <commit> --remote <r> --as <owner> [--transcripts <dir>] [--direct <branch>] [--dry-run]   joins already made by plain git, recorded as such
 //   node factory/tools/branch.mjs read <name> --read-by <who> --read-lines --as <owner>   a recorded join's line-by-line read; ship refuses without it
 //   The line's signal, kept beside the ledger in <ledger>.signal.json:
@@ -33,18 +34,20 @@ import { changedFiles, conflictMarkers, debtKeys, debts, handEdited, isMigration
 import { checkCompile, checkTests, readReceipt } from './branch-proof.mjs';
 import { Refusal, refuse } from './branch-refusal.mjs';
 import { workFolder } from './branch-folder.mjs';
-import { branchSettings, switchedOn, NOT_SWITCHED_ON, DEFAULT_MAIN_MAX_AGE_HOURS } from './branch-settings.mjs';
+import { lineProof } from './branch-line.mjs';
+import { branchSettings, isLine, switchedOn, NOT_SWITCHED_ON, DEFAULT_MAIN_MAX_AGE_HOURS } from './branch-settings.mjs';
 import { trackerGate, trackerHook } from './tracker-hook.mjs';
 import { toArchive } from './orphans.mjs';
 import { folderRelease } from './folder-release.mjs';
 import { walk } from './disk.mjs';
-export { checkCompile, checkTests, readReceipt };
+import { fileLedger, withFileLock, pidRuns, ageOf, holderText, sleepMs, LOCK_DEFAULTS, LOCK_SUFFIX, SIGNAL_SUFFIX, DEFAULT_CAP, batchAgainst, capOfBatch } from './branch-store.mjs';
+import { indexLines, lockCommand, lockHealth, nextBatchName, pushWithIntent } from './line-lock.mjs';
+export { checkCompile, checkTests, readReceipt, fileLedger, withFileLock };
 
 const DAY = 86_400_000;
 const bundlesOf = (ctx) => ctx.bundleDir ?? path.join(path.resolve(ctx.cwd, ctx.git('rev-parse', '--git-common-dir').out), 'factory', 'bundles');
 const EXEMPT = new Set(['main', 'integration', 'integration-next']);
-const SIGNAL_SUFFIX = '.signal.json';
-const LINE_VERBS = new Set(['ready', 'red', 'clear', 'owner', 'ship-failed']); // signal rows: in the ledger for the record, never a branch's state
+const LINE_VERBS = new Set(['ready', 'red', 'clear', 'owner', 'ship-failed', 'lock-open']); // signal rows: in the ledger for the record, never a branch's state
 const MUTATING = new Set(['record', 'read', 'open', 'adopt', 'close', 'join', 'takeout', 'ship', 'ready', 'owner', 'red', 'clear']); // every verb that reads state and then writes the ledger or the signal
 const BOOLEAN = new Set(['--json', '--read-lines', '--no-close', '--dry-run']);
 
@@ -76,7 +79,7 @@ export const gitIn = (cwd) => (...args) => {
 };
 
 /** The same ledger on another machine, read and appended over ssh. `run(args, input)` is spawnSync-like and replaceable in tests. */
-export function sshLedger(spec, run = (args, input) => spawnSync('ssh', args, { input, encoding: 'utf8' })) {
+export function sshLedger(spec, run = (args, input) => spawnSync('ssh', args, { input, encoding: 'utf8' }), { atomicState = false } = {}) {
   const at = spec.indexOf(':');
   if (at < 1 || at === spec.length - 1) refuse('--ledger-ssh must look like <host>:<path>');
   const host = spec.slice(0, at);
@@ -116,70 +119,13 @@ export function sshLedger(spec, run = (args, input) => spawnSync('ssh', args, { 
     read: () => call(`if [ -f ${file} ]; then cat ${file}; fi`).split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l)),
     append: (r) => { call(`mkdir -p ${dir} && cat >> ${file}`, `${JSON.stringify(r)}\n`); },
     readState: () => { const t = call(`if [ -f ${sfile} ]; then cat ${sfile}; fi`).trim(); return t ? JSON.parse(t) : null; },
-    writeState: (st) => { call(`mkdir -p ${dir} && cat > ${sfile}`, `${JSON.stringify(st, null, 2)}\n`); },
-  };
-}
-
-const sleepMs = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-const pidRuns = (pid) => {
-  if (!Number.isInteger(pid) || pid <= 0) return false;
-  try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } // ESRCH: no such process
-};
-const LOCK_SUFFIX = '.lock';
-const LOCK_DEFAULTS = { timeoutMs: 30_000, retryMs: 100, staleMs: 600_000 };
-const ageOf = (raw, now) => { try { const min = Math.floor((now - Date.parse(JSON.parse(raw).at)) / 60_000); return Number.isNaN(min) ? 'of unknown age' : `${min} min old`; } catch { return 'of unknown age'; } };
-const readHolder = (lock) => { try { return fs.readFileSync(lock, 'utf8'); } catch { return null; } };
-const holderText = (raw) => { try { const h = JSON.parse(raw); return `pid ${h.pid} since ${h.at}${h.cmd ? ` (${h.cmd})` : ''}`; } catch { return raw ? `unreadable holder "${raw.trim().slice(0, 80)}"` : 'holder unknown'; } };
-
-/** Runs fn while holding the exclusive lock file `lock`: created with 'wx', holder pid and time inside, removed in a finally.
- *  Retries every retryMs for timeoutMs, then fails loudly naming the lock and its holder. A lock older than staleMs whose pid no longer runs is taken over, and says so. */
-export function withFileLock(lock, fn, opts = {}) {
-  const o = { ...LOCK_DEFAULTS, now: Date.now, pidAlive: pidRuns, log: (m) => console.error(m), ...opts };
-  fs.mkdirSync(path.dirname(lock), { recursive: true });
-  const started = o.now();
-  const mine = `${JSON.stringify({ pid: process.pid, at: new Date(o.now()).toISOString(), cmd: process.argv.slice(1, 4).map((x) => path.basename(x)).join(' ') })}\n`;
-  for (;;) {
-    try {
-      const fd = fs.openSync(lock, 'wx');
-      try { fs.writeSync(fd, mine); } finally { fs.closeSync(fd); }
-      break;
-    } catch (e) {
-      if (e.code !== 'EEXIST' && e.code !== 'EPERM' && e.code !== 'EACCES') throw e; // EPERM/EACCES: Windows while the holder is deleting it
-    }
-    const raw = readHolder(lock);
-    if (raw !== null) {
-      let h = null;
-      try { h = JSON.parse(raw); } catch { /* half-written: treated as held, below */ }
-      if (h && o.now() - Date.parse(h.at) > o.staleMs && !o.pidAlive(h.pid) && readHolder(lock) === raw) {
-        try { fs.unlinkSync(lock); o.log(`branch lock: took over stale lock ${lock} (held by ${holderText(raw)}; that process is gone)`); } catch { /* someone else took it over first */ }
-        continue;
-      }
-    }
-    if (o.now() - started >= o.timeoutMs) {
-      const held = readHolder(lock);
-      throw new Refusal(`could not get the ledger lock in ${Math.round(o.timeoutMs / 1000)}s: ${lock} is ${ageOf(held, o.now())}, held by ${holderText(held)}. A killed run leaves it behind: if that process no longer runs, delete that file and run again`);
-    }
-    sleepMs(o.retryMs);
-  }
-  try { return fn(); } finally {
-    try { if (readHolder(lock) === mine) fs.unlinkSync(lock); } catch { /* already gone */ }
-  }
-}
-
-/** The local ledger file. `locked(fn)` runs fn under the one exclusive lock (<ledger>.lock); every read-modify-write goes through it. */
-export function fileLedger(file, lockOpts = {}) {
-  const sfile = file + SIGNAL_SUFFIX;
-  const retryIo = (fn) => { for (let i = 0; ; i++) { try { return fn(); } catch (e) { if (i >= 20 || !['EPERM', 'EBUSY', 'EACCES'].includes(e.code)) throw e; sleepMs(25); } } }; // Windows: a rename can meet a reader
-  return {
-    locked: (fn) => withFileLock(file + LOCK_SUFFIX, fn, lockOpts),
-    read: () => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '').split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l)),
-    append: (row) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.appendFileSync(file, `${JSON.stringify(row)}\n`); },
-    readState: () => { try { return JSON.parse(retryIo(() => fs.readFileSync(sfile, 'utf8')).replace(/^\uFEFF/, '')); } catch (e) { if (e.code === 'ENOENT') return null; throw e; } },
     writeState: (st) => {
-      fs.mkdirSync(path.dirname(file), { recursive: true });
-      const tmp = `${sfile}.${process.pid}.tmp`; // written whole, then renamed over the real file: a reader sees the old or the new, never half
-      fs.writeFileSync(tmp, `${JSON.stringify(st, null, 2)}\n`);
-      retryIo(() => fs.renameSync(tmp, sfile));
+      if (!atomicState) {
+        call(`mkdir -p ${dir} && cat > ${sfile}`, `${JSON.stringify(st, null, 2)}\n`);
+        return;
+      }
+      const tmp = quote(spec.slice(at + 1) + SIGNAL_SUFFIX + '.' + randomUUID() + '.tmp');
+      call(`mkdir -p ${dir} && cat > ${tmp} && mv -f ${tmp} ${sfile}`, `${JSON.stringify(st, null, 2)}\n`);
     },
   };
 }
@@ -290,7 +236,7 @@ function statusReport(ctx, { remote } = {}) {
     if (health.has(name)) {
       e.line = health.get(name);
       e.flags.push(...e.line.flags);
-    } else if (!b && !EXEMPT.has(name)) e.flags.push('orphan');
+    } else if (!b && !EXEMPT.has(name) && !isLine(name, ctx.linePatterns)) e.flags.push('orphan');
     if (e.state === 'merged') e.flags.push('merged-not-closed');
     if (b?.last.state === 'closed' && present && !b.last.kept) e.flags.push('closed-but-present');
     if (b || e.line || e.flags.length) out.push(e);
@@ -349,7 +295,7 @@ export function close(ctx, name, o) {
   const del = ctx.git('branch', '-d', name);
   if (!del.ok) refuse(`close: branch not deleted: ${del.err}`);
   // The local delete has happened, so the close row is always written; a remote problem is recorded in it, never refused after the fact.
-  const remote = o.remote ? deleteRemote(ctx, o.remote, name) : null;
+  const remote = o.remote ? deleteRemote(ctx, o.remote, name, o.as ?? o.by ?? owner ?? 'branch tool') : null;
   return row(ctx, 'close', name, { owner, state: 'closed', bundle: null, remote, by: o.by });
 }
 
@@ -365,12 +311,12 @@ function bundleOf(ctx, name, dir) {
 }
 
 /** Deletes the remote copy only when what the remote holds is itself in main. */
-function deleteRemote(ctx, remote, name) {
+function deleteRemote(ctx, remote, name, who) {
   const there = remoteSha(ctx, remote, name);
   if (there === null) return `failed: cannot read ${remote}`; // unread is not known to be in main
   if (there === '') return 'absent';
   if (!ctx.git('merge-base', '--is-ancestor', there, ctx.main).ok) return `kept: ${remote} holds ${short(there)}, which is not in ${ctx.main}`;
-  const r = ctx.git('push', `--force-with-lease=refs/heads/${name}:${there}`, remote, `:refs/heads/${name}`); // the lease refuses if it moved since it was read
+  const r = pushWithIntent(ctx, remote, 'close', who, [[name, null]], { force: true, expected: there });
   return r.ok ? 'deleted' : `failed: ${r.err.split(/\r?\n/).pop()}`;
 }
 
@@ -438,9 +384,11 @@ export function accountFor(ctx, verb, into, leaving) {
 // ---- The traffic signal: one state file beside the ledger, enforced by join and ship.
 const LINE = new Set(['integration', 'integration-next']);
 const HOUR = 3_600_000;
-const DEFAULT_CAP = { items: 10, hours: 4 };
 const freshSignal = () => ({ colour: 'green', cap: { ...DEFAULT_CAP }, batches: [], ready: {}, red: null, owner: null });
-export const loadSignal = (ctx) => ({ ...freshSignal(), ...(ctx.ledger.readState?.() ?? {}) });
+export const loadSignal = (ctx) => {
+  const sig = { ...freshSignal(), ...(ctx.ledger.readState?.() ?? {}) };
+  return { ...sig, cap: capOfBatch(sig, ctx.cap) };
+};
 export const colourOf = (sig) => (sig.red ? 'red' : sig.batches.some((b) => b.frozen) ? 'amber' : 'green');
 const saveSignal = (ctx, sig) => { sig.colour = colourOf(sig); ctx.ledger.writeState(sig); };
 const lineNames = (ctx, sig = loadSignal(ctx)) => new Set([...LINE, ...sig.batches.map((b) => b.branch)]);
@@ -502,9 +450,12 @@ function scanUnregisteredLines(ctx, excluded, mainAge, limit) {
 }
 
 export function lineHealthReport(ctx, local = new Set(heads(ctx)), rows = ctx.ledger.read()) {
-  if (!local.has(ctx.main)) return { lines: [] };
+  const locks = lockHealth(ctx, rows);
+  if (!local.has(ctx.main)) return { lines: locks };
   const sig = loadSignal(ctx);
-  const names = lineNames(ctx, sig);
+  // A line is often cut from the one before it, so what was joined into any of them counts on each.
+  const named = [...local, ...rows.map((row) => row.into)].filter((name) => name && isLine(name, ctx.linePatterns));
+  const names = new Set([...lineNames(ctx, sig), ...named]);
   const closedNames = new Set([...derive(rows)].filter(([, branch]) => branch.last.state === 'closed').map(([name]) => name));
   const histories = new Map([...names].filter((name) => local.has(name) && name !== ctx.main && !closedNames.has(name)).map((name) =>
     [name, lineHistory(ctx, 'status', name, names, rows).entries]));
@@ -520,9 +471,7 @@ export function lineHealthReport(ctx, local = new Set(heads(ctx)), rows = ctx.le
     const uncovered = uncoveredLine(entries);
     if (uncovered) flags.push(uncovered);
     const batch = name === second ? entries.filter((entry) => !first.has(entry.commit)) : entries;
-    if (batch.length > sig.cap.items) flags.push(`batch has ${batch.length} items, limit ${sig.cap.items}`);
-    const oldest = batch.at(-1);
-    if (oldest && now - oldest.at > sig.cap.hours * HOUR) flags.push(`batch has waited ${((now - oldest.at) / HOUR).toFixed(1)}h, limit ${sig.cap.hours}h`);
+    flags.push(...batchAgainst(sig.cap, batch.length, batch.length ? now - batch.at(-1).at : 0).over);
     if (entries.length && mainAge !== null && mainAge > mainLimit) {
       flags.push(`${ctx.main} has not moved for ${mainAge.toFixed(1)}h with line work waiting, limit ${mainLimit}h`);
     }
@@ -531,7 +480,7 @@ export function lineHealthReport(ctx, local = new Set(heads(ctx)), rows = ctx.le
   const excluded = new Set([ctx.main, ...names, ...closedNames]);
   const { finding, uncheckedBranches } = scanUnregisteredLines(ctx, excluded, mainAge, sig.cap.items);
   if (finding) known.push(finding);
-  return { lines: known, uncheckedBranches };
+  return { lines: [...known, ...locks], uncheckedBranches };
 }
 
 export const lineHealth = (...args) => lineHealthReport(...args).lines;
@@ -540,9 +489,10 @@ export function projectLineHealth(cwd, { env = process.env, now = Date.now, repo
   // A project that has not switched the commands on has no line to judge: its branches did not go round a tool it does not use.
   if (!env.FACTORY_BRANCH_LEDGER && !switchedOn(cwd)) return report ? { lines: [] } : [];
   const settings = branchSettings(cwd);
+  const file = path.resolve(cwd, env.FACTORY_BRANCH_LEDGER ?? settings.ledger);
   const health = lineHealthReport({
-    git: gitIn(cwd), now, main: settings.mainBranch, mainMaxAgeHours: settings.mainMaxAgeHours, sharedRemote: settings.sharedRemote,
-    ledger: fileLedger(env.FACTORY_BRANCH_LEDGER ?? settings.ledger),
+    file, settingsFile: settings.settingsFile, git: gitIn(cwd), now, cap: settings.cap, linePatterns: settings.linePatterns, main: settings.mainBranch, mainMaxAgeHours: settings.mainMaxAgeHours, sharedRemote: settings.sharedRemote,
+    ledger: fileLedger(file),
   });
   return report ? health : health.lines;
 }
@@ -551,7 +501,7 @@ export function projectLineHealth(cwd, { env = process.env, now = Date.now, repo
 function freezeDue(ctx, sig) {
   for (const b of sig.batches) {
     if (b.frozen) continue;
-    const why = b.items.length >= sig.cap.items ? `${b.items.length} items` : ctx.now() - Date.parse(b.openedAt) >= sig.cap.hours * HOUR ? `${sig.cap.hours} hours` : null;
+    const why = batchAgainst(sig.cap, b.items.length, ctx.now() - Date.parse(b.openedAt)).full;
     if (why) Object.assign(b, { frozen: true, frozenAt: isoNow(ctx), frozenWhy: why });
   }
   return sig;
@@ -640,7 +590,9 @@ function pickBatch(sig, o) {
   if (sig.batches.length >= 2) refuse('join: both batches full; wait for the ship');
   if (sig.batches.length === 1) {
     const from = sig.batches[0].branch;
-    return { into: LINE.has(from) ? ([...LINE].find((n) => n !== from)) : `${from}-next`, from };
+    const next = nextBatchName(from);
+    if (o.into && o.into !== next) refuse(`join: ${from} is full (${sig.batches[0].frozenWhy}); the next batch is ${next}, not ${o.into}`);
+    return { into: next, from };
   }
   return { into: o.into ?? 'integration' };
 }
@@ -721,8 +673,15 @@ export function join(ctx, name, o) {
     delete sig.ready[name];
     freezeDue(ctx, sig);
     saveSignal(ctx, sig);
-    return row(ctx, 'join', name, { owner: b.last.owner, state: 'joined', into, tip, mergeCommit: head === was ? null : head, tokens: tokensOf(writersOf(writers, commits.map((c) => c.subject))), by: o.as ?? o.by, readBy: o.readBy, readLines: Boolean(o.readLines), skills: judged.skills, skillsShown: judged.shown, skillsChecked: checked, records: records.map((f) => path.resolve(f)), noRecord: records.length ? null : o.noRecord, noReceipt: o.noReceipt ?? null, receipt: o.noReceipt ? null : mark.receipt, receiptSha256: o.noReceipt ? null : mark.sha256 ?? null, readFiles: scope.sensitive, migrations });
+    const joined = row(ctx, 'join', name, { owner: b.last.owner, state: 'joined', into, tip, mergeCommit: head === was ? null : head, tokens: tokensOf(writersOf(writers, commits.map((c) => c.subject))), by: o.as ?? o.by, readBy: o.readBy, readLines: Boolean(o.readLines), skills: judged.skills, skillsShown: judged.shown, skillsChecked: checked, records: records.map((f) => path.resolve(f)), noRecord: records.length ? null : o.noRecord, noReceipt: o.noReceipt ?? null, receipt: o.noReceipt ? null : mark.receipt, receiptSha256: o.noReceipt ? null : mark.sha256 ?? null, readFiles: scope.sensitive, migrations });
+    if (o.push) pushLine(ctx, o, 'join', into, head);
+    return joined;
   });
+}
+
+function pushLine(ctx, o, verb, into, tip, options) {
+  const result = pushWithIntent(ctx, o.push, verb, o.as ?? o.by ?? 'branch tool', [[into, tip]], options);
+  if (!result.ok) refuse(verb + ': local ledger updated; ' + o.push + ' refused ' + into + ':\n' + result.err);
 }
 
 /** Rebuilds `into` as main plus every other still-joined branch (fresh no-ff merges at their recorded join tips, in order of join); the named branch goes back to open. */
@@ -754,14 +713,18 @@ export function takeout(ctx, name, o) {
   const add = ctx.git('worktree', 'add', '--detach', dir, `refs/heads/${base}`);
   if (!add.ok) { fs.rmSync(dir, { recursive: true, force: true }); refuse(`takeout: cannot start from ${base}: ${add.err}`); }
   let built;
+  const rebuiltMerges = [];
   try {
     const g = ctx.gitAt(dir);
     for (const k of keep) {
+      const before = g('rev-parse', 'HEAD').out;
       const m = g('-c', 'user.name=branch-harness', '-c', 'user.email=branch-harness@invalid', 'merge', '--no-ff', '-m', `join ${k.branch} into ${into}`, k.last.tip);
       if (!m.ok) {
         const aborted = g('merge', '--abort').ok;
         refuse(`takeout: ${k.branch} does not merge into the rebuilt ${into} (${aborted ? 'merge aborted' : 'abort failed'}); ${into} is unchanged: ${(m.out + ' ' + m.err).trim().split(/\r?\n/)[0]}`);
       }
+      const commit = g('rev-parse', 'HEAD').out;
+      if (commit !== before) rebuiltMerges.push({ commit, branch: k.branch, at: k.last.joinedAt ?? k.last.at });
     }
     built = g('rev-parse', 'HEAD').out;
   } finally {
@@ -770,7 +733,9 @@ export function takeout(ctx, name, o) {
   if (!ctx.git('update-ref', `refs/heads/${into}`, built, old).ok) refuse(`takeout: ${into} changed while it was rebuilt; nothing moved`);
   if (checkedOut) ctx.gitAt(checkedOut.path)('reset', '--hard', 'HEAD'); // the worktree follows the moved ref; it was clean
   if (at >= 0) { sig.batches[at].items = sig.batches[at].items.filter((x) => x !== name); saveSignal(ctx, sig); }
-  return row(ctx, 'takeout', name, { reason: b.first.reason, takeout: o.reason, owner: b.last.owner, state: 'open', into, tip: tipOf(ctx, name), rebuilt: built, kept: keep.map((k) => k.branch), by: o.by });
+  const removed = row(ctx, 'takeout', name, { reason: b.first.reason, takeout: o.reason, owner: b.last.owner, state: 'open', into, tip: tipOf(ctx, name), rebuilt: built, rebuiltMerges, kept: keep.map((k) => k.branch), by: o.as ?? o.by });
+  if (o.push) pushLine(ctx, o, 'takeout', into, built, { force: true, expected: old, allowAncestor: true });
+  return removed;
 }
 
 const VERDICTS = new Set(['pass', 'not-worse', 'fail']);
@@ -850,10 +815,10 @@ export function ship(ctx, o) {
   if (inTheWay.length) refuse(`ship: untracked files in the ${ctx.main} worktree ${mainWt.path} are in the way of the fast-forward: ${inTheWay.join(', ')}. Nothing pushed, nothing shipped`);
   // The remote goes first: a push it refuses (it moved on) leaves this machine unchanged too.
   if (o.push) {
-    const p = ctx.git('push', '--atomic', o.push, `${tip}:refs/heads/${ctx.main}`, `${tip}:refs/heads/integration`);
+    const p = pushWithIntent(ctx, o.push, 'ship', o.as ?? o.by ?? 'branch tool', [...new Set([ctx.main, 'integration'])].map((name) => [name, tip]));
     const there = p.ok ? null : remoteSha(ctx, o.push, ctx.main);
     if (there && !ctx.git('merge-base', '--is-ancestor', there, tip).ok) refuse(`ship: ${o.push} refused the push because its ${ctx.main} has moved since (now ${short(there)}); nothing moved. Fetch, fast-forward ${ctx.main}, merge it into ${into}, then build and test again`);
-    if (!p.ok) refuse(`ship: ${o.push} refused the push of ${ctx.main} and integration; nothing moved: ${p.err.split(/\r?\n/).filter(Boolean).pop()}`);
+    if (!p.ok) refuse(`ship: ${o.push} refused the push of ${ctx.main} and integration; nothing moved: \n${p.err}`);
   }
   try {
     if (mainWt) {
@@ -973,6 +938,7 @@ export function record(ctx, o) {
   for (const r of rows) row(ctx, 'record', r.branch, r);
   freezeDue(ctx, sig);
   saveSignal(ctx, sig);
+  if (o.push) pushLine(ctx, o, 'record', o.line, tipOf(ctx, o.line));
   return out;
 }
 
@@ -1029,17 +995,30 @@ export function main(argv, { cwd = process.cwd(), env = process.env, now = Date.
   const { verb, name, o } = parse(argv);
   // The project's own ledger exists only where the project switched the commands on. A call that names its ledger
   // (--ledger, --ledger-ssh, FACTORY_BRANCH_LEDGER) is a trial or another machine's, and runs on what it names.
-  if (!o.ledger && !o.ledgerSsh && !env.FACTORY_BRANCH_LEDGER && !switchedOn(cwd)) {
+  if (!o.ledger && !o.ledgerSsh && !env.FACTORY_BRANCH_LEDGER && !switchedOn(cwd) && !(verb === 'lock' && ['status', 'remove'].includes(name))) {
     console.error(`branch.mjs: ${NOT_SWITCHED_ON} Nothing was read or written.`);
     return 2;
   }
   const git = gitIn(cwd);
   const S = branchSettings(cwd);
   const ctx = { git, gitAt: gitIn, ledger: null, now, cwd, main: o.main ?? S.mainBranch, mainMaxAgeHours: S.mainMaxAgeHours,
-    sharedRemote: S.sharedRemote, bundleDir: S.bundleDir };
+    sharedRemote: S.sharedRemote, bundleDir: S.bundleDir, cap: S.cap, linePatterns: S.linePatterns, plainText: S.plainText };
   try {
-    const file = o.ledgerSsh ? null : o.ledger ?? env.FACTORY_BRANCH_LEDGER ?? S.ledger;
-    ctx.ledger = file ? fileLedger(file) : sshLedger(o.ledgerSsh);
+    const file = o.ledgerSsh ? null : path.resolve(cwd, o.ledger ?? env.FACTORY_BRANCH_LEDGER ?? S.ledger);
+    const store = (suffix = '') => file ? fileLedger(file + suffix) : sshLedger(o.ledgerSsh + suffix, undefined, { atomicState: Boolean(suffix) });
+    ctx.file = file;
+    ctx.settingsFile = S.settingsFile;
+    ctx.ledger = store();
+    if (verb === 'lock') {
+      return lockCommand(ctx, name, o);
+    }
+    if (o.push || o.remote) ctx.intents = store('.intents');
+    if (MUTATING.has(verb)) {
+      const index = store('.line-index');
+      const { append, writeState } = ctx.ledger;
+      ctx.ledger.append = (record) => { indexLines(index, record.into, record.line); append(record); };
+      ctx.ledger.writeState = (signal) => { indexLines(index, ...signal.batches.map((b) => b.branch)); writeState(signal); };
+    }
     ctx.tracker = trackerEnv(env, file, S, cwd);
     const own = Boolean(file) && sameFile(file, S.ledger); // the project's own ledger, not a trial's
         ctx.env = env;
@@ -1069,7 +1048,8 @@ export function main(argv, { cwd = process.cwd(), env = process.env, now = Date.
       for (const n of r.moved) console.log(`${n} moved after it was joined: its later commits are NOT joined`);
       console.log(`record${o.dryRun ? ' (dry run, nothing written)' : ''}: ${r.rows.filter((x) => x.state === 'shipped').length} shipped, ${r.rows.filter((x) => x.state === 'joined').length} joined and waiting`);
       return 0;
-    } else if (verb === 'read') read(ctx, name, o);
+    } else if (verb === 'proof') { console.log(lineProof(ctx, name, o)); return 0; }
+    else if (verb === 'read') read(ctx, name, o);
     else if (verb === 'takeout') takeout(ctx, name, o);
     else if (verb === 'ship') { const r = ship(ctx, o); after.push(() => { const ended = endShipped(ctx, ctx.later, o);
       console.log(`ship: ${ctx.main} is now ${r.tip}; shipped ${r.rows.map((x) => x.branch).join(', ')}; closed ${ended.closed.join(', ') || 'none'}`); if (r.hint) console.log(r.hint); for (const e of ended.errors) console.error(`not closed, close it by hand: ${e}`); }); return 0; }
@@ -1090,7 +1070,7 @@ export function main(argv, { cwd = process.cwd(), env = process.env, now = Date.
         if (o.json) console.error(message); else console.log(message);
       }
       return flagged.length ? 1 : 0;
-    } else { console.error('usage: branch.mjs open|adopt|ready|join|record|read|takeout|ship|status|close|signal|owner|red|clear ...'); return 2; }
+    } else { console.error('usage: branch.mjs open|adopt|ready|join|record|read|proof|takeout|ship|status|close|signal|owner|red|clear ...'); return 2; }
     console.log(`${verb} ${name}: done`);
     return 0;
     });

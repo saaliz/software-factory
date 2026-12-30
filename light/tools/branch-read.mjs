@@ -22,7 +22,7 @@ export function toRead(ctx, range) {
     const [was, is, oldSha, newSha] = parts[i].slice(1).split(' ');
     const file = parts[i + 1];
     const plain = [was, is].every((m) => m === '100644' || m === '000000');
-    const text = PLAIN_TEXT.test(file) || (DOCUMENT.test(file) && !INSTRUCTIONS.test(file));
+    const text = PLAIN_TEXT.test(file) || (ctx.plainText ?? []).some((pattern) => pattern.test(file)) || (DOCUMENT.test(file) && !INSTRUCTIONS.test(file));
     if (!(plain && (PICTURE.test(file) || (text && !unreadable(oldSha) && !unreadable(newSha))))) out.push(file);
   }
   return out;
