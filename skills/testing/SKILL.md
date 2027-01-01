@@ -30,8 +30,8 @@ A new test counts as finished only after it has run once and got past its own se
 
 Two scripts run before a long list is started. Each reads its own section of `factory/harness.json` (the form is at the top of the tool) and exits 2 without it.
 
-- **Leftover placeholders:** `node factory/tools/placeholders.mjs <checkout>` lists finished routes whose generated "not built" placeholder is still beside them (exit 1). A placeholder with no finished twin is honest, and `--all` lists it.
-- **A short trial:** `node factory/tools/trial.mjs may-start --commit <40hex> --tests <n>` refuses a list over the limit (50 unless set) until a short run of that commit is recorded with tests run and none failing in set-up (`trial.mjs record ...`). `--covers <commit>` takes another commit's trial only when git shows the two differ in test paths alone. Keep the records file out of git. No flag overrides a refusal, and damaged records refuse.
+- **Leftover placeholders:** `node factory/tools/placeholders.mjs <checkout>` lists finished routes whose generated "not built" placeholder is still beside them (exit 1). A placeholder with no finished twin is honest, and `--all` lists it. A route whose path cannot be read is listed as `not compared` and is also exit 1.
+- **A short trial:** `node factory/tools/trial.mjs may-start --commit <40hex> --tests <n>` refuses a list over the limit (50 unless set) until the newest recorded short run of that very commit had tests run and none failing in set-up (`trial.mjs record ...`). A commit that changes only tests needs its own trial: the shared set-up is test code. No flag overrides a refusal, and damaged records refuse.
 
 ## Which tests a requirement needs (by risk)
 

@@ -3,4 +3,4 @@
 import fs from 'node:fs';
 
 const beside = new URL('./config.mjs', import.meta.url);
-export const { loadConfig, filled, required, need, gitIn, KIT_ROOT } = await import((fs.existsSync(beside) ? beside : new URL('../../harness/plugin/scripts/config.mjs', import.meta.url)).href);
+export const { loadConfig, filled, required, need, KIT_ROOT } = await import((fs.existsSync(beside) ? beside : new URL('../../harness/plugin/scripts/config.mjs', import.meta.url)).href);

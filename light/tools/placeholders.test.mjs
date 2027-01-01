@@ -45,13 +45,13 @@ test('a placeholder with a finished twin is one line and exit 1, whatever the pa
   assert.deepEqual(r.said, [
     `leftover: GET /items/{id} (ReadItem) in ${STUB}, finished in ${BUILT}`,
     `leftover: POST /items/{id}/lines (AddLine) in ${STUB}, finished in ${BUILT}`,
-    '2 leftover placeholder(s), 1 not built, 2 finished route(s) read',
+    '2 leftover placeholder(s), 1 not built, 2 finished route(s) read, 0 not compared',
   ]);
 });
 
 test('a placeholder without a twin passes, and is listed only with --all', (t) => {
   const dir = project(t, { [STUB]: 'stub delete /items/{id} Drop\n', [BUILT]: 'route get /items/{id}\n' });
-  assert.deepEqual(run(dir), { code: 0, said: ['0 leftover placeholder(s), 1 not built, 1 finished route(s) read'], text: '0 leftover placeholder(s), 1 not built, 1 finished route(s) read' });
+  assert.deepEqual(run(dir), { code: 0, said: ['0 leftover placeholder(s), 1 not built, 1 finished route(s) read, 0 not compared'], text: '0 leftover placeholder(s), 1 not built, 1 finished route(s) read, 0 not compared' });
   const all = run(dir, '--all');
   assert.equal(all.code, 0);
   assert.equal(all.said[0], `not built: DELETE /items/{id} (Drop) in ${STUB}`);
@@ -66,18 +66,58 @@ test('group prefixes are followed, and a group name means its nearest declaratio
   assert.match(r.text, /\(A\)[\s\S]*\(B\)[\s\S]*2 leftover placeholder\(s\), 1 not built/);
 });
 
+test('a placeholder on a group gets the group prefix too', (t) => {
+  const settings = { ...SETTINGS, entry: `(?:(?<var>\\w+)\\.)?${SETTINGS.entry}` };
+  const files = { [STUB]: 'g = app.group /api\ng.stub get /items A\n', [BUILT]: 'api = app.group /api\napi.route get items\n' };
+  assert.equal(run(project(t, files, settings)).code, 1);
+});
+
 test('with a scope, a twin in another module does not count', (t) => {
   const files = { [STUB]: 'stub get /items A\n', 'src/other/a.routes': 'route get /items\n' };
   assert.equal(run(project(t, files)).code, 1);
   assert.equal(run(project(t, files, { ...SETTINGS, scope: '^src/(?<scope>[^/]+)/' })).code, 0);
 });
 
-test('tail: a prefix set elsewhere still finds the twin, but only with enough segments', (t) => {
-  const files = { [STUB]: 'stub get /api/v1/items/{id} A\nstub get /api/v1/lines B\n', [BUILT]: 'route get items/{id}\nroute get lines\n' };
-  assert.equal(run(project(t, files)).code, 0);
-  const r = run(project(t, files, { ...SETTINGS, tail: 2 }));
+test('a group handed to another file: its route counts under a declared prefix of the same scope, and only a whole one', (t) => {
+  const dir = project(t, {
+    [STUB]: 'stub get /api/shop/items A\nstub get /api/shop/me/items B\n',
+    'src/shop/root.routes': 'api = app.group /api\nshop = api.group shop\n',
+    [BUILT]: 'g.route get items\n',
+  }, { ...SETTINGS, scope: '^src/(?<scope>[^/]+)/' });
+  const r = run(dir);
   assert.equal(r.code, 1);
   assert.match(r.text, /\(A\)[\s\S]*1 leftover placeholder\(s\), 1 not built/);
+});
+
+const LOOPS = {
+  ...SETTINGS,
+  built: {
+    ...SETTINGS.built,
+    entry: 'route (?<verb>\\w+) "(?<path>[^"]*)"(?: \\+ (?<append>\\w+))? ;',
+    loop: 'each (?<var>\\w+) in (?<values>.*)',
+    any: 'route \\w+',
+  },
+};
+
+test('a path with a loop value appended gives one route for each value', (t) => {
+  const r = run(project(t, {
+    [STUB]: 'stub post /x/{id}/written A\nstub post /x/{id}/check B\nstub post /x/{id}/other C\n',
+    [BUILT]: 'each step in "written", "check"\nroute post "/x/{key}/" + step ;\n',
+  }, LOOPS));
+  assert.equal(r.code, 1);
+  assert.match(r.text, /\(A\)[\s\S]*\(B\)[\s\S]*2 leftover placeholder\(s\), 1 not built, 2 finished route\(s\) read, 0 not compared/);
+});
+
+test('a route that cannot be read is listed with its line and is exit 1, never good', (t) => {
+  const r = run(project(t, {
+    [STUB]: 'stub get /items A\n',
+    [BUILT]: 'route get "/lines" ;\nroute get Routes.Items ;\nroute get "/x/" + name ;\neach n in Names\nroute get "/y/" + n ;\n',
+  }, LOOPS));
+  assert.equal(r.code, 1);
+  assert.deepEqual(r.said, [
+    `not compared: ${BUILT}:2`, `not compared: ${BUILT}:3`, `not compared: ${BUILT}:5`,
+    '0 leftover placeholder(s), 1 not built, 1 finished route(s) read, 3 not compared',
+  ]);
 });
 
 test('ignored files are not read', (t) => {
@@ -94,7 +134,6 @@ test('what cannot be checked is exit 2 and never good', (t) => {
   refused(project(t, files, { ...SETTINGS, entry: '<your regex>' }), /"placeholders\.entry" is missing/);
   refused(project(t, files, { ...SETTINGS, entry: 'stub (\\w+)' }), /no named group "verb"/);
   refused(project(t, files, { ...SETTINGS, entry: '(?<verb>(?<path>(?<name>' }), /not a regular expression/);
-  refused(project(t, files, { ...SETTINGS, tail: 0 }), /tail/);
   refused(project(t, { [BUILT]: 'route get /items\n' }), /no file matches "placeholders\.files"/);
   refused(project(t, { [STUB]: 'stub get /items A\n' }), /no file matches "placeholders\.built\.files"/);
   refused(project(t, { [STUB]: 'stub get /items A\n', [BUILT]: 'nothing here\n' }), /finds no finished route/);

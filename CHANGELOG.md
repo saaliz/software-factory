@@ -7,8 +7,8 @@ One entry for each release of the kit, newest first. Each says what changed and,
 ### Two checks before a large test list (1 January 2027; not released)
 
 **Added**
-- `placeholders.mjs` lists finished routes whose generated "not built" placeholder is still beside them.
-- `trial.mjs` refuses a large test list until a short trial of the same commit (or of one that differs only in tests) has run with no set-up failure.
+- `placeholders.mjs` lists finished routes whose generated "not built" placeholder is still beside them, and every route it could not read (`not compared`).
+- `trial.mjs` refuses a large test list until the newest short trial of the same commit has run with no set-up failure.
 
 **What a project must do**
 - Nothing unless it wants them. To use either, add its section (`placeholders`, `trial`) to `factory/harness.json`; the forms are at the top of each tool, and the `testing` skill says when to run them.

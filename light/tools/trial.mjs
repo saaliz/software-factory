@@ -1,29 +1,27 @@
 // A short trial before any large test list: a fault in the shared set-up is found in minutes, not after hours.
 //   node factory/tools/trial.mjs record --commit <40hex> --list <name> --result <json file> --ran <n> --setup-failed <n> --by <name>
-//   node factory/tools/trial.mjs may-start --commit <40hex> --tests <n> [--covers <40hex>]
+//   node factory/tools/trial.mjs may-start --commit <40hex> --tests <n>
 // exit 0 recorded or may start, 1 refused, 2 wrong command line or not set up. No flag overrides a refusal.
 // Settings, in factory/harness.json. Without the section both commands exit 2.
 //   "trial": {
 //     "records": "<file, from the project's top folder>",   one JSON line a trial
 //     "limit": 50,                                          a list this long or shorter needs no trial
-//     "tests": ["<globs of paths that are only tests>"],    what --covers may differ in
 //     "command": "<how this project runs a trial>"          optional: shown with a refusal
 //   }
-// may-start passes a longer list only with a recorded trial of that commit in which tests ran and none failed in set-up.
-// --covers <commit> accepts that commit's trial when git shows the two differ only in "tests" paths.
+// may-start passes a longer list only when the newest recorded trial of that very commit ran tests with none failing in
+// set-up. No other commit's trial counts, not even one that differs only in tests: the shared set-up is test code.
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { matches } from './decisions.mjs';
 import { withLock } from './lockfile.mjs';
-import { loadConfig, filled, gitIn } from './settings.mjs';
+import { loadConfig, filled } from './settings.mjs';
 
 const USAGE = [
   'usage: trial.mjs record --commit <40hex> --list <name> --result <json file> --ran <n> --setup-failed <n> --by <name>',
-  '       trial.mjs may-start --commit <40hex> --tests <n> [--covers <40hex>]',
+  '       trial.mjs may-start --commit <40hex> --tests <n>',
 ].join('\n');
-const FLAGS = { record: ['commit', 'list', 'result', 'ran', 'setup-failed', 'by'], 'may-start': ['commit', 'tests', 'covers'] };
+const FLAGS = { record: ['commit', 'list', 'result', 'ran', 'setup-failed', 'by'], 'may-start': ['commit', 'tests'] };
 const HEX = /^[0-9a-f]{40}$/;
 
 class Refused extends Error {}
@@ -38,8 +36,9 @@ function options(argv) {
     if (!rest[i].startsWith('--') || !FLAGS[command].includes(name) || Object.hasOwn(o, name) || !value?.trim() || value.startsWith('--')) return null;
     o[name] = value;
   }
-  if (FLAGS[command].some((f) => f !== 'covers' && !Object.hasOwn(o, f))) return null;
-  for (const k of ['commit', 'covers']) if (k in o) { o[k] = o[k].toLowerCase(); if (!HEX.test(o[k])) return null; }
+  if (FLAGS[command].some((f) => !Object.hasOwn(o, f))) return null;
+  o.commit = o.commit.toLowerCase();
+  if (!HEX.test(o.commit)) return null;
   for (const k of ['ran', 'setup-failed', 'tests']) if (k in o) { if (!/^\d+$/.test(o[k])) return null; o[k] = Number(o[k]); }
   return o;
 }
@@ -50,9 +49,7 @@ function settings(config) {
   if (typeof s.records !== 'string' || !filled(s.records)) throw Error('factory/harness.json: the setting "trial.records" is missing');
   const limit = s.limit ?? 50;
   if (!(Number.isInteger(limit) && limit >= 0)) throw Error('factory/harness.json: "trial.limit" is not a whole number');
-  const tests = s.tests ?? [];
-  if (!Array.isArray(tests) || !tests.every((g) => typeof g === 'string' && filled(g))) throw Error('factory/harness.json: "trial.tests" is not a list of globs');
-  return { records: s.records, limit, tests, command: filled(s.command) ? s.command : null };
+  return { records: s.records, limit, command: filled(s.command) ? s.command : null };
 }
 
 const whole = (n) => Number.isInteger(n) && n >= 0;
@@ -87,32 +84,18 @@ function record(root, file, o) {
   return `recorded: trial of ${o.commit}, ${o.ran} ran, ${o['setup-failed']} failed in set-up`;
 }
 
-/** Refuses unless every path in which the two commits differ is a test path. Git is asked; the caller is not believed. */
-function onlyTestsDiffer(root, from, to, tests) {
-  if (!tests.length) throw new Refused('--covers needs the "trial.tests" setting: without it no path counts as a test');
-  const r = gitIn(root)('--no-replace-objects', 'diff', '--name-only', '--no-renames', '--ignore-submodules=none', '--no-relative', '-z', `${from}^{commit}`, `${to}^{commit}`, '--');
-  if (r.status !== 0) throw new Refused(`git cannot compare ${from} and ${to}: ${(r.stderr ?? '').trim()}`);
-  const other = r.stdout.split('\0').filter((f) => f && !matches(f, tests));
-  if (other.length) throw new Refused(`the trial of ${from} does not cover ${to}: they differ outside the tests in ${other.slice(0, 5).join(', ')}${other.length > 5 ? ` and ${other.length - 5} more` : ''}`);
-}
-
-function mayStart(root, file, s, o) {
+function mayStart(file, s, o) {
   if (o.tests <= s.limit) return `may start: ${o.tests} test(s), and up to ${s.limit} need no trial`;
-  const of = o.covers ?? o.commit;
   const again = [
     `Run a trial of at most ${s.limit} tests${s.command ? ` (${s.command})` : ''}, then:`,
     `  node factory/tools/trial.mjs record --commit ${o.commit} --list <name> --result <json file> --ran <n> --setup-failed <n> --by <name>`,
   ].join('\n');
-  try {
-    const seen = records(file).filter((r) => r.commit === of);
-    const clean = seen.find((r) => r.ran > 0 && r.setupFailed === 0);
-    if (!clean) throw new Refused(seen.length ? `no trial of ${of} ran tests with none failing in set-up (${seen.length} recorded)` : `no trial of ${of} is recorded`);
-    if (o.covers) onlyTestsDiffer(root, o.covers, o.commit, s.tests);
-    return `may start: ${o.tests} tests; trial of ${of} by ${clean.by}, ${clean.ran} ran, none failed in set-up`;
-  } catch (e) {
-    if (e instanceof Refused) e.message = `refused: ${o.tests} tests is more than ${s.limit}, and ${e.message}\n${again}`;
-    throw e;
-  }
+  const refused = (why) => new Refused(`refused: ${o.tests} tests is more than ${s.limit}, and ${why}\n${again}`);
+  let newest;
+  try { newest = records(file).findLast((r) => r.commit === o.commit); } catch (e) { throw e instanceof Refused ? refused(e.message) : e; }
+  if (!newest) throw refused(`no trial of ${o.commit} is recorded`);
+  if (newest.ran === 0 || newest.setupFailed > 0) throw refused(`the newest trial of ${o.commit} had ${newest.ran} ran, ${newest.setupFailed} failed in set-up`);
+  return `may start: ${o.tests} tests; newest trial of ${o.commit} by ${newest.by}, ${newest.ran} ran, none failed in set-up`;
 }
 
 export function main(argv, { cwd = process.cwd(), say = console.log } = {}) {
@@ -122,7 +105,7 @@ export function main(argv, { cwd = process.cwd(), say = console.log } = {}) {
     const { root, config } = loadConfig(cwd);
     const s = settings(config);
     const file = path.resolve(root, s.records);
-    say(o.command === 'record' ? record(root, file, o) : mayStart(root, file, s, o));
+    say(o.command === 'record' ? record(root, file, o) : mayStart(file, s, o));
     return 0;
   } catch (e) {
     say(e.message);
