@@ -131,6 +131,16 @@ const enforced = (file) => {
   try { return readFlag(file).on; } catch { return true; }
 };
 
+/** The kind the tracker holds for a branch, or null when it holds none or cannot be read. It never throws. */
+export function trackerKind(name, env = process.env) {
+  let db;
+  try {
+    const where = paths(env);
+    db = openStore(where.db, true, env.TRACKER_WAIT_MS);
+    return verify(db).ok ? find(current(db, where), name)?.kind ?? null : null;
+  } catch { return null; } finally { if (db) closeDiary(db); }
+}
+
 /** Before an open, a ready, a join or a ship: null to go on, or the refusal (only with ENFORCE ON). `items` is one or a list
  *  of { name, owner } for an open, else { name, tip } with `readBy` for a join. */
 export function trackerGate(verb, items, env = process.env, liveFlag = projectFlag(env)) {

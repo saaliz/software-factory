@@ -11,8 +11,11 @@
 //                                              (integration-<line>), cap, red and ship (`--line <line>`), never moves main, and takes
 //                                              in what `from` (default main) holds by `forward --line <line>`. The lock guards them all
 //   "cap": {"items": 10, "hours": 4}           when a batch freezes, and what the line lock refuses above; else what the signal file says, else 10 and 4. Two batches at most
+//   "repairsPerBatch": 3                       how many repairs the oldest, frozen batch may take (join --repair); 0 switches the route off
 //   "plainText": ["^web/.*/strings\\.json$"]    files, as regular expressions, that need no line-by-line read
 //   "server": the shared bare repository       for the tracker's `folders`; FACTORY_SERVER in the environment goes first
+//   "serverRepo" beside "branches", at the top of the file: the same repository for a project's own tools too. Read where
+//                                              "server" is not set, and only when that folder is on this machine
 //   "remote": shared remote whose local tracking branches are checked for line health
 //   "approval": "warn" (default) or "refuse"   whether a missing or void approval stops a join and a ship
 //   "removeFolders": true                      close and ship may remove the work folder of a branch that is in main; default false
@@ -69,6 +72,12 @@ function capOf(cap) {
   return cap;
 }
 
+/** Refused when it cannot be read, as the cap is. */
+function repairsOf(limit) {
+  if (limit !== undefined && (!Number.isInteger(limit) || limit < 0)) throw new Error(`factory/harness.json: "branches.repairsPerBatch" must be a whole number, 0 or more; found ${JSON.stringify(limit)}`);
+  return limit;
+}
+
 /** Whether a branch name is one of the project's lines: `*` in a pattern stands for any text. */
 export const isLine = (name, patterns = []) => patterns.some((pattern) =>
   new RegExp(`^${pattern.split('*').map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`).test(name));
@@ -78,13 +87,21 @@ function standing(lines, main) {
   if (lines === undefined) return {};
   const no = (what) => { throw new Error(`factory/harness.json: "branches.lines" ${what}`); };
   if (!lines || typeof lines !== 'object' || Array.isArray(lines)) no('must name each line with its setting');
-  return Object.fromEntries(Object.entries(lines).map(([name, set]) => {
+  const read = Object.fromEntries(Object.entries(lines).map(([name, set]) => {
     if (!/^[\w][\w./-]*$/.test(name) || [main, 'main', ...batchNames('integration')].includes(name)) no(`cannot take "${name}" as a line`);
     const { follows, from, ...other } = set && typeof set === 'object' && !Array.isArray(set) ? set : { other: set };
     if (Object.keys(other).length || (follows !== undefined && (follows !== true || from !== undefined)) || (from !== undefined && !filled(from)))
       no(`takes {"follows": true} or {"from": "<branch>"} for a line; "${name}" has ${JSON.stringify(set)}`);
     return [name, follows ? { follows } : { from: from ?? main, batch: `integration-${name}` }];
   }));
+  // One name for two things would put one line's work into the other's ship. In other letters it is the same branch on some disks.
+  const taken = new Map([main, 'main', ...batchNames('integration')].map((name) => [name.toLowerCase(), main]));
+  for (const [line, set] of Object.entries(read)) for (const name of [line, ...batchesOf(set)]) {
+    const other = taken.get(name.toLowerCase());
+    if (other !== undefined) no(`cannot take "${line}": "${name}" is already a name of "${other}" or of its batches`);
+    taken.set(name.toLowerCase(), line);
+  }
+  return read;
 }
 /** The names a line's batches take in turn. Two are open at most; the first goes along with every ship, so an open second one never has its name. */
 export const batchNames = (first) => [first, `${first}-next`, `${first}-next-2`];
@@ -93,12 +110,18 @@ export const standingNames = ({ mainBranch, lines = {} }) => ['main', mainBranch
 const batchesOf = (line) => (line.batch ? batchNames(line.batch) : []);
 /** The standing line a branch name belongs to: the line itself or one of its batches. */
 export const standingLineOf = (name, lines = {}) => Object.keys(lines).find((line) => line === name || batchesOf(lines[line]).includes(name)) ?? null;
+/** The same, and also for an open batch with a name of its own, as the signal file has it. */
+export const batchLineOf = (name, lines = {}, signal = null) => standingLineOf(name, lines)
+  ?? Object.entries(signal?.lines ?? {}).find(([line, own]) => lines[line]?.batch && own?.batches?.some((b) => b.branch === name))?.[0] ?? null;
 
 /** The settings that say what a line is and how much it may hold: read here for the branch commands and for the line lock alike. */
 export function lineRules(branches, main = 'main') {
   const lines = standing(branches.lines, main);
-  return { linePatterns: [...strings(branches.linePatterns, 'linePatterns'), ...Object.entries(lines).flatMap(([name, line]) => [name, ...batchesOf(line)])], lines, cap: capOf(branches.cap) };
+  return { linePatterns: [...strings(branches.linePatterns, 'linePatterns'), ...Object.entries(lines).flatMap(([name, line]) => [name, ...batchesOf(line)])], lines, cap: capOf(branches.cap), repairsPerBatch: repairsOf(branches.repairsPerBatch) };
 }
+
+/** A folder that is on this machine, or null: a path of another machine is no setting here. */
+const existing = (dir) => (dir && fs.statSync(dir, { throwIfNoEntry: false })?.isDirectory() ? dir : null);
 
 export function branchSettings(cwd = process.cwd()) {
   const { common, near: { root, config }, top, section } = project(cwd);
@@ -112,7 +135,7 @@ export function branchSettings(cwd = process.cwd()) {
     sharedRemote: typeof b.remote === 'string' && filled(b.remote) ? b.remote.trim() : null,
     ...lineRules(b, filled(config.mainBranch) ? config.mainBranch : 'main'),
     plainText: strings(b.plainText, 'plainText').map((text) => new RegExp(text, 'i')),
-    server: at(b.server, null),
+    server: at(b.server, existing(at(config.serverRepo, null))),
     ledger: at(b.ledger, path.join(home, 'branches.jsonl')),
     trackerDir: at(b.trackerDir, path.join(home, 'tracker')),
     trackerNamed: filled(b.trackerDir),

@@ -740,3 +740,96 @@ test('an open lock window still deletes no permanent branch and no open batch, b
   ok(f.push('', 'old-line'));
   assert.equal(f.remoteTip('old-line'), null);
 });
+
+const letters = (f) => {
+  const tip = f.merge(f.base, 'other letters');
+  objects(f, tip);
+  return tip;
+};
+test('a protected branch in other letters is refused wherever the letters differ: the folder, a line, a name the ledger gave later', (t) => {
+  const f = fixture(t, { install: false });
+  fs.writeFileSync(f.config, JSON.stringify({ branches: { linePatterns: ['candidate/*'], lines: { 'version-2': { follows: true } } } }));
+  f.seed(f.base, 'version-2');
+  ok(f.lock('install'));
+  const index = fileLedger(f.ledger + '.line-index');
+  ok(f.branch('owner', 'owner'));
+  const dynamic = f.merge(f.base, 'manual/dynamic');
+  f.g('branch', 'dynamic-line', dynamic);
+  ok(f.branch('record', '--line', 'dynamic-line', '--since', f.base, '--remote', 'shared', '--as', 'owner'));
+  assert.ok(index.readState().lines.includes('dynamic-line'));
+  const tip = letters(f);
+  for (const ref of ['refs/heads/Main', 'refs/HEADS/main', 'refs/Heads/Integration', 'refs/heads/Version-2', 'refs/heads/CANDIDATE/one', 'refs/HEADS/dynamic-line', 'refs/heads/Dynamic-Line']) {
+    rejected(inside(f, 'update-ref', ref, tip), /other letters/);
+    rejected(f.git('push', 'shared', tip + ':' + ref), /other letters|cannot be resolved|not a full refname|failed to push/);
+  }
+  assert.equal(f.remoteTip('main'), f.base);
+  assert.equal(f.remoteTip('version-2'), f.base);
+  ok(inside(f, 'update-ref', 'refs/heads/item/REQ-7', tip));
+  ok(f.push(tip, 'item/REQ-8'));
+});
+
+test('without a whole signal file no protected branch moves or goes, also in an open lock window; an ordinary one does', (t) => {
+  const f = fixture(t);
+  const file = f.ledger + '.signal.json';
+  const good = fs.readFileSync(file, 'utf8');
+  assert.deepEqual(JSON.parse(good), { batches: [] }, 'the first installation starts it');
+  const tip = letters(f);
+  f.seed(tip, 'integration-next');
+  for (const open of [false, true]) {
+    if (open) ok(f.branch('lock', 'open', '--minutes', '5', '--reason', 'emergency', '--as', 'owner'));
+    for (const bad of [null, '', '{ broken', 'null', '{}', '{"batches":[{}]}', '{"batches":[],"lines":{"future":{}}}']) {
+      if (bad === null) fs.rmSync(file); else fs.writeFileSync(file, bad);
+      for (const act of [() => f.push(tip, 'integration'), () => f.push('', 'integration'), () => f.push(tip, 'main'), () => inside(f, 'update-ref', 'refs/heads/integration', tip), () => inside(f, 'update-ref', '-d', 'refs/heads/integration')])
+        rejected(act(), /signal file .* is missing, empty or damaged/);
+      assert.match(f.lock('status').out, /RED.*signal file/);
+      ok(f.push(tip, 'ordinary/one', '--force'));
+    }
+    assert.equal(f.remoteTip('integration'), f.base);
+    assert.equal(f.remoteTip('main'), f.base);
+    fs.writeFileSync(file, good);
+  }
+  ok(f.push(tip, 'integration')); // the window is still open, and the file is back
+  fs.rmSync(file);
+  ok(f.lock('install'));
+  assert.equal(fs.existsSync(file), false, 'a later installation does not start a new one over a lost one');
+});
+
+test('a signal file written anew does not free a batch the ledger still has work in', (t) => {
+  const f = fixture(t);
+  const tip = f.merge(f.base, 'work');
+  f.seed(tip, 'candidate/one');
+  f.append({ verb: 'join', branch: 'work', state: 'joined', into: 'candidate/one', mergeCommit: tip, at: new Date().toISOString() });
+  ok(f.branch('lock', 'open', '--minutes', '5', '--reason', 'emergency', '--as', 'owner'));
+  rejected(f.push('', 'candidate/one'), /the ledger has work waiting in candidate\/one/);
+  assert.equal(f.remoteTip('candidate/one'), tip);
+  f.append({ verb: 'takeout', branch: 'work', state: 'open', into: 'candidate/one', at: new Date().toISOString() });
+  ok(f.push('', 'candidate/one'));
+});
+
+test('a repair is held to its own conditions before the push of the same items passes, and never gets the room of an ordinary item', (t) => {
+  const f = fixture(t);
+  const signal = (...batches) => fileLedger(f.ledger).writeState({ batches });
+  const openedAt = new Date(Date.now() - 60_000).toISOString();
+  const first = { branch: 'integration', items: [], frozen: true, openedAt };
+  const repair = (from, item, at = new Date().toISOString()) => { const commit = f.merge(from, item); f.append({ verb: 'join', branch: item, into: 'integration', repair: 'why', mergeCommit: commit, at }); return commit; };
+  const one = f.batch(1)[1];
+  f.intent('integration', f.base, one, { verb: 'join' });
+  ok(f.push(one, 'integration'));
+  const mend = repair(one, 'mend');
+  const publish = (from, to) => { f.intent('integration', from, to, { verb: 'join' }); return f.push(to, 'integration'); };
+  const only = /a repair goes only into the oldest batch, frozen and with no second one open/;
+  signal({ ...first, frozen: false }); rejected(publish(one, mend), only);
+  signal(first, { branch: 'integration-next', items: [], frozen: false, openedAt }); rejected(publish(one, mend), only);
+  signal({ ...first, branch: 'candidate/older' }, first); rejected(publish(one, mend), only);
+  signal(); rejected(publish(one, mend), only);
+  assert.equal(f.remoteTip('integration'), one);
+  signal(first); ok(publish(one, mend));
+  // Two repairs taken out again are still two of the three; with another they are the limit, and the fourth is one too many, of a known item too.
+  for (const gone of ['gone-1', 'gone-2']) f.append({ verb: 'join', branch: gone, into: 'integration', repair: 'why', mergeCommit: f.merge(mend, gone), at: new Date().toISOString() });
+  for (const gone of ['gone-1', 'gone-2']) f.append({ verb: 'takeout', branch: gone, into: 'integration', state: 'open', at: new Date().toISOString() });
+  const again = repair(mend, 'mend');
+  rejected(publish(mend, again), /4 repairs, limit 3/);
+  assert.equal(f.remoteTip('integration'), mend);
+  signal({ ...first, openedAt: new Date(Date.now() + 1000).toISOString() });
+  ok(publish(mend, again)); // the rows are of an earlier batch of this name
+});

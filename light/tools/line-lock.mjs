@@ -3,8 +3,8 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { fileLedger, withFileLock, SIGNAL_SUFFIX, batchAgainst, capOfBatch } from './branch-store.mjs';
-import { isLine, lineRules, standingLineOf, batchNames, standingNames } from './branch-settings.mjs';
+import { fileLedger, withFileLock, SIGNAL_SUFFIX, batchAgainst, capOfBatch, repairLimit } from './branch-store.mjs';
+import { isLine, lineRules, batchLineOf, batchNames, standingNames } from './branch-settings.mjs';
 import { Refusal, refuse } from './branch-refusal.mjs';
 
 const tool = fileURLToPath(import.meta.url);
@@ -39,9 +39,20 @@ export function indexLines(store, ...names) {
     const index = store.readState();
     if (!index) return; // install initializes the index
     const lines = [...new Set([...index.lines, ...names.filter(Boolean)])];
-    if (lines.length !== index.lines.length) store.writeState({ lines });
+    if (lines.length !== index.lines.length) store.writeState(lineIndex(lines));
   });
 }
+/** `folded` is what the hook's shell compares a name in capitals with. */
+const lineIndex = (lines) => ({ lines, folded: lines.map((line) => line.toLowerCase()) });
+
+/** The signal file as the lock needs it: which batches are open. Null when it is missing, empty or cannot be read: then nobody can say what may go. */
+function readSignal(ledger) {
+  let signal;
+  try { signal = ledger.readState(); } catch { return null; }
+  const batches = (of) => Array.isArray(of?.batches) && of.batches.every((b) => typeof b?.branch === 'string' && b.branch);
+  return batches(signal) && Object.values(signal.lines ?? {}).every(batches) ? signal : null;
+}
+const signalMissing = (file) => 'the signal file ' + file + SIGNAL_SUFFIX + ' is missing, empty or damaged; put a copy of it back, or write its open batches again from the ledger. It is a file beside the ledger: no lock window is needed for it, and none replaces it';
 
 // Git sets these for a hook's own worktree; asked about the shared repository, they would point elsewhere. (The object paths stay: a push is still in quarantine.)
 const hookPlace = ['GIT_DIR', 'GIT_COMMON_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_PREFIX'];
@@ -78,16 +89,22 @@ const previousHookText = (config) => [...hookHeader,
   '',
 ].join('\n');
 
-/** Any letter in either case: on a disk that ignores case, refs/heads/MAIN is main. */
-const anyCase = (text) => [...text].map((c) => (/[a-z]/i.test(c) ? '[' + c.toLowerCase() + c.toUpperCase() + ']' : shell(c))).join('');
-
+const capitals = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 function hookText(config, name) {
   const names = [...new Set(['main', config.main, ...builtInLines, ...config.names])];
   const transaction = name === 'reference-transaction';
-  const cases = (quoted) => [
-    ...names.map((line) => shell('refs/heads/') + quoted(line)),
-    ...config.patterns.map((pattern) => shell('refs/heads/') + pattern.split('*').map(quoted).join('*')),
+  const small = (text) => shell(text.toLowerCase());
+  // Compared in small letters, the whole ref: on a disk that ignores case, refs/heads/MAIN and refs/HEADS/main are main.
+  const cases = [
+    ...names.map((line) => shell('refs/heads/') + small(line)),
+    ...config.patterns.map((pattern) => shell('refs/heads/') + pattern.split('*').map(small).join('*')),
   ].join('|');
+  const fold = [
+    '  case "$ref" in',
+    `    *[${capitals}]*) low=$(printf %s "$ref" | tr ${capitals} ${capitals.toLowerCase()}) && [ -n "$low" ] || { echo 'line lock: cannot start tr.' >&2; exit 1; } ;;`,
+    '    *) low=$ref ;;',
+    '  esac',
+  ];
   // An ordinary ref is let go by the shell alone: this hook runs at every commit in every worktree of the repository.
   const read = transaction ? [
     '[ "$1" = prepared ] || exit 0',
@@ -96,9 +113,10 @@ function hookText(config, name) {
     'if [ -f "$names" ]; then while IFS= read -r line || [ -n "$line" ]; do index="$index$line"; done < "$names"; fi',
     'while IFS=" " read -r old new ref; do',
     '  [ "$old" != "$new" ] || case "$old" in *[!0]*) continue ;; esac',
-    '  case "$ref" in',
-    `    ${cases(anyCase)}) ;;`,
-    '    refs/heads/*) case "$index" in *"\\"${ref#refs/heads/}\\""*) ;; *) continue ;; esac ;;',
+    ...fold,
+    '  case "$low" in',
+    `    ${cases}) ;;`,
+    '    refs/heads/*) case "$index" in *"\\"${low#refs/heads/}\\""*) ;; *) continue ;; esac ;;',
     '    *) continue ;;',
     '  esac',
     '  input="$input$old $new $ref',
@@ -124,8 +142,9 @@ function hookText(config, name) {
     'fi',
     ...(transaction ? ['printf \'line lock: cannot start %s.\\n\' "$failed" >&2', 'exit 1'] : [
       'while IFS=" " read -r old new ref; do',
-      '  case "$ref" in',
-      `    ${cases(shell)}) printf 'line lock: cannot start %s.\\n' "$failed" >&2; exit 1 ;;`,
+      ...fold,
+      '  case "$low" in',
+      `    ${cases}) printf 'line lock: cannot start %s.\\n' "$failed" >&2; exit 1 ;;`,
       '  esac',
       'done <<EOF',
       '$input',
@@ -159,6 +178,7 @@ function lockIssue(ctx, repo, state) {
   if (!config) return 'no installation recorded';
   if (hookPath(repo) !== config.hook) return 'Git now uses a different hooks path';
   const issues = hookIssues(config).map(issueText);
+  if (!readSignal(ctx.ledger)) issues.push(signalMissing(ctx.file));
   if (ctx.settingsFile && ctx.linePatterns && String(ctx.linePatterns) !== String(config.patterns)) issues.push('the line patterns changed since it was installed');
   const tip = tipIn(repo, 'refs/heads/' + config.main);
   if (state?.main && !state.main.includes(tip))
@@ -220,11 +240,12 @@ export function lockCommand(ctx, action, o) {
     const index = fileLedger(ctx.file + '.line-index');
     const names = index.locked(() => {
       const lines = [...new Set([...(index.readState()?.lines ?? []), ...namedLines(rows, ctx.ledger.readState())])];
-      index.writeState({ lines });
+      index.writeState(lineIndex(lines));
       return lines;
     });
-    // An empty ledger is valid, but a missing ledger after installation is an error.
+    // An empty ledger is valid, but a missing ledger after installation is an error. So is a missing signal file: only the first installation starts one.
     if (!exists(ctx.file)) fs.appendFileSync(ctx.file, '');
+    if (!config && !exists(ctx.file + SIGNAL_SUFFIX)) ctx.ledger.writeState({ batches: [] });
     const next = { repo, hook, ledger: ctx.file, settings: ctx.settingsFile, main: ctx.main,
       patterns: ctx.linePatterns, names, node: process.execPath, tool };
     fs.mkdirSync(path.dirname(hook), { recursive: true });
@@ -316,7 +337,7 @@ function coverage(rows) {
   for (const row of rows) {
     if (['join', 'record'].includes(row.verb)) {
       for (const commit of [row.mergeCommit, ...(row.commits ?? [])].filter(Boolean))
-        covered.set(commit, { item: row.branch, time: Date.parse(row.joinedAt ?? row.at) });
+        covered.set(commit, { item: row.branch, time: Date.parse(row.joinedAt ?? row.at), repairOf: row.repair ? row.into : null });
     }
     if (row.verb === 'takeout') {
       for (const merge of row.rebuiltMerges ?? []) covered.set(merge.commit, { item: merge.branch, time: Date.parse(merge.at) });
@@ -325,15 +346,19 @@ function coverage(rows) {
   return covered;
 }
 
-function verifyHistory(config, update, intent, signal, cap, covered, mainId, now) {
+/** Repairs the ledger has for the batch open now; one taken out again still counts. A batch's name comes back, so older rows do not. */
+const repairsHad = (rows, batch) => rows.filter((r) => r.verb === 'join' && r.repair && r.into === batch.branch
+  && !(Date.parse(r.at) < Date.parse(batch.openedAt))).length;
+
+function verifyHistory(config, update, intent, signal, cap, covered, mainId, now, repairs, rows) {
   const { oldId, newId, ref } = update;
   if (zero(newId)) return;
   const needsRow = ({ merged }) => merged.some((parent) =>
     !mainId || git(config.repo, 'merge-base', '--is-ancestor', parent, mainId).status !== 0);
   const name = ref.slice('refs/heads/'.length);
   const oldBase = zero(oldId) ? mainId : oldId;
-  const uncovered = revisionRows(config, [newId, ...(oldBase ? ['^' + oldBase] : [])])
-    .find((entry) => !covered.has(entry.commit) && needsRow(entry));
+  const added = revisionRows(config, [newId, ...(oldBase ? ['^' + oldBase] : [])]);
+  const uncovered = added.find((entry) => !covered.has(entry.commit) && needsRow(entry));
   if (uncovered) refuse('uncovered first-parent merge ' + uncovered.commit.slice(0, 9));
   if (intent.verb === 'ship') return;
 
@@ -347,6 +372,14 @@ function verifyHistory(config, update, intent, signal, cap, covered, mainId, now
     if (boundary > 0 && history.slice(0, boundary).some((entry) => covered.has(entry.commit))) base = firstTip;
   }
   const pending = revisionRows(config, [newId, ...(base ? ['^' + base] : [])]);
+  // A repair is judged before anything else lets the push through: it has its own conditions (branch.mjs, repairTarget) and never the room of an ordinary item.
+  const isRepair = (entry) => covered.get(entry.commit)?.repairOf === name;
+  if (added.some(isRepair) && !(first?.frozen && !second && name === first.branch))
+    refuse('a repair goes only into the oldest batch, frozen and with no second one open');
+  if (intent.verb !== 'takeout' && pending.some(isRepair)) {
+    const had = first?.branch === name ? repairsHad(rows, first) : pending.filter(isRepair).length;
+    if (had > repairs) refuse(`batch has ${had} repairs, limit ${repairs}`);
+  }
   const itemFor = (entry, row) => row || needsRow(entry) ? row?.item ?? entry.commit : null;
   const items = new Set();
   let oldest = now;
@@ -363,6 +396,11 @@ function verifyHistory(config, update, intent, signal, cap, covered, mainId, now
     const previous = revisionRows(config, [oldId, ...(mainId ? ['^' + mainId] : [])]);
     const oldItems = new Set(previous.map((entry) => itemFor(entry, covered.get(entry.commit))));
     if ([...items].every((item) => oldItems.has(item))) return;
+    // A repair of the oldest, frozen batch passes its limits (branch.mjs, repairTarget); it has its own.
+    if (first?.frozen && !second && name === first.branch) {
+      const repairOf = new Map(pending.map((entry) => covered.get(entry.commit)).filter((row) => row?.repairOf === name).map((row) => [row.item, row]));
+      if ([...items].every((item) => oldItems.has(item) || repairOf.has(item))) return;
+    }
   }
   if (!Number.isInteger(cap.items) || cap.items < 1 || !Number.isFinite(cap.hours) || cap.hours <= 0)
     throw Error('invalid batch limits');
@@ -392,7 +430,7 @@ function receive(config, input, transaction = false) {
   let updates = input.trim().split(/\r?\n/).filter(Boolean).map((line) => {
     const [oldId, newId, ref] = line.split(' ');
     return { oldId, newId, ref };
-  }).filter(({ ref }) => ref.startsWith('refs/heads/'));
+  }).filter(({ ref }) => /^refs\/heads\//i.test(ref));
   if (transaction) updates = changesOf(config, updates);
   if (!updates.length) return;
   let settings;
@@ -411,7 +449,7 @@ function receive(config, input, transaction = false) {
   const lower = (text) => text.toLowerCase();
   const protectedUpdates = updates.filter(({ ref }) => {
     const name = ref.slice('refs/heads/'.length);
-    if (guarded(name)) return true;
+    if (ref.startsWith('refs/heads/') && guarded(name)) return true;
     if (guarded(lower(name), lower)) refuse('line lock: ' + ref + ' is a protected name in other letters, and on some disks the same branch; use the name as it is written');
     return false;
   });
@@ -421,9 +459,21 @@ function receive(config, input, transaction = false) {
   try {
     if (!settings) throw Error('settings missing');
     rows = requiredRows(config.ledger);
-    signal = fileLedger(config.ledger).readState();
   } catch {
     refuse('line lock: restore readable ledger and branches settings, then run ' + repoCommand('install', config.repo));
+  }
+  signal = readSignal(fileLedger(config.ledger));
+  if (!signal) refuse('line lock: ' + signalMissing(config.ledger));
+  const openBatches = new Set([signal, ...Object.values(signal.lines ?? {})].flatMap((line) => line.batches.map((b) => b.branch)));
+  const lastRow = new Map(rows.filter((r) => r.branch).map((r) => [r.branch, r]));
+  const inside = (commit, ref) => git(config.repo, 'merge-base', '--is-ancestor', commit, ref).status === 0;
+  // A signal file written anew has forgotten the batch, not ended it.
+  for (const { ref } of protectedUpdates) {
+    const name = ref.slice('refs/heads/'.length);
+    if (openBatches.has(name)) continue;
+    const kept = [...lastRow.values()].find((r) => r.state === 'joined' && r.into === name && (r.mergeCommit ?? r.tip) && inside(r.mergeCommit ?? r.tip, ref)
+      && ![...mains].some((main) => inside(r.mergeCommit ?? r.tip, 'refs/heads/' + main)));
+    if (kept) refuse('line lock: the ledger has ' + kept.branch + ' waiting in ' + name + ', and the signal file ' + config.ledger + SIGNAL_SUFFIX + ' lists no such batch; put that batch back in it first');
   }
   const now = Date.now();
   for (const { ref, oldId, newId } of protectedUpdates) {
@@ -434,8 +484,7 @@ function receive(config, input, transaction = false) {
   }
   const isOpen = openWindow(rows, now);
   // The window is for putting a line right, not for ending one.
-  const lasting = new Set([...standingNames({ mainBranch: config.main, lines: settings.lines }),
-    ...[signal, ...Object.values(signal?.lines ?? {})].flatMap((line) => (line?.batches ?? []).map((b) => b.branch))]);
+  const lasting = new Set([...standingNames({ mainBranch: config.main, lines: settings.lines }), ...openBatches]);
   for (const { ref, newId } of isOpen ? protectedUpdates : [])
     if (zero(newId) && lasting.has(ref.slice('refs/heads/'.length))) refuse('line lock: ' + ref + ' stands for good or is an open batch; it is never deleted, also not in an open lock window');
   const store = fileLedger(config.ledger + '.intents');
@@ -470,9 +519,9 @@ function receive(config, input, transaction = false) {
       }
       const [intent] = intents.splice(index, 1);
       // A standing line with batches of its own is counted from itself, not from main.
-      const line = standingLineOf(update.ref.slice('refs/heads/'.length), settings.lines);
+      const line = batchLineOf(update.ref.slice('refs/heads/'.length), settings.lines, signal);
       const own = settings.lines[line]?.batch ? line : null;
-      try { verifyHistory(config, update, intent, own ? signal?.lines?.[own] : signal, capOfBatch(signal, settings.cap), covered, own ? tipIn(config.repo, 'refs/heads/' + own) : mainId, checkedAt); }
+      try { verifyHistory(config, update, intent, own ? signal?.lines?.[own] : signal, capOfBatch(signal, settings.cap), covered, own ? tipIn(config.repo, 'refs/heads/' + own) : mainId, checkedAt, repairLimit(settings.repairsPerBatch), rows); }
       catch (error) {
         if (!(error instanceof Refusal)) throw error;
         refuse('line lock: ' + update.ref + ': ' + error.message + '; run node factory/tools/branch.mjs status');

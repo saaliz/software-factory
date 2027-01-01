@@ -5,13 +5,14 @@
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
-import { branchSettings, switchedOn, NOT_SWITCHED_ON, standingLineOf } from './branch-settings.mjs';
+import { branchSettings, switchedOn, NOT_SWITCHED_ON, batchLineOf } from './branch-settings.mjs';
 import { randomUUID } from 'node:crypto';
 import { hostname } from 'node:os';
 import { dirname, resolve, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { closeDiary, openDiary, trackerHistory, verify } from './tracker-store.mjs';
+import { fileLedger } from './branch-store.mjs';
 import { createActorRegistry, readTracker, trackerWriter } from './tracker.mjs';
 import { HOLD_TOOL, digest, fileState, gateTools, json, nameKey } from './tracker-rules.mjs';
 import { changedFiles, endedIn, approvalsOf, isTest, kindOfFiles, ledgerStates, readLedger, sealedList, isTakenIn, withLedger, within } from './tracker-ledger.mjs';
@@ -315,8 +316,10 @@ const rowsIfAny = (where) => (where.ledger && existsSync(where.ledger) ? ledgerR
 
 function lineOf(db, values, where) {
   const { lines, mainBranch } = branchSettings(where.repo);
+  let signal = null; // damaged: a batch with a name of its own is then not placed on its line; "branch.mjs lock status" is what reports the damage
+  try { signal = where.ledger ? fileLedger(where.ledger).readState() : null; } catch (e) { if (!(e instanceof SyntaxError)) throw e; }
   return lineState(trackerHistory(db), rowsIfAny(where), values.repo ?? where.repo,
-    { line: values.line, mainOf: (line) => { const own = standingLineOf(line, lines); return lines[own]?.batch ? own : mainBranch; } });
+    { line: values.line, mainOf: (line) => { const own = batchLineOf(line, lines, signal); return lines[own]?.batch ? own : mainBranch; } });
 }
 
 function status(values, where) {

@@ -375,3 +375,45 @@ test('a forward that was refused half way goes on with its own item at the same 
   w.ok('takeout', name, '--reason', 'r', '--as', 'pm'); w.write(name, 'extra.md');
   w.no(/already exists/, 'forward', ...FUTURE, '--as', 'pm');
 });
+
+test('a line whose batch names are those of another line is refused, in other letters too', (t) => {
+  const w = world(t);
+  for (const bad of [{ x: {}, 'x-next': {} }, { x: {}, 'integration-x': {} }, { x: {}, 'integration-X-next': { follows: true } }, { next: {} }, { x: {}, X: {} }, { Main: {} }]) {
+    w.config(bad); assert.throws(() => branchSettings(w.work), /branches\.lines" cannot take .* is already a name of/, JSON.stringify(bad));
+  }
+  for (const good of [{ x: {}, 'x-2': {} }, { x: {}, y: { follows: true } }]) { w.config(good); assert.deepEqual(Object.keys(branchSettings(w.work).lines), Object.keys(good)); }
+});
+
+test('a batch with a name of its own belongs to the line the signal file says, for the tool and for the lock', (t) => {
+  const w = world(t, { lock: true, cap: { items: 1, hours: 4 } });
+  // Main has no batch open, so judged by main's a second item is one too many and a repair has no batch to go to.
+  w.g('branch', 'integration-future', 'future'); w.g('branch', 'candidate/f', 'future'); w.g('push', '-q', 'hub', 'candidate/f');
+  w.item('new', 'n.md', FUTURE); w.ok(...w.joinArgs('new', '--into', 'candidate/f'));
+  assert.equal(w.far('candidate/f'), w.tip('candidate/f'));
+  const log = path.join(w.root, 'red.log'); fs.writeFileSync(log, 'red\n');
+  w.item('mend', 'm.md', [...FUTURE, '--kind', 'fix']);
+  w.ok(...w.joinArgs('mend', '--into', 'candidate/f', '--repair', 'why', '--evidence', log));
+  assert.equal(w.far('candidate/f'), w.tip('candidate/f'), 'the lock looked at the line\'s batch, not at main\'s');
+  const names = ['new', 'mend'];
+  w.ok(...w.shipArgs(names, '--into', 'candidate/f')); // no --line: the name says it
+  assert.equal(w.far('future'), w.tip('candidate/f')); assert.ok(!w.holds('main', 'n.md'));
+});
+
+test('a forward of what the line already holds makes nothing', (t) => {
+  const w = world(t);
+  const refs = () => w.g('for-each-ref', '--format=%(refname) %(objectname)');
+  w.write('future', 'own.md');
+  const was = refs();
+  w.no(/already holds main .*Nothing was made/, 'forward', ...FUTURE, '--as', 'pm');
+  assert.equal(refs(), was);
+});
+
+test('a line that follows main and has gone its own way: the refusal names the commits and the way in', (t) => {
+  const w = world(t);
+  for (const file of ['one.md', 'two.md']) w.write('stable', file);
+  const [two, one] = w.g('log', '-2', '--format=%h', 'stable').split('\n');
+  w.item('fix', 'f.md'); w.ok(...w.joinArgs('fix'));
+  const said = w.no(/stable holds work that is not in main, 2 commits/, ...w.shipArgs(['fix']));
+  assert.ok(said.includes(`${two} stable: two.md; ${one} stable: one.md`), said);
+  assert.match(said, /Bring them in as a branch: make one at stable, adopt it/);
+});

@@ -101,3 +101,15 @@ test('a plain text named in the settings needs no line read; the same file elsew
   assert.equal(p.join('words').code, 0);
   assert.match(p.join('other').text, /must be read \(api\/strings\.json\)/);
 });
+
+test('the shared repository: "server" goes first, then "serverRepo" at the top of the file, and only a folder that is here', (t) => {
+  const p = project(t, {});
+  const here = path.join(p.dir, 'shared.git');
+  fs.mkdirSync(here);
+  const server = (settings) => { p.put('factory/harness.json', JSON.stringify(settings)); return branchSettings(p.dir).server; };
+  assert.equal(server({ branches: {} }), null);
+  assert.equal(server({ serverRepo: here, branches: {} }), here);
+  assert.equal(server({ serverRepo: './shared.git', branches: {} }), here, 'a relative path starts at the project');
+  assert.equal(server({ serverRepo: path.join(p.dir, 'gone.git'), branches: {} }), null);
+  assert.equal(server({ serverRepo: here, branches: { server: path.join(p.dir, 'named.git') } }), path.join(p.dir, 'named.git'));
+});

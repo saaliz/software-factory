@@ -4,6 +4,9 @@ import path from 'node:path';
 import { Refusal } from './branch-refusal.mjs';
 
 export const DEFAULT_CAP = { items: 10, hours: 4 };
+/** How many repairs one frozen batch may take: "branches.repairsPerBatch" says otherwise, 0 none. */
+export const DEFAULT_REPAIRS = 3;
+export const repairLimit = (setting) => setting ?? DEFAULT_REPAIRS;
 /** How much a batch may hold: the project's setting goes before what the signal file says, and that before the default. */
 export const capOfBatch = (signal, setting) => ({ ...DEFAULT_CAP, ...signal?.cap, ...setting });
 /** Where a batch stands against its cap. `full`: it takes no more, and a join freezes it. `over`: each way it holds more than it may; status shows it and the line lock refuses it. */

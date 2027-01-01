@@ -13,6 +13,37 @@ One entry for each release of the kit, newest first. Each says what changed and,
 **What a project must do**
 - Nothing unless it wants them. To use either, add its section (`placeholders`, `trial`) to `factory/harness.json`; the forms are at the top of each tool, and the `testing` skill says when to run them.
 
+### The shared repository can be named once for all tools (31 December 2026; not released)
+
+**Added**
+- `"serverRepo"` at the top of `factory/harness.json`: the path of the shared repository, for a project's own tools as well as the tracker's `folders`. The branch settings read it where `"branches"."server"` is not set, and only when that folder is on this machine. `FACTORY_SERVER` still goes first.
+
+### Seven repairs of the line lock and the branch commands (31 December 2026; not released)
+
+**Changed** (each with a test that is red without it)
+- The lock refuses a protected branch in other letters also where the folder differs (`refs/HEADS/main`) and for a name the ledger gave after the installation.
+- Without a whole signal file the lock refuses every move and deletion of a protected branch, also in an open lock window. The first `lock install` starts the file. A file written anew that leaves out a batch with work waiting is refused for that batch.
+- The lock asks a repair's conditions and the limit before it lets a push of known items through, and a repair that fails them no longer passes as an ordinary item. Repairs taken out again count.
+- A batch with a name of its own belongs to the line the signal file says, for the lock, `ship`, `takeout`, `record` and `open --base`. A line whose names are those of another line's batches is refused in the settings.
+- `join --repair` refuses a branch that also carries another pending item, and names it.
+- `forward` makes nothing before it has asked whether the line already holds the work and whether it merges.
+- When a line that follows main holds work main lacks, the refusal names the commits and says how to bring them in.
+
+**What a project must do**
+- Where the lock is installed: run `lock install` again (the hooks' text changed), after making sure the signal file is there.
+- Rename a line that is now refused.
+
+### A repair can join the frozen batch it repairs (31 December 2026; not released)
+
+**Added**
+- `join <name> --into <the oldest, frozen batch> --repair "<why>" --evidence <the failing result>`. A frozen batch whose own run showed a fault could neither ship nor take the repair. It takes a `fix` or a `test-change` while no second batch is open, three to a batch (`"repairsPerBatch"` under `"branches"`, `0` for none), stays frozen, and ships only on a receipt for its new tip. The server lock lets such a recorded repair past the batch's limits, and nothing else. See `factory/methods/join-and-ship.md`.
+- A standing line with batches of its own takes repairs the same way with `--line <line>`, and counts them on its own batch, in the server lock too.
+- `open` and `adopt` write `--kind` in the ledger row. A branch opened before this release has its kind in the tracker only, and is looked up there.
+
+**What a project must do**
+- Nothing for the ordinary path. A server with the lock needs the new `line-lock.mjs`, `branch-store.mjs` and `branch-settings.mjs` before a repair of a full batch can be pushed.
+- A project that does not want the route sets `"repairsPerBatch": 0`.
+
 ### The tracker says where a line stands, and the older merge steps aside (30 December 2026; not released)
 
 **Added**
